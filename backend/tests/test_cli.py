@@ -2,6 +2,8 @@
 
 import os
 import socket
+import subprocess
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -115,6 +117,18 @@ def server(monkeypatch):
     httpd.shutdown()
     thread.join()
     httpd.server_close()
+
+
+def test_a_command_prints_no_warning_of_a_library():
+    # A process of its own: pytest handles the warnings of this one.
+    done = subprocess.run(
+        [sys.executable, "-c", "import feedora.cli"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert done.stderr == ""
 
 
 def test_healthcheck_passes_on_200(server):

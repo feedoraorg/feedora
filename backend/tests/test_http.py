@@ -52,7 +52,10 @@ def test_sends_the_user_agent_and_given_headers():
 
     fetched = fetch(handler, headers={"If-None-Match": '"v1"'})
 
-    assert seen["user-agent"] == f"Feedora/{version('feedora')} ({platform.system()})"
+    assert (
+        seen["user-agent"]
+        == f"Feedora/{version('feedora')} ({platform.system()}; https://feedora.org)"
+    )
     assert seen["if-none-match"] == '"v1"'
     assert (fetched.status, fetched.body, fetched.pdf) == (200, b"<rss/>", False)
 

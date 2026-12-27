@@ -60,8 +60,8 @@ from httpx2._utils import get_environment_proxies
 
 from feedora.core.version import VERSION
 
-# The project URL joins the comment once Feedora has a public one.
-USER_AGENT = f"Feedora/{VERSION} ({platform.system()})"
+# The address tells a site's owner what asks for their pages.
+USER_AGENT = f"Feedora/{VERSION} ({platform.system()}; https://feedora.org)"
 # The current stable Chrome on Windows, the most common browser: only its major
 # version changes between releases. Updated with Feedora's own releases.
 DEFAULT_FALLBACK_USER_AGENT = (
