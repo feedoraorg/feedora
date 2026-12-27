@@ -17,7 +17,7 @@ Only the latest release gets fixes. [Update](docs/install.md#update) before you 
 
 ## What counts
 
-Feedora is a server for one user, behind HTTPS. Worth reporting, for example:
+Feedora is a personal, self-hosted app, with one account, open over HTTPS. Worth reporting, for example:
 
 - reading or changing data without signing in, or from another site the user visits;
 - a feed, page, email or AI answer that runs code in the app or on the server;

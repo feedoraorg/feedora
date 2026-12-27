@@ -13,7 +13,7 @@ Thank you for helping. Feedora takes **bug reports and ideas**, as [issues](http
 
 ## Suggest an idea
 
-Describe the problem before the solution: what you were trying to do, and what got in the way. Feedora stays a reader for one person that is simple to run, so some good ideas won't fit.
+Describe the problem before the solution: what you were trying to do, and what got in the way. Feedora is a personal, self-hosted app that stays simple to run, so some good ideas won't fit.
 
 ## Report a security problem
 
