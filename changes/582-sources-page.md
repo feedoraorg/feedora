@@ -1,2 +1,0 @@
-### Added
-- A **Sources** page (`/sources`) lists every source by category, then those without one, then Saved pages, each with its last fetch, its new articles and tags for what needs a look (Can't be fetched, Paused, Not in Stream, Auto summary). A filter field finds a source by its name or address, and **All | Problems | Paused** narrows the list, each with its count. Add source and OPML import and export are on the page too.

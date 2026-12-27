@@ -4,6 +4,108 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-27
+
+### Before you update
+
+- Change the image to `ghcr.io/feedoraorg/feedora` (and `ghcr.io/feedoraorg/feedora-browser`) in your compose file: the project moved to the `feedoraorg` GitHub organization, and the old address receives no new versions.
+- If you run the optional browser, update both images together. Its service is now named `feedora-browser`: if yours is named `browser` and has no `container_name: feedora-browser` line, rename it, or set `FEEDORA_BROWSER_URL` to `http://browser:4444`. Keep the name of your own volume, or the browser starts empty and you sign in to your sites again.
+- If you set `FEEDORA_FALLBACK_USER_AGENT` to `off`, change it to `none`: Feedora stops at startup with `off`, and says so.
+- If you use another embedding model, its `feedora-model.toml` needs new keys: Feedora doesn't start without them and names those missing. See [Embedding model](https://github.com/feedoraorg/feedora/blob/v0.9.0/docs/embedding-model.md).
+- The database is upgraded at the first start, after a copy of it in `/data/backups/`. Going back to 0.8 means putting that copy back.
+
+### Added
+
+- **Highlights:** select text in an article and press **Highlight** (or `h`) to mark it, on every device. Selecting over a highlight extends it; tapping one offers to copy or remove it, or to write a **Note** about it. **Highlights** in the sidebar, once you have one, lists them all, newest first, with a search in their text, notes and article titles; an article's own are under **⋯ › Highlights**. They find their place again when the article's text is fetched again, stay on the original text of a translated article, and are added at the end by Copy as Markdown.
+- **Trending,** in the sidebar after Today: what several of your sources are writing about much more than usual. Each trend opens the list of all its articles, one row per article, so every site's take on it is there. It is worked out on your server, with the local AI model.
+- **A Sources page** lists every source by category, with its last fetch, its new articles and tags for what needs a look (Can't be fetched, Paused, Not in Stream, Auto summary). A field finds a source by its name or address, and **All | Problems | Paused** narrows the list. Add source and OPML import and export are on the page too.
+- **Digests by theme:** a digest groups its stories by subject, your topics first and the others under a name the model gives in a few words, then Other stories. Each theme shows its number of stories and a button to mark it as read. Its audio comes in **episodes**, an Overview, one per theme and Other stories, each made on its own with its estimate, or all with **Create all**. **Play all** plays them in order, and the player's previous and next buttons (and the lock screen's) move between them. Naming the themes takes a small call to the AI provider.
+- **Deep dives:** the audio of a digest whose articles are nearly all on one subject frames that subject, tells its stories from the oldest to the newest, and closes on what they say to watch.
+- **Translate on this device** (Settings › AI, off by default): where the browser has a built-in translator (Chrome and Edge on computers for now), it translates articles itself, free and without sending the text to the AI provider. The first time for a language pair, its model downloads, with its progress and **Stop**. When the browser can't translate an article, or doesn't answer, the Text generation model does, as before.
+- **Supported sites,** under the address in Add source, lists everything a source can be: what to paste, each site's limits, and a link to its documentation or to the signed-in browser's setting. An address refused on a site Feedora knows, such as a single post on X, says what can be added from that site.
+- **Site fixes without a new version:** when X or Facebook changes its page, Feedora downloads a small file from feedora.org that says how to read it again. It asks only while such a source can't be read, at most every 6 hours, and never names your sources. **Fix sites automatically** in Settings › Fetching & filters turns it off.
+- **Pick articles…** has a search box: type words to see what search finds, from every article, read or not, and tick the ones you want in your digest.
+- **Reset this device's settings** and **Reset all settings,** in Settings › Data. The first covers what this browser keeps (theme, text size, layout, list choices, voices and player speed); the second puts every setting back to its default on every device, and its text names what stays, such as your account, sources, filters, topics and AI providers.
+- **`FEEDORA_ALLOW_HTTP=1`** allows signing in over plain HTTP, for a home network without HTTPS. Your password can then be read on that network. The [reverse proxy guide](https://github.com/feedoraorg/feedora/blob/v0.9.0/docs/reverse-proxy.md) first shows two simple ways to get HTTPS: Tailscale and Caddy.
+- **`feedora model-thresholds FOLDER`** prints the similarity thresholds for another embedding model, worked out by comparing your own articles with it and with the current one.
+- **The System page** shows the free space on the disk, with a notice when less than 500 MB are left, and ends with an About group: the version, the license, a link to the source code and a **Support Feedora** link to the project's GitHub Sponsors page. Nothing is loaded from GitHub until you click, and nothing asks you again.
+
+### Changed
+
+- **One layout that follows the window:** with nothing open, a list fills the whole width beside the sidebar. Opening an article slides the reader in beside the list when both fit, and in its place otherwise. **Back** is always first in the reader's bar, and closing an article (Back, Esc or the browser's Back) returns to the row you just read. Digests and Source details work the same way. The sidebar shows beside the content from 1024 px wide windows.
+- **Summaries are tabs** above an article's text: **Article**, and **Discussion** for its comments on any site (Hacker News, Reddit). A written summary shows whole, and the article always follows it. A tab with no summary yet gives the article's estimated size and cost with a **Summarize** button: selecting a tab never calls a model.
+- **One card look** for everything Feedora adds to an article or a digest: notices first, then Also covered by, the article's audio or video, and its summaries. An accent edge marks what AI wrote, and with Show the model on, a summary names its model on its last line. **Also covered by** shows 3 other articles, then **Show N more**.
+- **Videos and audio** in an article are one compact card: Play, the kind and site, and a link to open it there. A YouTube video's transcript is a card of its own at the end of the text, folded after its first paragraphs, and so is the video's description, above it.
+- **Automatic summaries are turned on per source:** **Summarize new articles automatically** in Source details, off by default. A source with it on gets a summary for each of its unread articles of the last 7 days (at least ~1,500 characters, one per story), best-ranked first. If automatic summaries were on, every source has it on after the update. Settings › AI keeps only **Automatic summaries a day**, across all sources: 50 by default for new installs, your own limit otherwise. The System page says how many were written in the last 24 hours, and ends a pause with **Resume**.
+- **Summary detail** is **Short** by default. If you never changed the setting, summaries, discussion summaries and digests are now shorter; pick Medium or Long in Settings › AI to keep longer ones. Summaries already written stay as they are.
+- **X accounts need the signed-in browser's container** and are fetched at most once an hour: X's page no longer holds its posts, only scripts load them. No X account is needed, and a sign-in to X in that browser isn't used. If X's page holds its posts again, Feedora goes back to reading it directly.
+- **Every list opens in Newest order** unless you chose another order for it on this device, and one in another order says so above its rows. Search still opens in Most relevant.
+- **Every digest holds at most 100 stories,** to keep its audio a manageable listen, and the New digest dialog says how many it leaves for the next one. An audio digest is told as one connected run: the narrator links a story to the one before it when they follow on, and ends with a quick round-up of every other story.
+- **The theme and the reader's text size are kept on each device,** so a phone and a computer can each have their own. Each device keeps what it shows now. The Small and Large text sizes differ more from Medium.
+- **Source details** open at their own address, beside the Sources page's list or in its place on a narrow screen, instead of in a dialog, with their settings in groups. **Settings › Sources & filters** is now **Fetching & filters**.
+- Articles, and the descriptions in Settings and System, run to about 100 characters a line instead of about 80, and titles in a list run to the end of their row.
+- While an article is translated, the text not translated yet stays in place, muted, and each translated part fades in; a line says when the model is taking a while.
+- Settings groups are easier to tell apart: each has a larger name and a card of its own, and the Danger zone's is red. The System page's groups look the same.
+- Sources on Hacker News, YouTube, X, Facebook and Reddit show the site's own favicon, like every other source.
+- An article stored without a date that later gets an older one, from its page or another feed, moves to that date in Newest and Oldest, so its place matches the date on its row.
+- A feed's text no longer ends with links that the reader shows already: "Continue reading", "Comments", share buttons, and the "Article URL", "Comments URL" and "Points" lines of hnrss.org.
+- Another embedding model (`FEEDORA_EMBEDDING_MODEL`) can be most text embedding models with an ONNX version, EmbeddingGemma and Qwen3-Embedding among them: everything specific to the model is in its `feedora-model.toml`. The built-in model and its vectors don't change.
+- `compose.yaml` publishes port 8080 to the machine itself only (`127.0.0.1:8080:8080`), names the optional browser's volume `browser-data` and gives that browser up to 3 GB of memory. Nothing changes until you edit your own file. If your reverse proxy runs on another machine, or reaches Feedora through the host's address, keep `8080:8080`: see the [reverse proxy guide](https://github.com/feedoraorg/feedora/blob/v0.9.0/docs/reverse-proxy.md).
+- The documentation is in [`docs/`](https://github.com/feedoraorg/feedora/blob/v0.9.0/docs/README.md): the README keeps what Feedora is and the quick start. Docker Engine 20.10.10 or later is enough, instead of 25.
+- The text beside **Download database** says that the copy also holds the addresses of private feeds.
+
+### Removed
+
+- The Layout setting (Split, List) in Settings › Appearance & language. A device that chose List now opens articles in Focus.
+- **Double-tap to change article** on the phone: it often missed. Previous and Next stay on the bottom bar, and pulling past the article's end or top still changes article. An image now opens at once when tapped.
+- Summarize discussion in the ⋯ menu: the Discussion tab's button does it.
+
+### Fixed
+
+- **X accounts are fetched again:** since mid-December, every X source failed with "X changed its page".
+- After many pages opened in one tab, a sidebar link no longer does nothing, leaving every other link dead until a reload. Opening a view from the sidebar no longer shows another view, often Today, for a moment first.
+- **Search** finds a Chinese, Japanese, Thai, Lao, Khmer or Burmese word anywhere in a sentence, as do saved searches and title filters. Only a word at its start was found. The first start after the update indexes the articles already there.
+- Search no longer offers very short posts (under 80 characters of text, such as "Happy Friday!") as matches for a query they have nothing to do with. Their words still find them.
+- **Article text:** headings of sites that indent their pages, such as every heading of the Hugging Face blog, are headings again, code keeps its lines and blank lines, also when the site colors it word by word, and a mailing list's message keeps its paragraphs. **Re-fetch article** corrects an article already read.
+- A feed's text keeps its lists of links, its links alone on a line, and a forum's previews of links. They were taken for a page's menus and left out. **Use feed text** corrects an article already read.
+- A feed, page or email that holds one broken value is read all the same: an emoji written as two character codes, an impossible date or an address that isn't one stopped the whole feed or email folder, or lost the article's text. The same goes for a value X, Facebook or YouTube sends in another form.
+- A site's icon, an article or a translation made of the same marks repeated many times no longer stops the whole app for minutes or for good.
+- A page read for an article deleted meanwhile no longer becomes the text of the next article stored, nor merges that article into another one.
+- An article dated in the future shows the time it arrived, where Newest puts it, instead of its future date.
+- A translation into Arabic reads right to left as soon as it shows, not only after the article is opened again.
+- A change made while the device is offline, such as a setting, a filter rule or clearing a chat, now fails at once and is undone, like every other change. Some waited without saying so: they were sent once the network was back, even after Cancel, or lost when the tab closed.
+- When the connection drops while the app loads one of its parts (chat, highlights, Translate to…, Category), it says so with **Reload** instead of going blank.
+- **Audio** that stopped on a lost connection plays again when you press Play. An audio digest that can't be saved, as on a full disk, no longer pays for speech at each new try, and one whose files are gone, as after restoring a downloaded copy of the database, offers Re-create audio.
+- An audio digest whose speech comes in a format Feedora can't join fails with that reason, and Feedora stays responsive meanwhile.
+- An AI provider's answer is read when a character comes cut in two, such as an emoji sent in halves, or when its usage is impossible. Its model list opens too when a model has a value that can't be read. What an answer used counts under Settings › AI also when its article or provider is deleted while it is written.
+- The signed-in browser reads a page that opens a dialog as it loads, instead of failing at every fetch. When a sign-in ends by itself, the message names the right section of Settings: Account & sign-ins.
+- **Keyboard shortcuts** work on keyboards that type another alphabet, such as Cyrillic, Greek, Arabic, Hindi or Korean: they are the keys at the same place on a US keyboard.
+- Going back up a page or a list with the keyboard, the focused control stops under the top bar instead of behind it. In a dialog taller than the screen, it no longer hides behind **Cancel** and **Save**.
+- **Screen readers** read out what every confirmation deletes or changes, not its title alone. Voice control can press **Show it** in Settings, while a sign-in is open.
+- On a touch screen, segmented controls and switches are big enough to tap. On a very narrow phone, or a page zoomed to 400%, buttons no longer run past the edge in the languages with long words, and a source named by one very long word no longer makes the article or a digest scroll sideways.
+- In the dark theme, a dark site icon sits on a light plate, so it no longer disappears.
+- The address of a topic, source, category or saved search that no longer exists says so at once, instead of staying empty for several seconds.
+- Opened over plain HTTP on a server, the sign-in and setup pages say to use HTTPS, or `localhost` on the machine itself. The browser refuses the sign-in cookie there, so the form led back to itself without saying why.
+- A change that fails because the disk is full says so.
+- **At startup,** Feedora says that a SOCKS address in `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` isn't supported, and refuses a `TZ` that browsers don't know, such as `localtime`, with the reason, instead of leaving pages blank. A `FEEDORA_PUBLIC_URL` whose host has accents or another script works as written.
+- An address that no URL can have, such as `http://[::1`, is refused with the reason, also in an OPML file, instead of a server error.
+- An embedding model that can't be used says why on the System page instead of "ModelError", and new weights are noticed when they are in a file of their own, such as `model.onnx_data`.
+- The message for a refused mailbox password no longer names Outlook, whose mail Feedora can't read.
+- `feedora ranking-quality` calls the order Most relevant, as the app does.
+
+### Security
+
+- **An AI provider's key is only sent to the server it was entered for:** changing the provider's address to another server removes the stored key and asks for the new server's. Until now, the old key was sent to the new address.
+- **A mail folder's password is stored encrypted,** as AI provider keys are. Until now, the database and its copies held it readable. Copies made before still do, the one this upgrade makes in `/data/backups/` included: to make them useless, revoke the app password at your mail provider and enter a new one with the source's Edit URL.
+- **A request larger than 1 MB** (12 MB for an OPML import, the undo of Mark all as read and a translation made on the device) is refused before it is read. Until now, anyone who could reach Feedora could fill its memory without signing in.
+- **Logs** no longer show a private feed's token or password, nor what follows `?` in the addresses requested, which could hold a search or the address of a saved page. A feed address with a query but no path, such as `https://example.com?token=…`, has its token masked in the source list too.
+- **Reset Feedora** signs the signed-in browser out of every site too. Until now, its sign-ins survived the reset. When the browser isn't running, the log says that its volume keeps them, and so does the dialog if the browser stopped since Feedora started.
+- With Article pictures on, Feedora no longer downloads an email's picture for the list: the sender could tell that the email was opened before you read it.
+- An inbox added without a folder is named after its mailbox's address, which topic suggestions, digests and chats sent to the AI provider. It now goes as "Inbox". **Suggest new topics automatically** says what it sends: headlines, source names, your topics and earlier suggestions, not headlines only.
+- Feedora no longer lets ONNX Runtime, the library that runs the local AI model, send usage events to Microsoft. Its official builds do so by default.
+- HTML written in an AI answer after a tag such as `<kbd>` or `<code>` is shown as text, as everywhere else. Scripts never ran, but a redirect could.
+- New files in `/data`, such as the database of a new install, can be read only by the user Feedora runs as.
+
 ## 0.8.0 - 2026-12-05
 
 ### Added
