@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import json
 import sqlite3
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -212,6 +213,57 @@ def test_a_repeated_title_is_found_whatever_its_case_spacing_and_level(heading):
 )
 def test_only_a_leading_heading_with_the_very_title_goes(markdown):
     assert without_title(markdown, "A post") == markdown
+
+
+def test_a_repeated_title_below_the_author_and_the_date_goes():
+    above = "[Ada Lovelace](https://example.com/ada)\n\n17 December 2026"
+    assert without_title(f"{above}\n\n# A post\n\nThe text.", "A post") == (
+        f"{above}\n\nThe text."
+    )
+
+
+@pytest.mark.parametrize(
+    "above",
+    [
+        "We wrote this one in a hurry.",
+        "Word " * 20,
+        "- a list",
+        "![A chart](https://example.com/chart.png)",
+        "\n\n".join(["One", "Two", "Three", "Four", "Five", "Six"]),
+        "## Another heading",
+    ],
+)
+def test_a_title_repeated_within_the_text_stays(above):
+    markdown = f"{above}\n\n# A post\n\nThe text."
+    assert without_title(markdown, "A post") == markdown
+
+
+def test_accounts_pictures_and_sign_in_buttons_are_left_out():
+    body = page(
+        '<div><a href="/login?next=%2Fpost">Upvote <b>102</b></a> +25</div>'
+        '<div><a href="/ada"><img alt="Ada\'s avatar" src="/1.png"></a></div>'
+        '<p><img src="https://cdn-avatars.example.com/2.png"></p>'
+        '<p><img class="round avatar" src="/3.png"></p>'
+        f"<p>{PARAGRAPH}</p>"
+        '<p><img alt="The avatar of the film" src="/4.png"></p>'
+        f'<p>{SECOND} First <a href="/login">log in to it</a>, then read.</p>'
+    )
+    text = markdown.page_text(body, ARTICLE_URL).markdown
+    assert text is not None
+    assert "Upvote" not in text
+    assert not any(f"/{n}.png" in text for n in (1, 2, 3))
+    assert "/4.png" in text
+    assert "log in to it" in text
+
+
+def test_many_sign_in_links_in_a_paragraph_are_read_quickly():
+    link = 'some words <a href="/login">log in</a> '
+    started = time.perf_counter()
+    text = markdown.page_text(page(f"<p>{link * 15_000}</p>"), ARTICLE_URL).markdown
+    # Ten seconds when each link has its whole paragraph read.
+    assert time.perf_counter() - started < 5
+    assert text is not None
+    assert "log in" in text
 
 
 def test_the_length_hash_and_search_row_come_from_the_text(world):

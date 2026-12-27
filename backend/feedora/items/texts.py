@@ -33,14 +33,37 @@ def _comparable(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
+# What a page sets between its top and its title: an author, a date, a link.
+_MAX_LINES_ABOVE_TITLE = 5
+_MAX_LINE_ABOVE_TITLE = 80
+_SENTENCE_END = tuple(".!?:…。\uff01\uff1f\uff1a")
+
+
 def without_title(markdown: str, title: str) -> str:
-    """The text without a first line that is a heading repeating the article's
+    """The text without a heading at its start that repeats the article's
     title, case and spacing aside: the reader shows the title already, as pages
-    do above their text."""
-    first, _, rest = markdown.lstrip("\n").partition("\n")
-    heading = _HEADING.fullmatch(first.strip())
-    if heading and _comparable(heading[1]) == _comparable(title):
-        return rest.lstrip("\n")
+    do above their text. A few short lines may come before it, such as the
+    author's name and the date, which stay."""
+    lines = markdown.lstrip("\n").split("\n")
+    above = 0
+    for i, line in enumerate(lines):
+        if not line.strip():
+            continue
+        heading = _HEADING.fullmatch(line.strip())
+        if heading:
+            if _comparable(heading[1]) != _comparable(title):
+                return markdown
+            rest = "\n".join(lines[i + 1 :]).lstrip("\n")
+            return "\n".join([*lines[:i], rest])
+        shown = plain_text(line).strip(" []*_")
+        above += 1
+        if (
+            above > _MAX_LINES_ABOVE_TITLE
+            or len(shown) > _MAX_LINE_ABOVE_TITLE
+            or shown.endswith(_SENTENCE_END)
+            or not shown[:1].isalnum()
+        ):
+            return markdown
     return markdown
 
 

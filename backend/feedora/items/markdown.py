@@ -5,6 +5,7 @@ import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import islice
 from urllib.parse import urljoin, urlsplit
 
 import trafilatura
@@ -119,6 +120,7 @@ def tree_text(tree: HtmlElement, url: str) -> Page:
     description = declared_description(tree)
     published_at = declared_date(tree)
     picture = page_picture(tree, url)
+    _drop_page_marks(tree)
     return Page(
         _markdown(tree, url, fragment=False),
         lang,
@@ -128,6 +130,49 @@ def tree_text(tree: HtmlElement, url: str) -> Page:
         published_at=published_at,
         picture=picture,
     )
+
+
+# The parts of a host that serves accounts' pictures, such as
+# `avatars.example.com` or `cdn-avatars.example.com`.
+_AVATAR_HOST = re.compile(r"(?:^|[.-])(?:avatars?|gravatar)\.")
+_AVATAR_NAME = re.compile(r"['\u2019]s avatar$", re.IGNORECASE)
+_SIGN_IN_PATH = re.compile(r"/(?:log|sign)[-_]?in/?$", re.IGNORECASE)
+
+
+def _letters(element: HtmlElement) -> int:
+    return sum(map(str.isalpha, element.text_content()))
+
+
+def _drop_page_marks(tree: HtmlElement) -> None:
+    """Drops, in place, what a page sets around its text for its accounts:
+    their pictures, and buttons that lead a visitor to sign in ("Upvote 102").
+    A link to sign in within a sentence stays."""
+    for image in list(tree.iter("img")):
+        try:
+            host = urlsplit(image.get("src", "")).hostname or ""
+        except ValueError:
+            host = ""
+        if (
+            "avatar" in image.get("class", "").split()
+            or _AVATAR_NAME.search(image.get("alt", "").strip())
+            or _AVATAR_HOST.search(host)
+        ):
+            image.drop_tree()
+    for link in list(tree.iter("a")):
+        parent = link.getparent()
+        try:
+            path = urlsplit(link.get("href", "")).path
+        except ValueError:
+            continue
+        if (
+            parent is not None
+            and _SIGN_IN_PATH.search(path)
+            # A button's block, of 10 elements at most: reading, or even
+            # counting, a long one for each of its links is slow.
+            and next(islice(parent, 10, None), None) is None
+            and _letters(parent) == _letters(link)
+        ):
+            link.drop_tree()
 
 
 def _is_huge(tree: HtmlElement) -> bool:
