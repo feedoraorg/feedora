@@ -491,6 +491,25 @@ test("the next 50 articles load near the end of the list", async ({ page }) => {
 	await expect(list(page).getByRole("link")).toHaveCount(52);
 });
 
+test("an article that moves down while the list loads shows once", async ({
+	page,
+}) => {
+	const first = Array.from({ length: 50 }, (_, i) => row(i + 1));
+	await serveList(page, (query) =>
+		query.get("cursor") === "page-2"
+			? itemPage([row(51), row(3), row(52)])
+			: itemPage(first, { next_cursor: "page-2" }),
+	);
+	await page.goto("/");
+	await list(page)
+		.getByRole("link", { name: /Article 50\b/ })
+		.scrollIntoViewIfNeeded();
+	await expect(
+		list(page).getByRole("link", { name: /Article 52\b/ }),
+	).toBeVisible();
+	await expect(list(page).getByRole("link")).toHaveCount(52);
+});
+
 test('"N new" overlays the list until Refresh loads them', async ({ page }) => {
 	await page.clock.install();
 	let newest = "newest-1";

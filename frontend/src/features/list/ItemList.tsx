@@ -33,7 +33,13 @@ import { useCompactRows } from "./density";
 import { useFirstFetch } from "./firstFetch";
 import styles from "./ItemList.module.css";
 import { ItemRow } from "./ItemRow";
-import { itemsKey, markedPages, newCount, stepTo } from "./items";
+import {
+	itemsKey,
+	markedPages,
+	newCount,
+	stepTo,
+	withoutRepeats,
+} from "./items";
 import { showList } from "./shownList";
 import { useSwipeActions } from "./swipe";
 import { useLoadAhead } from "./useLoadAhead";
@@ -54,6 +60,7 @@ export function useItems(view: ListView, choice: ListChoice) {
 			}),
 		initialPageParam: null as string | null,
 		getNextPageParam: (page) => page.next_cursor,
+		select: withoutRepeats,
 		staleTime: Infinity,
 		// A view opened again starts fresh, at the top.
 		gcTime: 0,

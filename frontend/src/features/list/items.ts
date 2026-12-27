@@ -92,6 +92,23 @@ export function markedPages<
 	);
 }
 
+/** A list's pages without the articles an earlier page has: an article that
+    takes an older date while the list loads comes again further down. */
+export function withoutRepeats(
+	data: InfiniteData<ItemPage>,
+): InfiniteData<ItemPage> {
+	const seen = new Set<number>();
+	return {
+		...data,
+		pages: data.pages.map((page) => {
+			const items = page.items.filter(
+				({ id }) => seen.size < seen.add(id).size,
+			);
+			return items.length < page.items.length ? { ...page, items } : page;
+		}),
+	};
+}
+
 /** Whether reloading the query would move rows under the user: a loaded
     list reloads only on Refresh. */
 export function isLoadedList(query: {

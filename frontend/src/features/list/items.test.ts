@@ -11,6 +11,7 @@ import {
 	patchItem,
 	patchItems,
 	stepTo,
+	withoutRepeats,
 } from "./items";
 
 test("only a list with rows is a loaded list", () => {
@@ -211,6 +212,23 @@ test("Starred drops unstarred rows, the open article's on request", () => {
 	const some = [rows([1, true]), rows([2, false])];
 	expect(markedPages(some, 2, "starred")).toBe(some);
 	expect(markedPages(some, null, "starred")[0]).toBe(some[0]);
+});
+
+test("an article two pages have shows once, at its first place", () => {
+	const page = (...ids: number[]): ItemPage => ({
+		items: ids.map(row),
+		next_cursor: null,
+		newest: "n",
+	});
+	const pages = [page(1, 2), page(3, 1), page(4)];
+	const shown = withoutRepeats({ pages, pageParams: [] }).pages;
+	expect(shown.map((p) => p.items.map((i) => i.id))).toEqual([
+		[1, 2],
+		[3],
+		[4],
+	]);
+	// Pages with nothing to drop keep their objects.
+	expect(shown[0]).toBe(pages[0]);
 });
 
 test("Picked drops unpicked rows", () => {
