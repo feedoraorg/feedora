@@ -126,8 +126,8 @@ def print_ranking_quality(config: Config, now: datetime) -> int:
         users = db.execute("SELECT id, username FROM users ORDER BY id").fetchall()
         print(
             f"Ranking quality by the week stories arrived ({tz.key}): read"
-            " means opened and not left right away. At 1.5x or more, Top puts what"
-            " you read first."
+            " means opened and not left right away. At 1.5x or more, Most relevant puts"
+            " what you read first."
         )
         for user_id, username in users:
             if len(users) > 1:

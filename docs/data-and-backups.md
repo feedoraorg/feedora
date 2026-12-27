@@ -5,43 +5,71 @@ weight: 4
 
 # Data and backups
 
-Everything Feedora keeps is in one folder, `/data`. It is the `data` volume in `compose.yaml`, which Docker names `feedora_data` when the folder of your file is `feedora`.
+Everything Feedora keeps is in `/data`, the `data` volume of `compose.yaml`.
 
 | In `/data` | What it is |
 |---|---|
-| `feedora.db` | The database: articles, settings and history |
-| `secret.key` | The key that encrypts your AI provider keys and mail folder passwords, unless you set `FEEDORA_SECRET_KEY` |
-| `models/` | The [embedding model](embedding-model.md), downloaded again if it is missing |
-| `audio/` | The audio files of your digests |
+| `feedora.db` | Your articles, settings and history |
+| `secret.key` | The key to your saved passwords: AI providers and mail folders. Not there if you set `FEEDORA_SECRET_KEY` |
+| `models/` | The [embedding model](embedding-model.md). Feedora downloads it again if needed |
+| `audio/` | The audio of your digests |
 | `backups/` | The copy made before an upgrade |
-
-New files there can be read only by the user the container runs as.
 
 ## Back up
 
-Stop the container, copy the volume or take a snapshot of its filesystem, then start the container again. Keep the secret key with the database: without it, the AI provider keys and mail folder passwords in the copy can't be read.
+- **The database only:** download it in Settings › Data. The file is compressed (`.gz`). It has no secret key and no audio.
+- **Everything:** stop Feedora, copy the volume, then start it again. If you set `FEEDORA_SECRET_KEY`, keep it with your copy.
 
-You can also download the database at any time, in Settings › Data. It is a compressed copy (`.gz`), without the secret key and the audio files. It contains everything else, so keep it private.
+Keep your copies private. Without the secret key, you have to enter your AI provider keys and mail folder passwords again.
 
 ## Restore
 
-Stop the container, put the database back at `/data/feedora.db`, and start the container. Decompress a downloaded copy first, with `gunzip`. Feedora upgrades an older copy when it starts. The copy brings back its account, signed-in devices and feed addresses, so sign out other devices and change the feed addresses you had replaced since. It refuses a copy made by a newer version.
+Run these in the folder of `compose.yaml`. Your copy is named `feedora.db` here: decompress a downloaded one with `gunzip`, then rename it.
 
-## Upgrades
+1. Stop Feedora:
 
-Before it upgrades the database, Feedora copies it to `/data/backups/pre-<version>.db`, named after the schema version it upgrades to. It keeps only the latest copy.
+   ```sh
+   docker compose stop feedora
+   ```
 
-If an upgrade fails, Feedora stops, logs why, and leaves the data of the failed step unchanged. To go back to the previous version, stop the container, put the copy at `/data/feedora.db`, and start the previous version.
+2. Put your copy in place:
+
+   ```sh
+   docker compose run --rm -v ./feedora.db:/tmp/restore.db:ro feedora sh -c 'cp /tmp/restore.db /data/restore.db && rm -f /data/feedora.db-wal /data/feedora.db-shm && mv /data/restore.db /data/feedora.db'
+   ```
+
+3. Start Feedora:
+
+   ```sh
+   docker compose up -d
+   ```
+
+If step 2 says "Permission denied", run `chmod 644 feedora.db` and try again. Don't use `docker cp`: Feedora couldn't write to the file.
+
+An old copy also brings back its password, signed-in devices and feed addresses. Afterwards, sign out your other devices. If you changed your password or a feed address since the copy, change it again.
+
+## If an upgrade fails
+
+Before an upgrade changes the database, Feedora saves a copy in `/data/backups/`. It keeps only the latest one. A failed upgrade stops Feedora, and the log says why. If the copy itself failed, nothing changed: just do step 1.
+
+To go back to the previous version:
+
+1. In `compose.yaml`, set the [previous version](image-tags.md) as the image's tag. Do the same for `feedora-browser` if you use it.
+2. Restore as above, with this command as step 2. Use the name of your copy, shown in the log.
+
+   ```sh
+   docker compose run --rm feedora sh -c 'cp /data/backups/pre-0001.db /data/restore.db && rm -f /data/feedora.db-wal /data/feedora.db-shm && mv /data/restore.db /data/feedora.db'
+   ```
 
 ## Use a folder instead of a volume
 
-Replace `data:/data` with `./data:/data` in `compose.yaml`, and give the folder to the user the container runs as:
+In `compose.yaml`, replace `data:/data` with `./data:/data`. Then create the folder:
 
 ```sh
 mkdir data && sudo chown 1000:1000 data
 ```
 
-## Take your data elsewhere
+## Move to another app
 
-- **Your sources:** export them as an OPML file, in Settings › Fetching & filters. Pages read with rules are not in the file, since no other reader could read them, and neither are mail folders.
-- **Your lists:** follow Starred, a category, a topic or a saved search in another feed reader. Choose **Feed address…** in the list's ⋯ menu. Anyone with that address can read the list.
+- **Your sources:** export an OPML file in Settings › Fetching & filters. It leaves out mail folders and pages without a feed.
+- **Your lists:** in the ⋯ menu of Starred, a category, a topic or a saved search, choose **Feed address…**. Another reader can follow it. Anyone with that address can read the list.

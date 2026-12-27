@@ -14,7 +14,7 @@ Feedora is a personal, self-hosted news reader. It collects your feeds, sites, n
 - [Data and backups](data-and-backups.md): where your data is, and how to copy and restore it.
 - [Forgotten password](forgotten-password.md): set a new one from the server.
 - [Embedding model](embedding-model.md): the small AI model that runs on your server.
-- [Signed-in browser](signed-in-browser.md): read Reddit and the sites you sign in to.
+- [Signed-in browser](signed-in-browser.md): read Reddit, X and the sites you sign in to.
 - [Supported sites and their limits](supported-sites.md): what you can follow.
 - [Email newsletters](email-newsletters.md): read them from your own mailbox.
 - [Image tags](image-tags.md): follow the latest version, or stay on one.

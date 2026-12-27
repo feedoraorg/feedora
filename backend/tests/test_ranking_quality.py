@@ -76,8 +76,8 @@ def test_the_command_prints_each_week_with_its_ratio(run, app, capsys):
     assert run(body) == 0
     assert capsys.readouterr().out.splitlines() == [
         "Ranking quality by the week stories arrived (Europe/Paris): read means"
-        " opened and not left right away. At 1.5x or more, Top puts what you read"
-        " first.",
+        " opened and not left right away. At 1.5x or more, Most relevant puts"
+        " what you read first.",
         "Week of        Top 10%         All  Ratio",
         "2026-11-16  2/2 (100%)  3/20 (15%)   6.7x",
         "2026-11-09  1/1 (100%)  1/1 (100%)   1.0x",
