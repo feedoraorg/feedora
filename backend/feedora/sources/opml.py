@@ -8,6 +8,7 @@ work once imported.
 """
 
 import asyncio
+import html
 import logging
 import re
 import sqlite3
@@ -192,6 +193,22 @@ async def export_opml(request: Request) -> Response:
     )
 
 
+# A bare `&`, or an entity XML has no name for (`&nbsp;`).
+_LOOSE_AMPERSAND = re.compile(
+    r"&(?!(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);)(\w+;)?"
+)
+
+
+def _well_formed(text: str) -> str:
+    """The file's text without what stops an XML parser but is plain to read:
+    other readers write bare `&`s, HTML's entities and control characters."""
+
+    def meant(match: re.Match[str]) -> str:
+        return html.escape(html.unescape(match[0]))
+
+    return _LOOSE_AMPERSAND.sub(meant, NOT_XML.sub("", text)).lstrip("\ufeff \t\r\n")
+
+
 def feed_outlines(text: str) -> dict[str, str]:
     """The `xmlUrl` of each outline, at any depth, once each and in order, with
     its category: the name of its nearest enclosing outline without one, its
@@ -231,7 +248,7 @@ def feed_outlines(text: str) -> dict[str, str]:
     parser.EntityDeclHandler = refuse_entities
     parser.UnparsedEntityDeclHandler = refuse_entities
     try:
-        parser.Parse(text, True)
+        parser.Parse(_well_formed(text), True)
     except (expat.ExpatError, ValueError) as error:
         raise _not_opml() from error
     if root != ["opml"]:

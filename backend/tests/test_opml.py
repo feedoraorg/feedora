@@ -151,6 +151,28 @@ def test_entities_are_refused():
     assert raised.value.code == "not_opml"
 
 
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        ("R&D", "R&D"),
+        ("R&amp;D", "R&D"),
+        ("Caf&eacute;&nbsp;news", "Café\xa0news"),
+        ("A&B; C", "A&B; C"),
+        ("&#233;&#xE9;&lt;", "éé<"),
+        ("A\x08\x0bB", "AB"),
+        ("&lt", "&lt"),
+    ],
+)
+def test_a_malformed_value_is_read_as_meant(written, read):
+    text = (
+        '\n <?xml version="1.0"?><opml version="2.0"><body>'
+        f'<outline text="{written}">'
+        '<outline xmlUrl="https://example.com/feed?a=1&b=2&copy=3"/>'
+        "</outline></body></opml>"
+    )
+    assert feed_outlines(text) == {"https://example.com/feed?a=1&b=2&copy=3": read}
+
+
 def test_a_declared_encoding_doesnt_apply_to_the_decoded_text():
     text = (
         '<?xml version="1.0" encoding="ISO-8859-1"?><opml version="2.0"><body>'
