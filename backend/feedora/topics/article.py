@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """An article's topics, as the reader shows them."""
 
 import sqlite3

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """A digest's themes (architecture §12, Themes): its stories grouped by
 subject before anything is written, the user's topics first, then the rest
 clustered on their vectors, with numpy only."""

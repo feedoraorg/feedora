@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Outbound HTTP for content: feeds, pages, icons and the model download.
 
 One `Fetcher` holds the shared client and Feedora's fixed limits: timeouts,

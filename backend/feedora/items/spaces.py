@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The spaces and line breaks of a page made those that a browser shows, before
 trafilatura reads it. The mark that links a heading to itself, which many sites
 show only under the pointer, goes too.

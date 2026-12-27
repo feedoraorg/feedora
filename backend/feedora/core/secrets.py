@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The instance secret, which encrypts the AI provider keys and the mail folders'
 passwords stored in the database.
 

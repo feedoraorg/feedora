@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { ReactNode, RefObject } from "react";
 import type { FocusMode } from "../../app/focusMode";
 import { plural, t } from "../../lib/i18n";

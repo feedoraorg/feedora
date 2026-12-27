@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Today: the Stream's articles published in the last 24 hours, by the date
 rows show (items/listing.py), in its list, Mark all as read, the status and
 digests."""

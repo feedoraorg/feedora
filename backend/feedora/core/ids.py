@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Row ids as requests send them."""
 
 from typing import Annotated

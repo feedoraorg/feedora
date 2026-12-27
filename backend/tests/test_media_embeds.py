@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The pre-pass for audio and video (architecture §7.4): audio platforms' and
 more video platforms' cards, and `<audio>`/`<video>` elements as file links."""
 

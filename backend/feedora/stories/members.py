@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The other articles of an article's story, as the reader lists them: the
 most similar to it first."""
 

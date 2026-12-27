@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Topic cosines are centered (architecture §10.3): a direction every article
 shares, such as a site's style, makes no topic match."""
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /** Listen's paragraph in view (product §8): the paragraph read is scrolled
     so that its top sits under the top bar when it isn't fully on screen.
     The bars over its pane are its scroll margins (global.css). */

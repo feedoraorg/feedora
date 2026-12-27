@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The fetch loop: each active source is fetched when due, and its new entries
 stored as articles.
 

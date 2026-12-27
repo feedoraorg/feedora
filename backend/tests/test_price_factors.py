@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 import pytest
 
 from feedora.ai.client import Usage, summed

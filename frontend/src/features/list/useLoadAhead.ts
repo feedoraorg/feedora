@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { type RefObject, useEffect } from "react";
 
 /** Loads a list's next page as `end`, after its last row, comes within about

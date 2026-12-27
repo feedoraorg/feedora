@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /* Bottom center, over the content: a toast never moves the page. */
 .region {
 	position: fixed;

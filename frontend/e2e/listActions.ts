@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { Page } from "@playwright/test";
 
 /** Presses one of the list header's actions, Mark all as read or the view's

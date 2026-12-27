@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """First launch: while no account exists, a one-time setup code printed to the log
 allows creating the admin account, which then signs in."""
 

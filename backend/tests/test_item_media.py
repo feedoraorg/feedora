@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """An article's media file: read from feeds (architecture §7.2), stored on the
 article and returned by the reader."""
 

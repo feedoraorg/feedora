@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { Highlight } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { ActionList } from "../../ui/ActionList";

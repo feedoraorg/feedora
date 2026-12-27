@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { expect, test } from "@playwright/test";
 
 // What Chromium needs before it offers "Install app": a manifest that parses

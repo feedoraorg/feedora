@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The trends loop (architecture §8, §10.6): Trending worked out again after
 new articles get their vectors, 30 minutes apart at the soonest, and hourly
 otherwise so trends age without new articles. Nothing runs while vector

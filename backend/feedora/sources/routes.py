@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/sources`: preview a pasted URL, add it as a source, list the sources,
 fetch them now, change and delete them.
 

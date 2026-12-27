@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { describe, expect, it } from "vitest";
 import type { Item } from "../../lib/apiTypes";
 import { textChanges, withNewText } from "./textChange";

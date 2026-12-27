@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Site fixes: the download of a new layout when a site changes its page
 (architecture §7.7)."""
 

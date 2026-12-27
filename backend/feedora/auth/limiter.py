@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The login limiter: one for the whole server, in memory, since there is one
 account and proxy headers aren't trusted to tell clients apart.
 

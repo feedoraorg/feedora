@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`GET /api/search`: every visible article whose title or text matches, by match
 quality or newest first, 50 rows a page, each with a snippet of its text.
 

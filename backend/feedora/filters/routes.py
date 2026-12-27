@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/filters`: list, add, change and delete the filter rules.
 
 A change applies to the articles stored after it: rules never hide an article

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The readable text of a page or of a feed's own content, as Markdown, with what
 the page declares: its address, date and description."""
 

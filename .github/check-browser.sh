@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Checks the signed-in browser image: no setuid or setgid file, then, without
 # and with chromium.json as its seccomp profile, a WebDriver session from
 # another container reads a page, any text is typed into it (a tab to the next

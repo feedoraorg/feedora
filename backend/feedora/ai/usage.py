@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`GET /api/ai/usage`: the AI calls per model setting and month, for the usage
 table in Settings and this month's line on the System page, read from
 `llm_usage`. Each call counts under the model setting its task runs on, so the

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import type { Option } from "./Option";
 import styles from "./SegmentedControl.module.css";

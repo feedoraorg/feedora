@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 import pytest
 
 from feedora.sources.known_feeds import NO_FEEDS, NONE, Known, known_feeds

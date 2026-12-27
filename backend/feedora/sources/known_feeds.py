@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The feeds some sites keep at documented addresses their pages don't link to.
 
 A GitHub repository's page links no feed, yet `releases.atom` is always there;

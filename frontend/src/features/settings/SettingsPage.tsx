@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { goBack, routeUrl } from "../../app/router";
 import { t } from "../../lib/i18n";

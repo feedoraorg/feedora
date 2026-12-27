@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/topics`: the user's topics. Saving one leaves it waiting for the retag
 loop, which computes its prototype and tags the archive; deleting one removes
 its tags and examples only.

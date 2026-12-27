@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """A YouTube video's transcript, from its caption tracks (architecture §7.2,
 Transcripts), best effort: YouTube offers no official way to read them.
 

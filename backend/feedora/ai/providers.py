@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/providers`: the OpenAI-compatible services the AI features call. The key
 is optional (local servers need none) and write-only: it is stored encrypted
 with the instance secret and answered only as its last 4 characters. A key

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Reading a model's answer: its text, its numbered pieces, its JSON."""
 
 import json

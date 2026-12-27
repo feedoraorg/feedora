@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The `audio` loop (architecture §12): makes the audio digests' episodes
 asked for, one at a time, in their digests' and their own order.
 

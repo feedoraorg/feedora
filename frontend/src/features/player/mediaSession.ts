@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useEffect, useRef } from "react";
 
 export type MediaHandlers = Partial<

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Resets of the ranking signals (architecture §10.4), in Settings > Data.
 
 "Reset learned preferences" moves `implicit_since`, a per-user row of

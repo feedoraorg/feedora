@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Ranking labels (architecture §10.4): what each article taught about the
 user's taste, as a label (1 liked, 0 not) with a weight, from one query over
 their signals.

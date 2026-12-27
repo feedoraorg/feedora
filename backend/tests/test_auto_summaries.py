@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Automatic summaries on recorded provider responses: which articles, in what
 order, and when the loop pauses."""
 

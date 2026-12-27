@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """YouTube channels and playlists, read from YouTube's official feed.
 
 A channel's or playlist's address maps to its feed,

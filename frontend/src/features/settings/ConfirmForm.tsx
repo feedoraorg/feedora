@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { ReactNode } from "react";
 import { useLocale } from "react-aria-components";
 import { t } from "../../lib/i18n";

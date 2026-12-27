@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { Suspense } from "react";
 import type { FeedList } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";

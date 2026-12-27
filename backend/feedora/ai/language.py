@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The AI output language: the one setting every AI task writes in."""
 
 import sqlite3

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Hacker News as a discussion site (architecture §11.5): a story's comments,
 through Algolia's items API, which needs no sign-in."""
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { t } from "../../lib/i18n";
 import { CheckIcon } from "../../ui/icons/icons";
 import styles from "./PasswordRules.module.css";

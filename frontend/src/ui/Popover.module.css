@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /* The floating surface of popovers, menus and select lists. */
 .popover {
 	max-inline-size: calc(100vw - 2 * var(--space-4));

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The tasks that write an audio digest's script."""
 
 from collections.abc import Sequence

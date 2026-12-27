@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /* Pane layout (product §5): the sidebar from 1024 px (a drawer below), then
    the content area: the list, and the reader beside it where the area has
    the room, or in its place, once something is open. 1024 px is the

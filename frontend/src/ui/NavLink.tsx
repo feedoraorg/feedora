@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 import { Button, Link } from "react-aria-components";
 import styles from "./NavLink.module.css";

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import en from "../locales/en.json";
 import type { Settings } from "./apiTypes";
 

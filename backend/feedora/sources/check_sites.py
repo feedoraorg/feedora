@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`feedora check-sites`: each site Feedora reads in its own way, asked once
 on the real site (architecture §7.7, Live check).
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """An article a feed lists under two entries is in that source once."""
 
 import numpy as np

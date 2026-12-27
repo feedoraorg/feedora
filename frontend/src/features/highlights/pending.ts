@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Highlight changes on their way to the server. Kept apart from the rest of
 // highlights, which loads lazily, for the reader's query to check.
 

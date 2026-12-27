@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { ComponentProps, ReactNode } from "react";
 import { Link as AriaLink } from "react-aria-components";
 

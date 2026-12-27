@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /** What Listen reads (architecture §12): the rendered text's paragraphs,
     one utterance each, with a short spoken note in place of a code block,
     a table or a caption. Written against the few DOM members it uses, so

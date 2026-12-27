@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /// <reference types="node" />
 // React Aria injects a few fixed <style> blocks, which the CSP allows by their
 // SHA-256 hashes (backend/feedora/app.py). This finds every block in the

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The rules that read a page's articles: a `web` source's configuration.
 
 A site without a feed lists its articles on a page. A rule set says where:

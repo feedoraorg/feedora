@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Search's semantic results on a stub embedder and fake vectors: merged with
 the full-text matches by reciprocal rank fusion."""
 

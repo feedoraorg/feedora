@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The paragraphs a page's source leaves unsaid, before trafilatura reads it.
 
 A browser shows text that stands beside blocks, such as after a list or a

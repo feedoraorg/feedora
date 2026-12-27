@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useSyncExternalStore } from "react";
 
 /** An article of the shown list, as Previous and Next need it. */

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // What the reader's toolbar needs from highlights, kept apart from the
 // rest, which loads lazily (HighlightLayer).
 

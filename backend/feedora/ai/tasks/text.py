@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Generated Markdown as plain text, its sentences and its length in words."""
 
 import regex

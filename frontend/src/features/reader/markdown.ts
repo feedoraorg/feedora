@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The article body as HTML: the archived Markdown through `marked`. These
 // renderer settings are the security boundary for article text (the CSP is
 // behind them): raw HTML is shown as text, links go only to http(s) and mailto

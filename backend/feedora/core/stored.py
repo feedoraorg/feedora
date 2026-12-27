@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The rows of `settings`: a JSON value under a key, the instance's own or one
 user's. Besides the settings of the Settings page (`core/settings.py`), it holds
 what a feature has to remember across restarts."""

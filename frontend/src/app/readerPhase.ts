@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { type RefObject, useEffect, useState } from "react";
 
 /** Where the reader is in its slide (product §5, Layout): `opening` and

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Topic views: the list, Mark all as read, neighbors, counts and search."""
 
 import asyncio

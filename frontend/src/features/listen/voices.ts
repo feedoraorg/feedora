@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useSyncExternalStore } from "react";
 
 /** Device voices (architecture §6, §12): the voice Listen reads each

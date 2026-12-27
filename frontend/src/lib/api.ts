@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { apiUrl, takeEarly } from "../app/boot";
 import type { paths } from "./apiTypes";
 import { hasMessage, sentences, t } from "./i18n";

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { navigate } from "../../app/router";
 import { ApiError, api } from "../../lib/api";

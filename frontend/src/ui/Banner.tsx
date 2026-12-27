@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { ReactNode } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import styles from "./Banner.module.css";

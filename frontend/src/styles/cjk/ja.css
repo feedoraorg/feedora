@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /*
  * Japanese fonts, loaded on demand (lib/cjkFonts.ts). Text marked with the
  * language takes its glyphs from this family even when another CJK family

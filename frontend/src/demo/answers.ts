@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The demo's answers (architecture §4, Demo): every `/api` request of the
 // demo build is answered from a file of answers recorded from a real server
 // running the demo database, so the demo needs no server. Pictures, audio

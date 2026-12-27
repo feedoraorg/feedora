@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { Suspense } from "react";
 import type { Source } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";

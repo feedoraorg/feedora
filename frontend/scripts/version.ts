@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The version in backend/pyproject.toml is the release tag's, such as
 // 0.1.0-rc.1, but the server reports it as Python's packaging normalizes it,
 // 0.1.0rc1. The bundle carries that form, so the two match until an update.

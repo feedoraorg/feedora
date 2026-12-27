@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { expect, test } from "vitest";
 import { ApiError } from "../../lib/api";
 import { signInFailure, siteOf, timeLeft, viewUrl } from "./signIn";

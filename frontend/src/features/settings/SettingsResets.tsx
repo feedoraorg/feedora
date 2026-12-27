@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { forgetDeviceChoices, reloadPage } from "../../app/deviceReset";
 import { api } from "../../lib/api";

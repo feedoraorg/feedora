@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /** The platforms' players (architecture §14), when Play videos and audio in
     the reader is on: a card's page address, as the extraction made it (§7.4),
     read by one pattern per platform into the player's address, rebuilt from

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /* The search field and Close stay; the groups between them scroll. */
 .sites {
 	display: grid;

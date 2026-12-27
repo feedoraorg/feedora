@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The task that writes the rules of a site without a feed."""
 
 import math

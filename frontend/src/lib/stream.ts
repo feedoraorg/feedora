@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { apiUrl } from "../app/boot";
 import { ApiError, failure, problemMessage } from "./api";
 import { t } from "./i18n";

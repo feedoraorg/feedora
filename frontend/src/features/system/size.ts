@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 const UNITS = [
 	[1e9, "gigabyte"],
 	[1e6, "megabyte"],

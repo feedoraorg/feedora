@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Keep audio files (architecture §12): an audio digest episode's file (MP3 or
 WAV) is deleted once older than the setting, its script kept as the
 transcript, with Re-create audio. The daily housekeeping applies it, and so

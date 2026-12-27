@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { OutputLanguage } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import type { Option } from "../../ui/Option";

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /// <reference types="node" />
 // Checks the gzipped size of the initial JavaScript and CSS against the
 // budgets. Run after `vite build`: `npm run budgets`, or

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Keys on the signed-in browser's screen (architecture §7.6), sent to a fake
 x11vnc on a local port."""
 

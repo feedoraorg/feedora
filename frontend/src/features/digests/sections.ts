@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { DigestTheme } from "../../lib/apiTypes";
 
 /** A digest's text cut for the page (product §8): the opening, then each

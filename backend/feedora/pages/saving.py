@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Saving a web page as an article, in the one Saved pages source.
 
 The page is fetched and extracted once, while the save waits, so the answer is

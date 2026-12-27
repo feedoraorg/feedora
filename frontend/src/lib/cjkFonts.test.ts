@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
 	CJK_FONTS_KEY,

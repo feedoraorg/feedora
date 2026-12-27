@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Sessions: the cookie holds a random 256-bit token, the database only its
 SHA-256, so a copy of the database cannot be used to sign in.
 

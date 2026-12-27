@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { expect, test } from "vitest";
 import type { Reason } from "../../lib/apiTypes";
 import { setCatalog } from "../../lib/i18n";

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /// <reference types="node" />
 // Records the demo's answers from a real Feedora (architecture §4, Demo):
 // signs in, walks every screen and article, keeps every `/api` answer, each

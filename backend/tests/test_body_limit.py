@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The size of a request's body is bounded before it is read (architecture
 §15), whether its length is declared or not."""
 

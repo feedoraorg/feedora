@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { ReactNode, Ref } from "react";
 import { Toolbar as AriaToolbar } from "react-aria-components";
 import styles from "./Bar.module.css";

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Text quote anchoring (architecture §14, Highlights): a highlight is its exact
 // text, up to 32 characters around it and its offset in the article's text,
 // that text being the body's text nodes in order with runs of white space

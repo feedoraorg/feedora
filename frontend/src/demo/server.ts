@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The demo's server, in the page (architecture §4, Demo): recorded answers
 // (answers.ts), with the lists, search and status computed from the recorded
 // articles (lists.ts) and the visitor's marks laid over them (marks.ts).

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Reddit as a discussion site (architecture §11.5): a post's comments, read
 through the signed-in browser, signed in to Reddit.
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """X accounts, read signed out from their profile page.
 
 X serves an account's page to any visitor with its data inline: each result

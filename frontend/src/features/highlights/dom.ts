@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The article body's text as anchor.ts reads it, and the way back from its
 // offsets to ranges of the page and from the page's points to its offsets.
 

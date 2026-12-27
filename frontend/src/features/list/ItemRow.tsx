@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { memo, useRef } from "react";
 import { useLocale } from "react-aria-components";
 import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The part of noVNC's client (`@novnc/novnc`, core/rfb.js) the Sign in page
 // uses: the package ships no types.
 declare module "@novnc/novnc" {

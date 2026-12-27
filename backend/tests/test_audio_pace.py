@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 from feedora.ai.client import Target
 from feedora.audio.pace import FIRST_PACE, learn_pace, pace
 

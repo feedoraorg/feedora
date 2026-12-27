@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { Item } from "../../lib/apiTypes";
 import { writingDirection } from "../translation/translation";
 import type { useTranslate } from "../translation/useTranslate";

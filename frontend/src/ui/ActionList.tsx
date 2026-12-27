@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { ReactNode } from "react";
 import { GridList, GridListItem, type Key } from "react-aria-components";
 import styles from "./ActionList.module.css";

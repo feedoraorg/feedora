@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Digests written as server jobs (architecture §12, Writing): one per user,
 held in memory with its events, so the page that started it can go (a
 reload, a closed tab, a phone app put to sleep) and any page join it again,

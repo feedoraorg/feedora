@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { Locator, Page } from "@playwright/test";
 
 /** Drags a finger across `target` from its middle, by `dx` and `dy`, in

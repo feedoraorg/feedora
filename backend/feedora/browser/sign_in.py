@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Sign-in sessions of the signed-in browser (architecture §7.6): the browser's
 window, visible, on a site the maintainer signs in to, for 15 minutes at most.
 

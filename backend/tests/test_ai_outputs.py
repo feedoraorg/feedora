@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 import json
 
 from articles import NOW, add_item, add_source

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Sign in, sign out, and sign out everywhere."""
 
 import asyncio

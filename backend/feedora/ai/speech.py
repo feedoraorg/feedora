@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`POST /api/ai/speech-preview`: the Speech setting's voice saying one fixed
 English sentence. It is spoken once for a provider, model and voice, stored in
 `/data/audio/previews/` and returned from there without a call afterwards

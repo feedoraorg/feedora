@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { IDLE_AFTER, type Page, startReadingTimer } from "./readingTimer";
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """An article's stored text: written with its search row, length and hash."""
 
 import hashlib

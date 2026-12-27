@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { type ListRoute, navigate } from "../../app/router";
 
 /** Previous or Next. */

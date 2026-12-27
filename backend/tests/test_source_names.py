@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The names of sources in what the AI provider is sent (architecture §11.2)."""
 
 import pytest

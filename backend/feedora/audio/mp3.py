@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The script's segments, one speech call each, and their MP3s joined as one
 file (architecture §12, Speech).
 

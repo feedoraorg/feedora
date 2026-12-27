@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """A narration script's calls (architecture §12, Audio digest): the stored
 digest read back as its opening, sections and briefs, and the calls that say
 its best sections as one connected run, then lead into the round-up of every

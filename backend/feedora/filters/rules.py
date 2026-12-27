@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Filter rules: global rules that hide, never delete, the articles they match.
 
 Rules run once, when an article is first stored, from the feed's data and under

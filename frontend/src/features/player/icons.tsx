@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Lucide icons (see ui/icons/icons.tsx), here so that only the player's
 // chunk holds them.
 import { Svg } from "../../ui/icons/icons";

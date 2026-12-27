@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/list-feeds`: the lists published as feeds, each at the secret address
 of its token (architecture §13). A feed reader has no session, so the token is
 the only key; it opens only a read-only part of what the database holds, so it

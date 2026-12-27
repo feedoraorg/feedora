@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only AND ISC
+
 // Icons copied from Lucide (https://lucide.dev, ISC license, notice in
 // LICENSE next to this file), drawn with currentColor and hidden from
 // assistive technology: the control around an icon carries the name.

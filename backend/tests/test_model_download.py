@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The built-in model's download, on small fake files: no model in CI."""
 
 import asyncio

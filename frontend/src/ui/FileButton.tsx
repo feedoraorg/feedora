@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { FileTrigger } from "react-aria-components";
 import { Button, type ButtonProps } from "./Button";
 

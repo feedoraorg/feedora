@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """How the app's loops wake one another (architecture §7.1): new articles are
 extracted, then embedded, and scoring wakes the loops that read the scores."""
 

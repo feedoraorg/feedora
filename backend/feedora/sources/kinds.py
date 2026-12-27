@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The `SourceKind` protocol: what each kind of source provides."""
 
 import re

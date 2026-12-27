@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The page-data kinds' parsers on real pages (architecture §7.7, Shared tests).
 
 Each `tests/fixtures/<site>/<name>.html` is a page the site served, trimmed:

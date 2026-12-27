@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Text without a paragraph of its own in a page's source, and captions."""
 
 import time

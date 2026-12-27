@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { type ReactNode, useMemo } from "react";
 import { I18nProvider, RouterProvider } from "react-aria-components";
 import { formatLocale } from "../lib/i18n";

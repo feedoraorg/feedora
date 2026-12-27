@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Answers read by their numbers (architecture §12, Checks): what the digest
 and narration calls give back, whatever the model's habits."""
 

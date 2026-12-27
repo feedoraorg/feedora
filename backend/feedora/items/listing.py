@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`GET /api/items`: the article list of a view, newest first, oldest first or
 Top, 50 rows a page; `GET /api/items/{id}/neighbors`: the articles before and
 after one in a view.

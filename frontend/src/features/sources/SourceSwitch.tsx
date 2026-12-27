@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { Switch } from "../../ui/Switch";
 import styles from "./SourceDetails.module.css";
 

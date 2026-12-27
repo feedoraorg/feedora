@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { type RefObject, useEffect, useRef } from "react";
 
 /** Back to a list puts the focus on the link of what was just closed, `open`

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Categories: set in a source's change, renamed and deleted, their list view,
 Mark all as read and the status counts."""
 

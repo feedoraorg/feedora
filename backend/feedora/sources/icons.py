@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The icon loop: each source shows its site's icon.
 
 A source's icon is looked for in order: the icon or image its feed declares,

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The stored source keys (architecture §7.2): the check that a URL is already
 a source is one indexed lookup, and startup fills the keys a source lacks."""
 

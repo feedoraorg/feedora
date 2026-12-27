@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The largest bodies of the requests (architecture §15). A body is read whole
 before its fields are checked, and before the session is."""
 

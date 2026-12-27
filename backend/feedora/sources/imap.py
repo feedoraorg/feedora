@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Reading a folder of a mailbox over IMAP with TLS, read only (architecture
 §7.2, Mail folders).
 

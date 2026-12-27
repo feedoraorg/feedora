@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The ranking's title-only flag reads `items.content_len`, which is NULL exactly
 when the article has no stored text: the same answer as `item_texts`, without
 reading that table."""

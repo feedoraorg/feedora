@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The embed loop: a vector for each visible article that has its text.
 
 It takes the visible extracted articles without a vector whose text is still

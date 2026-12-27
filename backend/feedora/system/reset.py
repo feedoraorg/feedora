@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Reset Feedora: delete every piece of data and return to first launch. The
 signed-in browser, whose cookies Feedora doesn't hold, is signed out of every
 site first."""

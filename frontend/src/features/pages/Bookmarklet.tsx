@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { t } from "../../lib/i18n";
 import { BookmarkletButton } from "../../ui/Button";
 import { showToast } from "../../ui/toasts";

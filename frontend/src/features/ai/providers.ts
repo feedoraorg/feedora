@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { Provider } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """What every AI task is made of: `LlmTask`, its prompt and the data put in it.
 Long articles are shortened here to fit the model's limit."""
 

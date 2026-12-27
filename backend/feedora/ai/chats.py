@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/items/{id}/chat`: one saved conversation per article (architecture
 §11.4, §11.5). Each request asks a new question, regenerates the last answer or
 edits the last question, and streams the answer like a summary: `delta`

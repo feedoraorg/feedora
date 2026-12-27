@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 .picking {
 	display: grid;
 	/* Not the widest row's: a row's meta line doesn't wrap. */

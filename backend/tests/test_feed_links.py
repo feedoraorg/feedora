@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The links and boxes of a feed's own text (architecture §7.4)."""
 
 import time

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/topics/suggestions`, on recorded provider answers and a stub
 embedder."""
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Writes the frontend's `src/lib/apiTypes.d.ts` from the OpenAPI document:
 `uv run python -m feedora.core.api_types <file>`.
 

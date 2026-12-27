@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Where the audio digests' episodes are kept (architecture §12, Files):
 `<digest id>-<episode number>.mp3`, or `.wav` from a PCM-only model."""
 

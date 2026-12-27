@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Active reading time of the open article (architecture §10.5), a ranking
 // signal from v0.3.
 import type { ReadingTime } from "./apiTypes";

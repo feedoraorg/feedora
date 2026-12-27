@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { Suspense, useState } from "react";
 import type { Topic, TopicSuggestion } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";

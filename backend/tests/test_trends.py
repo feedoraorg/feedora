@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Trending on fake vectors (architecture §10.6): what trends, what doesn't,
 and how a trend keeps its id, ends and goes."""
 

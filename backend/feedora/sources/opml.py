@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/opml`: import sources from an OPML file, and export them all as one.
 
 Import takes each feed's `xmlUrl` as if it were pasted, so a page URL finds its

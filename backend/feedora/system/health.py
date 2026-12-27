@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`GET /healthz`: is the database answering? Jobs and providers are not part of
 it, so their failures never make the container restart."""
 

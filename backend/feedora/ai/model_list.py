@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """What Feedora keeps of a provider's model list, in the shapes that the
 OpenAI-compatible providers answer it: a field it can't read is unknown."""
 

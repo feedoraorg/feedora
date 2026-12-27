@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The signed-in browser's WebDriver client (architecture §7.6).
 
 The W3C WebDriver protocol is plain HTTP and JSON, so chromedriver is called

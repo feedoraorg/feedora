@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """What is kept of a model's answer about a page (architecture §11.9): each
 list of articles it proposes is checked and run on the page as fetched, so a
 review shows what Feedora found, never what the model said it would find.

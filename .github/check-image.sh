@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Checks the image built as ghcr.io/feedoraorg/feedora:latest: its SQLite and
 # time zones, no setuid or setgid file, then a start with compose.yaml as it is,
 # with no variable set.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { Route } from "@playwright/test";
 
 /** `seconds` of silence as MPEG-1 Layer III frames, 32 kbit/s at 32 kHz

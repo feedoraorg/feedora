@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The SQLite database: one writer connection and one read connection.
 
 Both connections run in autocommit mode: each read sees the latest committed

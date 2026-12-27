@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { type ReactNode, useState } from "react";
 import { Dialog } from "../../ui/Dialog";
 import { Select } from "../../ui/Select";

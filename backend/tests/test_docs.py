@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The user documentation in docs/, which the website builds into its pages."""
 
 import re

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Story matching (architecture §10.2).
 
 Once embedded, an article is compared with the articles of other sources first

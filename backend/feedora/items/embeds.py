@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The extraction pre-pass: what trafilatura would lose, rewritten before it runs.
 
 An embed of a known video host becomes a link card, a link whose text is

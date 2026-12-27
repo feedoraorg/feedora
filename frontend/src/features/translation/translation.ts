@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { ArticleTranslation, Item } from "../../lib/apiTypes";
 import { useStoredChoice } from "../list/filter";
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """User accounts. Feedora has one, made at setup, but the schema allows more."""
 
 import sqlite3

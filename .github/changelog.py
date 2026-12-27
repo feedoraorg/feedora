@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Checks the changelog notes in changes/, or gathers them into CHANGELOG.md
 for a release.
 

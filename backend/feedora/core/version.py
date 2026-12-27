@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Feedora's version: the one the image build wrote, for an `edge` image's
 `X.Y.Z-edge.N`, else the installed package's (`pyproject.toml`)."""
 

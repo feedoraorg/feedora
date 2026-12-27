@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Layouts: what a file of them may hold, and which one reads a page
 (architecture §7.7). What each site's own read is in test_site_fixtures.py."""
 

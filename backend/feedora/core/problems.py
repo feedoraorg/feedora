@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Errors as RFC 9457 problem details, with a stable `code` the frontend maps to
 its own message. `detail` is the English fallback."""
 

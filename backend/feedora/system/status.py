@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`GET /api/status`, polled by the frontend every 60 s. Notices join it with
 their features."""
 

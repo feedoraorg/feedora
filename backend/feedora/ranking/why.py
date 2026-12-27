@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`GET /api/items/{id}/why` (architecture §10.4): the top 3 reasons of an
 article's rank, typed, never the score.
 

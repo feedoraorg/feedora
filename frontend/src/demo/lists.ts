@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The article lists and search of the demo, computed in the browser from the
 // recorded articles (architecture §4, Demo): their combinations of view,
 // unread, order and page can't all be recorded, and they follow what the

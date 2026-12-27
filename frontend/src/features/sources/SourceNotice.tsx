@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useLocale } from "react-aria-components";
 import { navigate } from "../../app/router";
 import type { Source } from "../../lib/apiTypes";

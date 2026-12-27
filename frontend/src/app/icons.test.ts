@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /// <reference types="node" />
 // Checks the icon files in public/, the web app manifest and the links to them
 // in index.html.

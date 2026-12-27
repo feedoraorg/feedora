@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """A script model's written share: the words its scripts say for each word
 planned, learned from the running totals of its scripts written as planned
 (the `script_lengths` table, architecture §12, Estimate), so an audio

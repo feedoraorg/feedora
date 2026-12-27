@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Semantic results for search (architecture §9): the query's vector and the
 articles nearest it, which search merges with its full-text matches by
 reciprocal rank fusion.

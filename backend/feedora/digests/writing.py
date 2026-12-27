@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Writing a digest (architecture §12, Writing): its calls planned from the
 selected stories, run at most `DIGEST_CALLS` at once, their answers read by
 number as they come, and the Markdown the app builds from them, streamed in

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The two formats speech arrives in (architecture §11.1, §12): MP3, and WAV
 made from the raw PCM of a model that returns only that (Gemini TTS on
 OpenRouter). The standard library writes WAV; MP3 encoding would need a native

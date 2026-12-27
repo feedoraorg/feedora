@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`feedora model-thresholds FOLDER`: the thresholds of another embedding model
 (architecture §10.1).
 

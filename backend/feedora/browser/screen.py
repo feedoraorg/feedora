@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Keys on the signed-in browser's screen (architecture §7.6): text typed as
 key presses through x11vnc, as the person's keyboard in the view types it.
 

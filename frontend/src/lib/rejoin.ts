@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /** When a stream with `rejoin` (`useChatStream`) follows its job again:
     apart from the stream, so that only the digests' code loads it. */
 

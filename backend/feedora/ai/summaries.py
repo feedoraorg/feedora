@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`POST /api/items/{id}/summary`: the article's summary, streamed as it is
 written and stored when it ends (architecture §11.5). Regenerate is the same
 call and replaces the stored one; a summary left before its end is not kept.

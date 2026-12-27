@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Google News, read as headlines through its RSS feeds.
 
 Its pages are built in the browser, and Google answers a consent page instead

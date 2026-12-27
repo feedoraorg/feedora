@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /* Its columns shrink to the dialog's width: a long title is cut, not
    widening it. The address, then the body, then the actions: in the dialog,
    which keeps its size, the body takes the room left and scrolls. */

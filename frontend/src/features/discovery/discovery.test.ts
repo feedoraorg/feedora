@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { expect, test } from "vitest";
 import { hasMessage } from "../../lib/i18n";
 import { contentLine, foundLine, undatedLine } from "./discovery";

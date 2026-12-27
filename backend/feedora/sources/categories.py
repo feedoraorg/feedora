@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Categories: an optional group a source belongs to, at most one, named in
 Source details and read together in a list view. A category exists while a
 source has it, so there is nothing to create: a name given to a source finds

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { expect, type Page, test } from "@playwright/test";
 import type { Item, ItemRow, Source } from "../src/lib/apiTypes";
 import { serveStatus } from "./status";

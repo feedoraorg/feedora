@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Storing feed entries as articles: one item per normalized URL, with one
 appearance per source that carries it."""
 

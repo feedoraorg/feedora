@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The ranking model (architecture §10.4): a weighted logistic regression over
 an article's features, trained per user from their labels.
 

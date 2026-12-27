@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Analyze with the browser (architecture §11.9, Through the browser): the
 page is read through the signed-in browser, here a fake chromedriver."""
 

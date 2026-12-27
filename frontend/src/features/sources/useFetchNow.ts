@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import type { Source } from "../../lib/apiTypes";

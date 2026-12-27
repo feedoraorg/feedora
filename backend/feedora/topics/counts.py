@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The topics' counts in the status poll: each topic view's unread stories, and
 its rows that arrived after a list's marker. A story counts once, as the lists
 show it."""

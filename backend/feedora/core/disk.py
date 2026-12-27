@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The room on the disk of the data folder, and the errors a full one gives."""
 
 import errno

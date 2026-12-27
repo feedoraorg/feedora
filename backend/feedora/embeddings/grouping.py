@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Grouping articles by subject on their centered vectors (architecture
 §10.3, §12 Themes, §10.6): what themed digests and Trending share."""
 

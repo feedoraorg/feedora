@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Server-sent events: the stream the AI answers come in (architecture §11.5)."""
 
 import asyncio

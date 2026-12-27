@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { createElement, type ReactNode } from "react";
 import type { Segment } from "../../lib/apiTypes";
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The work queues of the embed and extract loops (architecture §8): triggers
 keep `embed_queue` equal to the articles waiting for a vector, and neither
 loop's query walks the archive."""

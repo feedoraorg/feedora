@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The topic-suggest loop (architecture §8, §11.8): Suggest new topics
 automatically.
 

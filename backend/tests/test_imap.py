@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Reading a mail folder over IMAP (architecture §7.2, Mail folders): the
 address, and one read-only session against a fake server."""
 

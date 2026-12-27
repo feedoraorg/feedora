@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /* The reader's text grows with a wide pane, at about 80 characters a line.
    The pane's frame (Shell.module.css) is the size container. */
 

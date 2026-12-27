@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/ai/models`: the model settings of the AI tasks, one row each in
 `ai_models`. Text generation does the background writing; Chat may use a
 stronger model, and with no provider it is the same as Text generation.

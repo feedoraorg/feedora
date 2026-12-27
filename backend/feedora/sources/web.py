@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The `web` kind: a page that lists articles and has no feed, read with the
 rules an AI model wrote once for it (`rules.py`). No model is called here.
 

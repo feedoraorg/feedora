@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { ListRoute } from "../../app/router";
 import { t } from "../../lib/i18n";

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/browser` (architecture §7.6, §13): sign-in sessions of the signed-in
 browser, and signing it out of every site."""
 

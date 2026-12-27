@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Background loops, and the two threads that do their CPU-bound work.
 
 A loop is an asyncio task that repeats one pass: the pass selects what is

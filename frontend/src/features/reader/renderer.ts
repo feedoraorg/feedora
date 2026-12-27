@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The Markdown renderer with the interface's strings, loaded on demand
 // (./reader): the strings' calls stay out of the initial bundle with it.
 import { t } from "../../lib/i18n";

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The output tokens a model takes for each word the app plans for its
 answer, learned per provider, model and task from the running totals of its
 answers' output tokens and planned words (the `output_ratios` table,

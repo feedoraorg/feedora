@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The auto-summary loop (architecture §11.6): a summary for each article of
 the sources with Summarize new articles automatically on, written in the
 background on the text model, best score first.

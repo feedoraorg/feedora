@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Topic suggestions (architecture §11.8): what the call reads, the stories no
 topic covers, and what is kept of its answer.
 

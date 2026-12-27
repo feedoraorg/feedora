@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """More like this on fake vectors: the nearest visible articles, one per story,
 none of the article's own story."""
 

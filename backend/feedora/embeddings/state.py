@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The vectors in memory and the model fingerprint, checked at startup.
 
 `embedding_fingerprint` is the SHA-256 of what makes an article's vector: the

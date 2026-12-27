@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """How the search index holds scripts written without spaces.
 
 FTS5's tokenizer reads a run of letters as one word, so a Chinese, Japanese or

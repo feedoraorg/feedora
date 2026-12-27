@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Hacker News, read through the Algolia search API.
 
 A pasted Hacker News page or hn.algolia.com search URL maps to one Algolia

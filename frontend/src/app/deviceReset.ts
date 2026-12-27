@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Reset this device's settings, and Reset all settings reaching every device
 // (architecture §6, Settings resets).
 

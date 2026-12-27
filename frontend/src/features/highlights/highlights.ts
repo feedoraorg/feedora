@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Making and removing highlights: the server's answer patches the open
 // article in the cache, after an optimistic change that a failure rolls
 // back (architecture §14, Data).

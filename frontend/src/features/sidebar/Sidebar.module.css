@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /* As tall as its pane or drawer: the views scroll, the footer stays. */
 .sidebar {
 	display: flex;

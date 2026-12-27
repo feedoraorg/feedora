@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /** Scrolling by less than this, as a finger's jitter, changes nothing. */
 export const SCROLL_SLOP = 8;
 

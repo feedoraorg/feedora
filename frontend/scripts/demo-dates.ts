@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /// <reference types="node" />
 // Moves the demo database's dates (architecture §4, Demo), so that its newest
 // article arrived `now`: every time and day in every table moves by the same

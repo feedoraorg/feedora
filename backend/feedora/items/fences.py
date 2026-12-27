@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Code blocks in list items, as trafilatura writes them, made Markdown again.
 
 trafilatura (2.4.0 still) writes a multi-line `<pre>` inside an `<li>` with its

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The source kinds, and which one a pasted URL is for."""
 
 import json

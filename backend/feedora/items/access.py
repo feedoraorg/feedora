@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Whether a page is blocked, told from its structure and its answer alone, never
 from phrases on it: a subscriber article by its schema.org markup, a bot check by
 Cloudflare's `cf-mitigated` header or a challenge script on a page without

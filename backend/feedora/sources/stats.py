@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/sources/stats`: what each source brought in the last 30 days, and what
 became of it.
 

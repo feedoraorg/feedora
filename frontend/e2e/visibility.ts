@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { Page } from "@playwright/test";
 
 /** Hides the page and shows it again, as switching tabs or apps does.

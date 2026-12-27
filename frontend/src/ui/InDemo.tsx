@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { ReactNode } from "react";
 import { IS_DEMO } from "../lib/demo";
 import { ControlsDisabled } from "./ControlsDisabled";

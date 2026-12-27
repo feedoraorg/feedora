@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The embedder on a stub ONNX session and a tiny tokenizer: no model in CI."""
 
 import dataclasses

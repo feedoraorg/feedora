@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { UNSTABLE_ToastQueue as ToastQueue } from "react-aria-components";
 
 export type ToastContent = {

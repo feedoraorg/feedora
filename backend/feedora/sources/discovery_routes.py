@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/sources/discover` (architecture §11.9): the analysis of a page that
 has no feed, and what it proposed.
 

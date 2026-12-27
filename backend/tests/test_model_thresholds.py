@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`feedora model-thresholds FOLDER` on stub models: no model in CI."""
 
 import tomllib

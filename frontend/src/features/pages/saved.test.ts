@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { describe, expect, test } from "vitest";
 import { parseRoute } from "../../app/router";
 import { bookmarklet, savedPageOf } from "./saved";

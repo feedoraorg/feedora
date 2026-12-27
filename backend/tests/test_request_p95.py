@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The time bound helper: a stalled round is measured again, a slow request
 stays slow."""
 

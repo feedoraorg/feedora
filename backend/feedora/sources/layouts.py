@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Where the page-data kinds find their values in a site's page, as data
 (architecture §7.7, Layouts).
 

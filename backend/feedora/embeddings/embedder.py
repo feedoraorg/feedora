@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """One generic ONNX embedder: an article's title and text to one vector.
 
 Everything specific to a model comes from its parameters (`model.py`) and from

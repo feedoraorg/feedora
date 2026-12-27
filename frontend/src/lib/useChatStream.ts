@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { onRequestError } from "../app/queryClient";
 import { ApiError } from "./api";

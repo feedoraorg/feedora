@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`GET /feeds/<token>`: a published list as an Atom 1.0 feed (architecture
 §13). It needs no session: the token in the address is the key. It reads
 nothing but the list it names, with the list's own query."""

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Stored vectors, the matrix in memory and the model fingerprint, on small fake
 vectors: no model in CI."""
 

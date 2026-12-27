@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { Step } from "./step";
 
 /** How far a finger pulls past the article's edge before letting go opens

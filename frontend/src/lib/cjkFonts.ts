@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useEffect, useMemo } from "react";
 
 /** The Chinese, Japanese and Korean fonts, one CSS file each. Their

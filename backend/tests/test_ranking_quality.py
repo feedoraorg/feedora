@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The ranking quality metric: per week, the read rate of the top 10% of
 stories by first score against all scored stories."""
 

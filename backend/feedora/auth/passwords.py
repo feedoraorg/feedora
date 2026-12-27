@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Password rules and hashing.
 
 Passwords are NFKC-normalized before the rules and the hash, so the same

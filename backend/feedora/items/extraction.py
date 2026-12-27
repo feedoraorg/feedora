@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The extract loop: the readable text of each visible article, as Markdown.
 
 Page mode fetches the article's page and extracts its main text, keeping images,

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The ranking model and the retrain loop on small fake data. No model."""
 
 import asyncio

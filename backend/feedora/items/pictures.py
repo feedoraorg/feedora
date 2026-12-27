@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Article pictures (architecture §7.4): the small picture a list row shows
 with the Article pictures setting on: where it comes from, and its shrinking.
 

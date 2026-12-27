@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Article scores (architecture §10.4), per user, for every article with a
 vector.
 

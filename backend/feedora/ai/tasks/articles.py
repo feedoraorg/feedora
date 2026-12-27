@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The tasks on one article: its summary, its discussion's summary, chat and
 translation."""
 

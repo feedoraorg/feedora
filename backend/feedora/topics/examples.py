@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Teaching topics: the user adds a topic to an article or removes one in the
 reader, and the topic editor previews a draft's best matches.
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Mail folders (architecture §7.2, Mail folders): the source kind, a message
 as an article, and the folder in the fetch loop. tests/test_imap.py has the
 address and the session."""

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Every ui/ component in its main states, for the accessibility checks of
 // ui-kit.spec.ts. Its text is test data, so it doesn't go through t().
 import { StrictMode, useState } from "react";

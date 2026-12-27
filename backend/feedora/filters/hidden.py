@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Recently hidden: the articles the filter rules hid in the last 30 days, with
 the rule, and Restore, which shows an article again as a new arrival.
 

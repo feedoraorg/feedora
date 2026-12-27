@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Builds the UI kit test page (ui-kit.html) next to the app's build, so the
 // backend serves it with the app's headers. Only the e2e tests build it; it
 // is never part of the image.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { Status } from "../../lib/apiTypes";
 
 // Formatters are slow to create, and the sidebar checks on every render.

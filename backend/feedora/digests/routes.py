@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The digests API (architecture §12): the estimate of a digest, its writing,
 streamed like a summary and stored when it ends, and the stored digests.
 

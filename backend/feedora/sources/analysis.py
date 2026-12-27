@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The analysis of a page that has no feed (architecture §11.9): the page is
 fetched, an AI model reads its skeleton and writes rules, and Feedora runs
 them on the page to see what they find.

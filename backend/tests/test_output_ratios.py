@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 from feedora.ai.client import Usage
 from feedora.ai.models import ModelSetting
 from feedora.ai.output_ratios import (

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`call()`, which every AI completion goes through: it streams the task's
 answer and writes one `llm_usage` row when the call ends, once the provider
 accepted it: finished, stopped by its consumer, or broken mid-way, since the

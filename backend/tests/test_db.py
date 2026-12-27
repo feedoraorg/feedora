@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 import sqlite3
 from datetime import UTC, datetime, timedelta, timezone
 

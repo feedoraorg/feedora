@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { QueryClient } from "@tanstack/react-query";
 import { expect, test, vi } from "vitest";
 import { queryClient } from "../../app/queryClient";

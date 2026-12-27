@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The server's rules (auth/passwords.py), checked while typing. The server
 // checks again and has the last word.
 

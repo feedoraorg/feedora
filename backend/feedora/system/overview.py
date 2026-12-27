@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`GET /api/system`: what the System page shows besides the database, the
 version and the notices, which come from `/api/database` and `/api/status`."""
 

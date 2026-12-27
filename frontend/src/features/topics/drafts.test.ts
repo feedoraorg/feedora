@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { expect, test } from "vitest";
 import type { Topic, TopicSuggestion } from "../../lib/apiTypes";
 import { dropDraft, keepDraft, openDraft, savedDraft } from "./drafts";

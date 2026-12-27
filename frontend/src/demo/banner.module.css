@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /* The demo's banner takes a row above the app, which fills the rest: the
    shell's height is --app-height (app/Shell.module.css). */
 .withBanner {

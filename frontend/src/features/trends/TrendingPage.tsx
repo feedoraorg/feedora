@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { type ReactNode, type RefObject, useRef } from "react";
 import { useLocale } from "react-aria-components";
 import { routeUrl } from "../../app/router";

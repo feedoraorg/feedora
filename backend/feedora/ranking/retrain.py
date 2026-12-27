@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The retrain loop (architecture §10.4): each user's model trained again from
 their labels, then their archive rescored.
 

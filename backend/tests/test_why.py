@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Why this article? on fake vectors: reasons from a trained model and from
 cold start, never the score."""
 

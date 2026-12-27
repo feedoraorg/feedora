@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`GET /api/items/{id}`: one article as the reader shows it."""
 
 import re

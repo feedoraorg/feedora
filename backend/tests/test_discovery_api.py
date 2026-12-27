@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/sources/discover`, on a stub site and recorded provider answers."""
 
 import asyncio

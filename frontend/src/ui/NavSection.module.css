@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /* One height with or without buttons, which may be taller than the row,
    so that every section starts alike. The buttons sit at the end. */
 .row {

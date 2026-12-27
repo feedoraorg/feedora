@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Texts made to be slow to read, such as a code sample of brackets only: each
 is read once, not once from each of its characters, which would keep the whole
 app waiting."""

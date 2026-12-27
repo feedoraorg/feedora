@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useEffect, useMemo, useRef } from "react";
 import type { ArticleTranslation, Item } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";

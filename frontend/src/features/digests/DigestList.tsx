@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useLocale } from "react-aria-components";
 import { plural, t } from "../../lib/i18n";
 import { BasketIcon, HeadphonesIcon } from "../../ui/icons/icons";

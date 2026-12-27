@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The search box's query language, shared by search and saved searches.
 
 `parse` turns what the user types into an FTS5 expression. It quotes every word,

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { QueryClient } from "@tanstack/react-query";
 import { dropEarly } from "../../app/boot";
 import { navigate, parseRoute, returnUrl } from "../../app/router";

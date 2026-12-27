@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The page's first script (index.html). It has no imports, so it runs as soon
 // as it has loaded, while the main entry's modules are still downloading, and
 // starts the requests the first screen needs: the status poll, the first page

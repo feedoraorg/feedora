@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """What a source can be, described once (architecture §7.7, Supported sites):
 the rows of the Supported sites dialog, the site a refused address names, and
 the addresses `feedora check-sites` asks.

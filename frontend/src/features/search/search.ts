@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { navigate, parseRoute } from "../../app/router";
 import type { Order } from "../../lib/apiTypes";
 import { ITEMS_KEY } from "../list/items";

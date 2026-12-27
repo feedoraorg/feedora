@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 import asyncio
 from contextlib import aclosing
 from dataclasses import replace

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { openView } from "../../app/router";
 
 /** What the details open on: the details, the address form, a new analysis

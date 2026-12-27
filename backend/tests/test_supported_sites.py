@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The one description of what a source can be (architecture §7.7, Supported
 sites) agrees with the kinds, the documentation and what refused addresses
 say."""

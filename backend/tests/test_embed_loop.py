@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The embed loop on a stub embedder and fake vectors: no model in CI."""
 
 import asyncio

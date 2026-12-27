@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { expect, test } from "vitest";
 import { HOST as DEMO_HOST, answerKey as demoKey } from "../src/demo/answers";
 import { SECTIONS } from "../src/features/settings/sections";

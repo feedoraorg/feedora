@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
 # Renames chromedriver's page marker. chromedriver adds globals named
 # cdc_adoQpoasnfa76pfcZLmcfl_ + a type name (Array, Promise...) to every page it
 # drives, and sites look for them: X refuses a real account's sign-in while

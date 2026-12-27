@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """One row per story in the list views; opening a story reads it all."""
 
 import json

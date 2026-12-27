@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { isMarkView } from "../../app/boot";
 import type { ListRoute } from "../../app/router";
 import type { Item, Status } from "../../lib/apiTypes";

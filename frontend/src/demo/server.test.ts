@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { expect, test } from "vitest";
 import type { Item, ItemRow } from "../lib/apiTypes";
 import { type DemoData, DemoServer } from "./server";

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { ArticleSummary, Settings } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { formatUsd } from "../ai/usage";

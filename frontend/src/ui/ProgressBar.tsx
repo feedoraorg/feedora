@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useId } from "react";
 import { useLocale } from "react-aria-components";
 import styles from "./ProgressBar.module.css";

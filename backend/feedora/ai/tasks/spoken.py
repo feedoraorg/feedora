@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Generated text as a voice reads it: without marks, links and the tags that
 end an audio script's pieces."""
 

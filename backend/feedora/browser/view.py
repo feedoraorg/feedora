@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The view relay (architecture §7.6): `GET /api/browser/view`, the one
 WebSocket route, relays the open sign-in's screen between the person's page
 and x11vnc in the browser's container, byte for byte.

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Types text into the signed-in browser's screen over VNC, one key per
 character, as the Sign in page does: `novnc` spells each character as noVNC's
 keyboard does (a legacy keysym where X has one), `type-box` as Feedora types

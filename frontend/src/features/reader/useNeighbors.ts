@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useQuery } from "@tanstack/react-query";
 import { filterKey, listQuery } from "../../app/boot";
 import type { ListRoute } from "../../app/router";

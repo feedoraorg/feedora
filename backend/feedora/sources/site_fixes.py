@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Site fixes: the new layout of X's or Facebook's page, without a new version
 (architecture §7.7).
 

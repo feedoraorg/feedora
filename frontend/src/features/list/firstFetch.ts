@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { ListView } from "../../app/boot";

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { openUrl } from "../../app/router";
 import { t } from "../../lib/i18n";

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Mail folders: each email in a folder of a mailbox is an article
 (architecture §7.2, Mail folders). The folder is read by `imap`; what was read
 is the source's validator, kept in its `etag` column as

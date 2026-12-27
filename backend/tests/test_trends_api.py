@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The trends API (architecture §10.6): the list of trends, a trend's name,
 its articles as a list view, and the status poll's count."""
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { FITTED, type Point, type View, within, zoomAt } from "./zoom";
 
 // Finger travel under which a touch is a tap, and a double-tap's limits.

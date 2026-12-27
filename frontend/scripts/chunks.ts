@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The part of rolldown's chunking context the groups use.
 export type ModuleGraph = {
 	getModuleInfo(id: string): { importedIds: readonly string[] } | null;

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Housekeeping: once a day, at 04:00 in the app time zone, delete what Feedora
 no longer needs and tidy the database.
 

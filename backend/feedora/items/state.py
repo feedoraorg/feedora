@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """A user's state actions on articles: read, star, pick, 👍/👎, Mark all as read
 and its Undo, Clear picks, and reading time.
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The built-in AI tasks, a module for each feature that uses them: each task's
 template, the variables it fills, the room it leaves for its answer, and how
 its output is read. `base` has what they share."""

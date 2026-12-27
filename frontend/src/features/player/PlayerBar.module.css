@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /* At the bottom of the app, under the panes (Shell.module.css), above the
    phone reader's bottom bar while it shows (--player-lift, from
    Reader.module.css). Toasts go above it (--player-height, Toast.module.css). */

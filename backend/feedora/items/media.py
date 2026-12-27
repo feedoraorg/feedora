@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """An article's media file: the audio or video file a feed entry carries, such
 as a podcast episode's enclosure (architecture §7.2), which the reader plays."""
 

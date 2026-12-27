@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Finding the trends (architecture §10.6): what at least 3 sources shown in
 Stream cover in the last 48 hours, one event or one subject, with at least 3
 times the articles its previous 28 days would lead to expect.

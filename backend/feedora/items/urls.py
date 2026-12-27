@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """URL normalization: the key that makes one article out of the same link seen in
 several feeds, or several times.
 

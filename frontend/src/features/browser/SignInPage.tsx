@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import RFB from "@novnc/novnc";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { goBack } from "../../app/router";

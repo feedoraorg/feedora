@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """What the source kinds of single sites share (architecture §7.7): the test
 of an address's host, the one fetch of a site's page with its errors said
 the same way, and the reading of untrusted JSON a page holds."""

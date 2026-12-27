@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Facebook Pages, read signed out through Facebook's Page Plugin.
 
 The Page Plugin is the embed a site puts on its pages to show a Page's

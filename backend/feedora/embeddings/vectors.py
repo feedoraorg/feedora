@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Article vectors: stored as BLOBs in `embeddings`, held in memory as one matrix.
 
 At startup every vector is loaded into one numpy matrix, a row per article, with

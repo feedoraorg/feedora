@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """A voice's speaking pace, learned from the audio digests it reads
 (architecture §12, Pace), so an audio digest's estimated length fits that
 voice."""

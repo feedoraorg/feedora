@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /** Whether a key press may run a single-key shortcut: a first press nothing
  * handled yet, no Ctrl, Alt or Meta held, and not typed into a text field or
  * a dialog, menu or list box (a checkbox takes only Space; a switch still counts as a field). Shift is part of

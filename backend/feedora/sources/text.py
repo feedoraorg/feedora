@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Plain text that sites give, written as HTML."""
 
 import html

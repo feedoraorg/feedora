@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useEffect } from "react";
 import { t } from "../../lib/i18n";
 import { NextIcon, PreviousIcon } from "../player/icons";

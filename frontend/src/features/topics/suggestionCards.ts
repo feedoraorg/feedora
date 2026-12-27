@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { SuggestionExample, TopicSuggestion } from "../../lib/apiTypes";
 
 /** The most headlines a call reads (architecture §11.8). */

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { ReactNode, RefObject } from "react";
 import {
 	Dialog as AriaDialog,

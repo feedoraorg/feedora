@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The reader's text changes: "Use feed text" and "Re-fetch article" replace an
 article's text, and only when the new one comes. The search row, length and
 hash follow in the same write; nothing AI-made is made again."""

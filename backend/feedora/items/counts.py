@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The counts in the status poll: unread stories per view (Stream, Today,
 sources, saved searches, topics, categories and trends), starred articles,
 and the rows that arrived after the newest article a list was loaded with. A

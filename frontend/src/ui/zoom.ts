@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /** How the image viewer shows its image: `scale` times its fitted size, moved
     by `x` and `y` px, with the transform's origin at its fitted top left. */
 export type View = { scale: number; x: number; y: number };

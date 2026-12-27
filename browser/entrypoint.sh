@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Starts the screen, its VNC server and chromedriver, and stops the container
 # when any of them stops, so that its restart policy starts them again.
 # Feedora opens Chromium through chromedriver; nothing here opens a page.

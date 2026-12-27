@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Keep article text: housekeeping removes the text of old read articles, with
 everything made from it, after the period the setting gives.
 

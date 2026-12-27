@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Prints the edge version of the commit checked out, X.Y.Z-edge.N: the minor
 # after the newest stable release tag, then the number of commits up to it, so
 # a later commit on main always has a higher N. Needs the whole history and

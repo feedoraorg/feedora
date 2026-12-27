@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Stories on fake vectors: matching, the story of an article and its split."""
 
 import json

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useDeviceAppearance } from "../../app/appearance";
 import { t } from "../../lib/i18n";
 import { SegmentedControl } from "../../ui/SegmentedControl";

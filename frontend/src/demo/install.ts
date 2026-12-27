@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The demo build's first module (demo/main.tsx): from here on, the page's
 // `/api` requests are answered from the recorded answers (answers.ts), and
 // nothing but signing in and out reaches a server.

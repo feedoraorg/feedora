@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /* Show more at the end of a long list, in its card. */
 .more {
 	display: flex;

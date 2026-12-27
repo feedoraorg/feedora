@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`POST /api/items/{id}/translation`: the article's title and text in another
 language, on the Text generation model, streamed as it is written and stored
 when it ends (architecture §11.10). Translating into a language again

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Per-provider limits: at most 2 calls in flight, user calls ahead of background
 work, and a pause after a 429 (architecture §11.1), of the provider or, where its
 limits are per model, of the model that got it. In memory: a restart forgets a

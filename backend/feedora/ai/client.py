@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The client for OpenAI-compatible providers, on httpx2.
 
 The key goes as `Authorization: Bearer`, omitted when there is none; a model

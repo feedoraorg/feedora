@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The ranking quality metric (architecture §10.4): per week, the read rate of
 the stories in the user's top 10% by `first_score` against all their scored
 stories, printed by `feedora ranking-quality` for the maintainer's checks.

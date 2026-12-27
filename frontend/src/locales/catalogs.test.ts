@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { expect, test } from "vitest";
 import { LANGUAGES } from "../lib/i18n";
 import en from "./en.json";

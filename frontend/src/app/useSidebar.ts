@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useCallback, useRef, useState } from "react";
 import { useStoredChoice } from "../features/list/filter";
 import { useMediaQuery } from "../lib/media";

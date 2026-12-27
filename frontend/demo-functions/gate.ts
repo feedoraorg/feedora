@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The demo's sign-in (architecture §4, Demo), on Cloudflare Pages: it answers
 // the app's own sign-in page, and refuses the demo's content without the
 // cookie that sets. It keeps crawlers out; it is no protection, the user name

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """A digest's stories grouped by subject (architecture §12, Themes)."""
 
 import numpy as np

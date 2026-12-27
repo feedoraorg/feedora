@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Top: the list views best score first, then the articles without a score,
 newest first (items/listing.py)."""
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The tasks that write a digest: its opening, sections, briefs and themes."""
 
 from collections.abc import Sequence

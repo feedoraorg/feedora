@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { afterEach, expect, test, vi } from "vitest";
 import { LOCALE_KEY, storedLocale } from "./locale";
 

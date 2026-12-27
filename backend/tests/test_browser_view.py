@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The view relay (architecture §7.6): the sign-in's screen between the page
 and x11vnc, here a fake VNC server on a local port."""
 

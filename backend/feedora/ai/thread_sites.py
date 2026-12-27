@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The discussion sites (architecture §7.7, §11.5), and which one a link is a
 thread on. A site is a `Site` of `ai/threads.py` in a module of its own;
 another one is added here, and nothing else changes."""

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Whether a page's text is the article its feed announced, told from the words
 of the feed's own text, and which of the two is kept."""
 

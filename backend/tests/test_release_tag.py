@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The release tagging script in .github/, which CI runs on main after ci."""
 
 import importlib.util

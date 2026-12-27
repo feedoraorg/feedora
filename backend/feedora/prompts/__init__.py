@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The built-in prompts: every text Feedora writes for an AI model to read.
 
 One Markdown template per task, next to this file, and the task's smaller

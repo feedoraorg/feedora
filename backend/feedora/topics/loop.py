@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The retag loop: a prototype for each topic waiting for one, then the whole
 archive tagged with it; the retrain loop then trains the user's model again and
 rescores the archive (in cold start, only the rescore).

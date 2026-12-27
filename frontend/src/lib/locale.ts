@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useSyncExternalStore } from "react";
 import { AUTO_LOCALE, type LocaleChoice } from "./i18n";
 

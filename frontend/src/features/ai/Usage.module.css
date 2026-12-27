@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /* Scrolls sideways on its own on a narrow phone, never the page. */
 .scroll {
 	overflow-x: auto;

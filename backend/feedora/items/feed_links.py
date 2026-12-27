@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The links and boxes of a feed's own text, kept through extraction.
 
 trafilatura reads a feed's text as it reads a page, and leaves out what would be

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Reddit as a discussion site (architecture §11.5): its links, its threads
 read through the signed-in browser (a fake chromedriver here), and its posts
 saved from a pasted link."""

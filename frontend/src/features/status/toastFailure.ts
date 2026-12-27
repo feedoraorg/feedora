@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { failedChange } from "../../lib/api";
 import { showToast } from "../../ui/toasts";
 import { isNetworkError } from "./status";

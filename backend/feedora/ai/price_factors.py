@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """How much more (or less) a model's calls cost than its stored prices say,
 learned per provider and model from the digests and audio scripts whose
 provider reported their cost: the ratio of the running totals of what was

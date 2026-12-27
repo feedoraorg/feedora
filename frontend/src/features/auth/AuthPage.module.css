@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /* Sign-in and setup: one centered column, no sidebar. */
 .page {
 	display: grid;

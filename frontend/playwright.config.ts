@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { defineConfig, devices } from "@playwright/test";
 import { DATA_DIR, PORT } from "./e2e/server";
 

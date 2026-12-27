@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { startTransition, useState } from "react";
 
 /** The open state of an overlay with a trigger, changed in a transition, so

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Article pictures (architecture §7.2, §7.4): where an article's picture comes
 from, the picture loop that downloads and shrinks it, and how it is served."""
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Making, noting, removing and listing highlights (product §5, architecture §14).
 
 The browser anchors a highlight to the article's rendered text and finds it

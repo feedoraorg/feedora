@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { isSignedOut, toSignIn } from "../features/auth/signIn";
 import { isLoadedList } from "../features/list/items";

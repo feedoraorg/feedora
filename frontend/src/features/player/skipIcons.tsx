@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The ±15 s icons: Lucide's rotate arrows (see ui/icons/icons.tsx) with
 // "15" inside, as podcast apps draw them. Apart from ./icons, which the
 // reader loads first, so that only the player bar's chunk holds them.

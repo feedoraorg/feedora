@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Deployment configuration read from environment variables.
 
 Everything else is a setting stored in the database.

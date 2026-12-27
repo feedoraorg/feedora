@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useSyncExternalStore } from "react";
 
 /** The phone layout, as in Shell.module.css: one pane at a time. */

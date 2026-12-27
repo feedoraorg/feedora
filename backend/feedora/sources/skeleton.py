@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """A page's skeleton: what an AI model reads of a page to write the rules that
 find its articles (`rules.py`).
 

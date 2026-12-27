@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Settings: typed values with defaults, stored as JSON in `settings`, and the
 `/api/settings` routes of the Settings page.
 

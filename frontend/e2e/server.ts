@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 

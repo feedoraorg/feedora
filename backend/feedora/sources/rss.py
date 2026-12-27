@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """RSS, Atom and JSON feeds, given directly or found from a page URL.
 
 A Google News page leads straight to its feed (`google_news`). Another page

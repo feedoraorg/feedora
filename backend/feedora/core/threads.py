@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The threads that run CPU-bound work off the event loop.
 
 These threads never touch the database: the loop reads their inputs and

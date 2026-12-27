@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The picture loop and the served pictures (architecture §7.4).
 
 While Article pictures is on, the loop downloads the pictures of the last 7

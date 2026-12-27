@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
 /* Every bar of the app (Bar.tsx): one height, and 8 px from each edge to
    its first and last control, as the player bar. Its controls are 4 px
    apart unless the caller sets --bar-gap. */

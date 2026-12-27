@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/saved-searches`: the user's saved searches, each a list view (`view=saved`)
 over the articles that match its query as the search box reads it, of one
 source when it has one. Their unread counts come with the status poll."""

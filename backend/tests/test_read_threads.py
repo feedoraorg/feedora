@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The read threads (architecture §2): request reads that grow with the
 archive run off the event loop, each on a read-only connection and one
 snapshot."""

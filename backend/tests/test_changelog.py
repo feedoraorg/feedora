@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The changelog notes script in .github/, which CI and release PRs run."""
 
 import importlib.util

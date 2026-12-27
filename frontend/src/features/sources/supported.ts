@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { SupportedSiteRow } from "../../lib/apiTypes";
 import { hasMessage, t } from "../../lib/i18n";
 

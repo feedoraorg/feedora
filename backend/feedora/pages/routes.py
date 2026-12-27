@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/pages`: save a web page as an article."""
 
 from fastapi import APIRouter, Request

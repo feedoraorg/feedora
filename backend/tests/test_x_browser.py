@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """X accounts whose page comes empty, read through the browser (architecture
 §7.2, Empty page)."""
 

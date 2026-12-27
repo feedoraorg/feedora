@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Sources read through the signed-in browser (architecture §7.6)."""
 
 import asyncio

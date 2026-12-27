@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Show in Stream: a source left out of Stream and Today, its articles still
 in every other list."""
 

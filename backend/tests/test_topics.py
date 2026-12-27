@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Topics on fake vectors: prototypes, tagging and the retag loop. No model."""
 
 import asyncio

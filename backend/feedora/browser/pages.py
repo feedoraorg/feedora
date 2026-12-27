@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Reading a page through the signed-in browser (architecture §7.6): for the
 fetch of a source read through it, for its analysis, and for the answers the
 page's own scripts get, when the page holds nothing itself (`read_answers`).

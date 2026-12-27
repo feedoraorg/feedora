@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Topic prototypes and tagging (architecture §10.3).
 
 A topic's prototype is the normalized mean of the vector of its definition

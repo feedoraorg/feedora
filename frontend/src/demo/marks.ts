@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // What the visitor changes in the demo (architecture §4, Demo): read or
 // unread, starred, picked, liked and highlights, kept in memory until the
 // page reloads, and laid over the recorded answers.

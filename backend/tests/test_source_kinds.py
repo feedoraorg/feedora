@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The contract every source kind keeps (architecture §7.7, Shared tests): its
 addresses are its own, a source is one source in any of its forms, and the
 forms it can't read are refused with the ones it can. A new kind adds its

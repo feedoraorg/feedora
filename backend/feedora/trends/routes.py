@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The list of trends and a trend's name (product §5 Trending, architecture
 §10.6). A trend's articles are listed by `view=trend&id=N` of the item lists."""
 

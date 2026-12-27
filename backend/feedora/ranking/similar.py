@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`GET /api/items/{id}/similar` (architecture §10.4): More like this, the
 visible articles nearest an article by cosine across the archive, most similar
 first, one per story and none of its own story. Exploration only: it is never a

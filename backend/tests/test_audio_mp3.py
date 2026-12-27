@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 import pytest
 
 from feedora.audio.mp3 import join, mp3_seconds, segments

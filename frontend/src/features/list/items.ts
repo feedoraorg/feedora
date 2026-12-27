@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import {
 	filterKey,

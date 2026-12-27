@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`/api/topics/suggestions` (architecture §11.8): the pending topic
 suggestions, a new call for more, and Dismiss.
 

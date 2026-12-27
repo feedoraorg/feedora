@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Every problem code the server sends has a message in the interface's
 English catalog, so no English `detail` shows in another language."""
 

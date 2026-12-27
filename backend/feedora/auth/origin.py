@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Cross-site request refusal: a request that can change something must come
 from Feedora's own pages, which browsers tell by the Sec-Fetch-Site header, else
 by Origin. With the SameSite=Strict cookie, this replaces CSRF tokens."""

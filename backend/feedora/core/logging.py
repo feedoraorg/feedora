@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Log lines on stdout: `<UTC ISO time> <LEVEL> <module> <message> key=value…`.
 
 Fields are passed as `log.info("Fetched", extra={"fields": {"source": 3}})`.

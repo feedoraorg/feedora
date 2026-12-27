@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { listen } from "../player/player";
 
 /** Starts Listen from the code the app loads first: the player bar shows

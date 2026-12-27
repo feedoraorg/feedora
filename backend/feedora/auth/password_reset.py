@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`feedora reset-password`: a new password typed in the container's terminal,
 for when the current one is forgotten. It works beside the running server."""
 

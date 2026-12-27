@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """`POST /api/items/{id}/discussion-summary`: the main viewpoints and corrections
 in the article's discussion threads, streamed like the article summary
 (ai/summaries.py). Each call fetches the threads again, so Regenerate sees the

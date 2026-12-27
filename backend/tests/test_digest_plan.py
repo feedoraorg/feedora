@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """A digest's calls planned from its stories (architecture §12, Writing)."""
 
 import pytest

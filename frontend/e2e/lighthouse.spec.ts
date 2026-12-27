@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { execFileSync, spawn } from "node:child_process";
 import { chromium, expect, test } from "@playwright/test";
 import lighthouse from "lighthouse";

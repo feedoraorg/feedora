@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Which embedding model runs, and its parameters.
 
 Everything specific to a model is in its parameters file: `default-model.toml` for

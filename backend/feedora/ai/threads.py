@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """What a discussion site of `ai/thread_sites.py` is made of: its comments, what
 its fetches reach, and the problems a fetch raises."""
 

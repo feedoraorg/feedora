@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """The audio digest of a text digest (architecture §12), in episodes: each
 one's estimate, starting and cancelling its job, and its MP3, served with HTTP
 Range."""

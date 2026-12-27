@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 """Tags a release once its release PR is merged.
 
 Runs on main after ci passes (ci.yml's release-tag job), with the whole

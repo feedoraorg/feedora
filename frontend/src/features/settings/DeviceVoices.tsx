@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useState } from "react";
 import { useLocale } from "react-aria-components";
 import type { Settings } from "../../lib/apiTypes";

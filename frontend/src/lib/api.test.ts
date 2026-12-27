@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { afterEach, expect, expectTypeOf, test, vi } from "vitest";
 import { ApiError, api, failedChange } from "./api";
 import type { ItemState, Status } from "./apiTypes";
