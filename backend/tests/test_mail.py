@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from feedora.core.db import db_time, start_database, transaction
+from feedora.core.db import db_time, transaction
 from feedora.core.http import BlockedAddress
 from feedora.core.secrets import CHANGED_KEY, Secrets, secret_changed_at
 from feedora.core.stored import store
@@ -20,7 +20,7 @@ from feedora.items.urls import url_key
 from feedora.sources import mail
 from feedora.sources.imap import Message
 from feedora.sources.kinds import MailLoginRefused, MailNoFolder, SourceUnreachable
-from feedora.sources.mail import Mail, clean_html, encrypt_passwords, message_entry
+from feedora.sources.mail import Mail, clean_html, message_entry
 from tests.test_fetching import INTERVAL, NOW, Site, add_source, items, source, world
 from tests.test_imap import FOLDER, HOST, URL, Server, raw
 from tests.test_sources_api import Site as Web
@@ -350,56 +350,34 @@ FOLDER_URL = "imaps://reader%40example.com@imap.example.com:993/News/Letters"
 SECRETS = Secrets(b"a test secret of 32 characters..")
 
 
-def test_a_password_in_an_address_moves_out_of_it_at_startup(monkeypatch, world):
+def add_folder(db, **columns) -> int:
+    """A mail folder as Add stores it, its password apart from its address."""
+    return add_source(
+        db,
+        url=FOLDER_URL,
+        kind="mail",
+        password_enc=SECRETS.encrypt("app-pass"),
+        **columns,
+    )
+
+
+def test_a_folder_is_read_with_its_stored_password(monkeypatch, world):
     public(monkeypatch)
     server = Server()
     monkeypatch.setattr(mail.MAIL, "_connect", server)
-    source_id = add_source(world.db, url=URL, kind="mail", etag="imap:7:2")
-    feed = add_source(world.db, url="https://me:key@example.com/feed", due=None)
-
-    for _ in range(2):
-        encrypt_passwords(world.db, SECRETS)
-
-    rows = world.db.execute(
-        "SELECT id, url, source_key, password_enc FROM sources"
-    ).fetchall()
-    [(*stored, password_enc), untouched] = rows
-    assert stored == [source_id, FOLDER_URL, FOLDER_URL]
-    assert SECRETS.decrypt(password_enc) == "app-pass"
-    assert untouched == (feed, "https://me:key@example.com/feed", None, None)
-
-    # The folder is read on from where it was.
+    add_folder(world.db, etag="imap:7:2")
     world.state.secrets = SECRETS
+
     world.run(Site({}))
+
     assert items(world.db) == ["mid:issue-3@news.example.com"]
-
-
-def test_a_moved_password_leaves_no_trace_in_the_database_file(tmp_path):
-    database = start_database(tmp_path)
-    for n in range(12):
-        add_source(database.writer, url=f"https://example.com/{n}", source_key=str(n))
-    add_source(database.writer, url=URL, kind="mail")
-    # As a migration that rebuilds the table does: its old pages stay in the
-    # file, free, with the rows in them.
-    database.writer.executescript(
-        "CREATE TABLE old AS SELECT * FROM sources; DROP TABLE old"
-    )
-    database.close()
-    assert b"app-pass" in (tmp_path / "feedora.db").read_bytes()
-
-    database = start_database(tmp_path)
-    encrypt_passwords(database.writer, SECRETS)
-    database.close()
-
-    assert b"app-pass" not in (tmp_path / "feedora.db").read_bytes()
 
 
 def test_after_a_changed_secret_the_folder_asks_for_its_address(monkeypatch, world):
     public(monkeypatch)
     server = Server()
     monkeypatch.setattr(mail.MAIL, "_connect", server)
-    source_id = add_source(world.db, url=URL, kind="mail")
-    encrypt_passwords(world.db, SECRETS)
+    source_id = add_folder(world.db)
     world.state.secrets = Secrets(b"another secret of 32 characters.")
 
     world.run(Site({}))
@@ -412,8 +390,7 @@ def test_after_a_changed_secret_the_folder_asks_for_its_address(monkeypatch, wor
 
 
 def test_an_answer_read_with_a_replaced_password_is_dropped(monkeypatch, world):
-    source_id = add_source(world.db, url=URL, kind="mail")
-    encrypt_passwords(world.db, SECRETS)
+    source_id = add_folder(world.db)
     world.state.secrets = SECRETS
 
     async def replaced_meanwhile(host: str, port: int) -> list[str]:

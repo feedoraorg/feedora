@@ -9,9 +9,10 @@ transactions explicitly. They stay on the event loop's thread
 `ReadThreads` instead, each thread with a read-only connection of its own, so
 a slow count delays only its request (architecture §2).
 
-The schema is built by the numbered SQL files in `migrations/`, forward only.
-`PRAGMA user_version` holds the number of the last one applied. Each file runs
-inside a transaction, so it cannot hold BEGIN, COMMIT or VACUUM.
+The schema is built by the numbered SQL files in `migrations/`, forward only:
+the first makes the whole schema of a new database, whatever its number, and the
+others change it. `PRAGMA user_version` holds the number of the last one applied.
+Each file runs inside a transaction, so it cannot hold BEGIN, COMMIT or VACUUM.
 """
 
 import asyncio
@@ -270,14 +271,20 @@ def migrate(
     every migration succeeds, and it stays after a failure, for recovery.
     """
     migrations = _migrations(migrations_dir)
-    latest = len(migrations)
+    first, latest = min(migrations), max(migrations)
     [current] = connection.execute("PRAGMA user_version").fetchone()
     if current > latest:
         raise DatabaseError(
             f"The database schema is version {current}, newer than this Feedora's"
             f" {latest}: run a newer Feedora or restore an older copy"
         )
-    pending = migrations[current:]
+    if 0 < current < first:
+        raise DatabaseError(
+            f"The database schema is version {current}, older than this Feedora can"
+            f" upgrade ({first}): start it once with the last Feedora 0.9, or restore"
+            " a newer copy"
+        )
+    pending = {n: path for n, path in migrations.items() if n > current}
     if not pending:
         return
     # A new database has nothing to lose.
@@ -289,7 +296,7 @@ def migrate(
     [enforced] = connection.execute("PRAGMA foreign_keys").fetchone()
     connection.execute("PRAGMA foreign_keys = OFF")
     try:
-        for number, path in enumerate(pending, start=current + 1):
+        for number, path in pending.items():
             _apply(connection, number, path, backup)
             log.info("Database migrated", extra={"fields": {"migration": path.name}})
     finally:
@@ -321,16 +328,24 @@ def _apply(
         raise DatabaseError(f"Migration {path.name} failed: {e}{kept}") from e
 
 
-def _migrations(migrations_dir: Path) -> list[Path]:
-    """The migration files in order, checked to be numbered 0001, 0002… with no gap."""
+def _migrations(migrations_dir: Path) -> dict[int, Path]:
+    """The migration files by number, in order, checked to have no gap after the
+    first."""
     paths = sorted(migrations_dir.glob("*.sql"))
-    for number, path in enumerate(paths, start=1):
+    migrations: dict[int, Path] = {}
+    for path in paths:
         match = _MIGRATION_NAME.fullmatch(path.name)
-        if not match or int(match[1]) != number:
+        if not match:
+            raise DatabaseError(f"Migration {path.name} should be named NNNN_name.sql")
+        number = int(match[1])
+        if migrations and number != max(migrations) + 1:
             raise DatabaseError(
-                f"Migration {path.name} should be numbered {number:04d}"
+                f"Migration {path.name} should be numbered {max(migrations) + 1:04d}"
             )
-    return paths
+        migrations[number] = path
+    if not migrations:
+        raise DatabaseError(f"No migrations in {migrations_dir}")
+    return migrations
 
 
 def _back_up(

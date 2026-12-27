@@ -13,7 +13,7 @@ from articles import NOW, add_item, add_source
 from feedora import cli
 from feedora.auth.accounts import create_account
 from feedora.core.config import Config, load_config
-from feedora.core.db import MIGRATIONS_DIR, start_database, transaction
+from feedora.core.db import start_database, transaction
 from feedora.embeddings import download, state
 from feedora.embeddings.model import DEFAULT_MODEL_TOML, default_spec
 from feedora.embeddings.state import (
@@ -212,10 +212,9 @@ def test_startup_empties_the_log_before_loading(db, config):
 
 def test_the_built_in_models_fingerprint_changes_only_with_a_migration():
     # Another value means that every installation is asked to reset, unless a
-    # migration replaces the stored one, as 0081 does.
+    # migration replaces the stored one.
     value = fingerprint({f.name: f.sha256 for f in download.FILES}, default_spec())
-    migration = (MIGRATIONS_DIR / "0081_embedding_fingerprint.sql").read_text()
-    assert f"SET value_json = '\"{value}\"'" in migration
+    assert value == "b8650c3074017a5b337046311e5d38920fddb297111ebfabd075c632f6f788ac"
 
 
 def custom_model(tmp_path, *changes) -> Config:

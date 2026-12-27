@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from articles import add_item, add_source, hide
 
-from feedora.core.db import MIGRATIONS_DIR, migrate, start_database, transaction
+from feedora.core.db import start_database, transaction
 from feedora.embeddings.loop import _WAITING
 from feedora.embeddings.vectors import delete, store
 
@@ -135,46 +135,6 @@ def test_the_queue_keeps_each_article_s_arrival(db):
     assert db.execute("SELECT item_id, first_seen_at FROM embed_queue").fetchall() == (
         db.execute("SELECT id, first_seen_at FROM items").fetchall()
     )
-
-
-def test_the_migration_queues_the_articles_already_waiting(tmp_path):
-    database = start_database(tmp_path / "new")
-    database.close()
-    migrations = tmp_path / "migrations"
-    migrations.mkdir()
-    for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
-        if path.name.startswith("0042"):
-            break
-        (migrations / path.name).write_text(path.read_text())
-    old = start_database(tmp_path / "old")
-    try:
-        db = old.writer
-        # Built at the version before the queue, then filled.
-        db.execute("PRAGMA user_version = 0")
-        for name in ["embed_queue"]:
-            db.execute(f"DROP TABLE IF EXISTS {name}")
-        db.execute("DROP INDEX IF EXISTS items_unextracted")
-        for [trigger] in db.execute(
-            "SELECT name FROM sqlite_schema WHERE type = 'trigger'"
-            " AND name LIKE 'embed_queue_%'"
-        ).fetchall():
-            db.execute(f"DROP TRIGGER {trigger}")
-        db.execute(f"PRAGMA user_version = {len(list(migrations.glob('*.sql')))}")
-        source_id = add_source(db)
-        ids = [add_item(db, source_id, n) for n in range(5)]
-        for item_id in ids[:4]:
-            extract(db, item_id)
-        hide(db, ids[1])
-        store(db, ids[2], np.ones(4, np.float32))
-
-        # Only this migration, not the later ones the database already has.
-        queue = MIGRATIONS_DIR / "0042_embed_queue.sql"
-        (migrations / queue.name).write_text(queue.read_text())
-        migrate(db, tmp_path / "backups", migrations)
-
-        assert queued(db) == [ids[0], ids[3]] == waiting(db)
-    finally:
-        old.close()
 
 
 def plan(db, sql: str, parameters=()) -> str:

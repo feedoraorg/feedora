@@ -14,7 +14,6 @@ import email.policy
 import imaplib
 import logging
 import re
-import sqlite3
 import ssl
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -26,7 +25,6 @@ import httpx2
 from cryptography.fernet import InvalidToken
 from lxml import html as lxml_html
 
-from feedora.core.db import transaction
 from feedora.core.http import (
     BlockedAddress,
     Fetched,
@@ -62,7 +60,6 @@ from feedora.sources.kinds import (
     Polled,
     SourceKind,
     SourceUnreachable,
-    UnsupportedUrl,
 )
 from feedora.sources.text import description_html
 
@@ -360,36 +357,3 @@ def full_address(url: str, password_enc: bytes | None, secrets: Secrets) -> str:
             "Feedora's secret key changed: enter the folder's address again,"
             " with its password"
         ) from error
-
-
-def encrypt_passwords(db: sqlite3.Connection, secrets: Secrets) -> None:
-    """Startup: moves the password of each mail folder added before migration
-    0083 out of its address, leaving no trace of it in the database's file."""
-    rows = db.execute(
-        "SELECT id, url FROM sources WHERE kind = ? AND password_enc IS NULL",
-        (MAIL.name,),
-    ).fetchall()
-    if not rows:
-        return
-    with transaction(db):
-        for source_id, url in rows:
-            try:
-                folder, password_enc = stored_address(MAIL, url, secrets)
-            except UnsupportedUrl:  # No password in it, which only a hand edit makes.
-                continue
-            db.execute(
-                "UPDATE sources SET url = ?, source_key = ?, password_enc = ?"
-                " WHERE id = ?",
-                (folder, folder, password_enc, source_id),
-            )
-    # The old rows' bytes stay in their pages, and in those that migrations
-    # freed as they rebuilt the table. Rebuilding the file leaves them out.
-    try:
-        db.execute("VACUUM")
-        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    except sqlite3.Error as error:  # such as a full disk
-        log.warning(
-            "The database file may still hold mail passwords:"
-            " free some space, then use Compact database on the System page",
-            extra={"fields": {"error": error}},
-        )
