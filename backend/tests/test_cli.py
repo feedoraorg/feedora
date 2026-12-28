@@ -67,7 +67,7 @@ def test_dev_reloads_with_local_defaults(uvicorn_run):
     [(app, kwargs)] = uvicorn_run
     assert app == "feedora.app:create_app"
     assert kwargs["factory"] and kwargs["reload"]
-    assert (kwargs["host"], kwargs["port"]) == ("127.0.0.1", 8080)
+    assert (kwargs["host"], kwargs["port"]) == ("127.0.0.1", 7755)
 
 
 def test_dev_worker_reads_the_dev_defaults(uvicorn_run):

@@ -28,5 +28,5 @@ trap 'docker compose logs' ERR
 trap 'docker compose down --volumes --timeout 5' EXIT
 docker compose up --no-build --wait --wait-timeout 90
 # The frontend build is in the image.
-page=$(curl --fail --silent --show-error http://localhost:8080/)
+page=$(curl --fail --silent --show-error http://localhost:7755/)
 grep --quiet '<div id="root">' <<<"$page"

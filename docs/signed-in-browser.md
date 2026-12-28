@@ -24,6 +24,8 @@ services:
     restart: unless-stopped
     shm_size: 2g   # shared memory for Chromium
     mem_limit: 3g  # maximum memory
+    logging:
+      driver: local
     volumes:
       - browser-data:/profile
 

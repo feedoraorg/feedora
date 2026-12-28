@@ -25,7 +25,9 @@ Feedora runs as one Docker container.
        container_name: feedora
        restart: unless-stopped
        ports:
-         - "127.0.0.1:8080:8080"  # this machine only; change the first 8080 for another port
+         - "127.0.0.1:7755:7755"
+       logging:
+         driver: local  # keeps at most 100 MB of logs
        volumes:
          - data:/data
 
@@ -41,7 +43,7 @@ Feedora runs as one Docker container.
 
 3. Open Feedora.
 
-   **On the machine that runs it**, open `http://localhost:8080` in Chrome, Edge or Firefox. With Safari, follow the table below instead.
+   **On the machine that runs it**, open `http://localhost:7755` in Chrome, Edge or Firefox. With Safari, follow the table below instead.
 
    **From your phone or another computer**, browsers need HTTPS to sign in. Choose what fits you, and follow its steps:
 

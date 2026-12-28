@@ -16,7 +16,7 @@ def test_defaults():
     assert config.public_url == "https://feedora.example.com"
     assert config.data_dir == Path("/data")
     assert config.host == "0.0.0.0"
-    assert config.port == 8080
+    assert config.port == 7755
     assert config.log_level == logging.INFO
     # The Time zone setting decides.
     assert config.tz is None
@@ -44,7 +44,7 @@ def test_all_variables():
 def test_empty_values_use_defaults():
     env = {name: "" for name in ("FEEDORA_DATA_DIR", "FEEDORA_HOST", "FEEDORA_PORT")}
     config = load_config({**PUBLIC_URL, **env, "FEEDORA_LOG_LEVEL": "", "TZ": ""})
-    assert (config.port, config.log_level, config.tz) == (8080, logging.INFO, None)
+    assert (config.port, config.log_level, config.tz) == (7755, logging.INFO, None)
 
 
 @pytest.mark.parametrize(

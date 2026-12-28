@@ -15,7 +15,7 @@ Where does your proxy run?
 
 ### On the same machine, without Docker
 
-Forward to `127.0.0.1:8080`. There is nothing to change in Feedora.
+Forward to `127.0.0.1:7755`. There is nothing to change in Feedora.
 
 ### On the same machine, in Docker
 
@@ -34,7 +34,7 @@ Forward to `127.0.0.1:8080`. There is nothing to change in Feedora.
    ```
 
 2. Remove the `ports` lines, then run `docker compose up -d`.
-3. In your proxy, forward to `feedora:8080`.
+3. In your proxy, forward to `feedora:7755`.
 
 If you use the [signed-in browser](signed-in-browser.md), don't add `feedora-browser` to this network: its ports have no password.
 
@@ -44,10 +44,10 @@ If you use the [signed-in browser](signed-in-browser.md), don't add `feedora-bro
 
    ```yaml
        ports:
-         - "8080:8080"
+         - "7755:7755"
    ```
 
-2. In your proxy, forward to port 8080 of the machine that runs Feedora.
+2. In your proxy, forward to port 7755 of the machine that runs Feedora.
 
 Do this only on a network you trust: Docker opens the port even if the machine's firewall blocks it.
 
@@ -65,7 +65,7 @@ Check that your proxy passes on the `Host` header. If it can't, set [`FEEDORA_PU
 2. On the server, run this. The first time, it can ask you to turn on HTTPS:
 
    ```sh
-   sudo tailscale serve --bg 8080
+   sudo tailscale serve --bg 7755
    ```
 
 3. Open the address it prints, such as `https://server.your-network.ts.net`.
@@ -92,7 +92,7 @@ Check that your proxy passes on the `Host` header. If it can't, set [`FEEDORA_PU
      caddy:
        image: caddy:2
        restart: unless-stopped
-       command: caddy reverse-proxy --from feedora.example.com --to feedora:8080
+       command: caddy reverse-proxy --from feedora.example.com --to feedora:7755
        networks:
          - proxy
        ports:
@@ -121,11 +121,11 @@ Over plain HTTP, anyone on your network can read your password. Do this only on 
        environment:
          FEEDORA_ALLOW_HTTP: 1
        ports:
-         - "8080:8080"
+         - "7755:7755"
    ```
 
 2. If you set `FEEDORA_PUBLIC_URL`, remove it.
-3. Run `docker compose up -d`, then open `http://your-server:8080`.
+3. Run `docker compose up -d`, then open `http://your-server:7755`.
 
 Copy, share, installing the app and the browser's own translation don't work over HTTP.
 

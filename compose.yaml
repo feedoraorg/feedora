@@ -4,7 +4,9 @@ services:
     container_name: feedora
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:8080"  # this machine only; change the first 8080 for another port
+      - "127.0.0.1:7755:7755"
+    logging:
+      driver: local  # keeps at most 100 MB of logs
     volumes:
       - data:/data
 
@@ -17,6 +19,8 @@ services:
   #   restart: unless-stopped
   #   shm_size: 2g   # shared memory for Chromium
   #   mem_limit: 3g  # maximum memory
+  #   logging:
+  #     driver: local
   #   volumes:
   #     - browser-data:/profile
   #   # Keeps Chromium's sandbox; needs chromium.json beside this file.

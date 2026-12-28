@@ -63,7 +63,7 @@ def load_config(env: Mapping[str, str]) -> Config:
         public_url=_public_url(env.get("FEEDORA_PUBLIC_URL", "").strip()),
         data_dir=Path(env.get("FEEDORA_DATA_DIR") or "/data"),
         host=env.get("FEEDORA_HOST") or "0.0.0.0",
-        port=_port(env.get("FEEDORA_PORT") or "8080"),
+        port=_port(env.get("FEEDORA_PORT") or "7755"),
         log_level=_log_level(env.get("FEEDORA_LOG_LEVEL") or "INFO"),
         tz=_tz(env.get("TZ", "").strip()),
         secret_key=_secret_key(env.get("FEEDORA_SECRET_KEY", "").strip() or None),

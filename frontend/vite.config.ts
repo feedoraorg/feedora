@@ -104,7 +104,7 @@ export default defineConfig({
 	server: {
 		// The backend's default listen port (FEEDORA_PORT).
 		// `ws`: the sign-in's view is a WebSocket.
-		proxy: { "/api": { target: "http://127.0.0.1:8080", ws: true } },
+		proxy: { "/api": { target: "http://127.0.0.1:7755", ws: true } },
 	},
 	build: {
 		// scripts/budgets.ts reads the manifest to find the initial files.

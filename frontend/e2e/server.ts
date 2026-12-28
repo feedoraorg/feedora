@@ -3,7 +3,7 @@
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 
-// Not the backend's default (8080), so a running `feedora dev` doesn't clash.
+// Not the backend's default (7755), so a running `feedora dev` doesn't clash.
 export const PORT = 8081;
 
 /** The data folder of the server the tests run against, emptied at its start;

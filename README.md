@@ -31,7 +31,9 @@ services:
     container_name: feedora
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:8080"  # this machine only; change the first 8080 for another port
+      - "127.0.0.1:7755:7755"
+    logging:
+      driver: local  # keeps at most 100 MB of logs
     volumes:
       - data:/data
 
@@ -41,7 +43,7 @@ volumes:
 
 Start it with `docker compose up -d`, then open it:
 
-- **On the machine that runs it:** open `http://localhost:8080` in Chrome, Edge or Firefox (Safari needs HTTPS there too).
+- **On the machine that runs it:** open `http://localhost:7755` in Chrome, Edge or Firefox (Safari needs HTTPS there too).
 - **From your phone or another computer:** browsers need HTTPS to sign in. The [install guide](docs/install.md#start-feedora) helps you choose how: Tailscale, a reverse proxy, or plain HTTP on a home network you trust.
 
 Enter the one-time setup code from `docker logs feedora`. Nothing else needs to be set: the time zone comes from your browser when you create the account. Summaries, translations, chat and digests need an AI provider, which you add in Settings › AI.
@@ -58,7 +60,7 @@ The backend needs Python 3.13 and [uv](https://docs.astral.sh/uv/). From `backen
 
 ```sh
 uv sync
-uv run feedora dev   # API on 127.0.0.1:8080, auto-reload, data in ./data
+uv run feedora dev   # API on 127.0.0.1:7755, auto-reload, data in ./data
 uv run pytest -n 3      # tests on 3 processes; -m timing alone after, as CI does
 ```
 

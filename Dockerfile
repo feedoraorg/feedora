@@ -52,7 +52,7 @@ ENV PATH=/app/.venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 USER feedora
-EXPOSE 8080
+EXPOSE 7755
 # The start period leaves time for migrations; checks run every 2 s during it.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --start-interval=2s \
     CMD ["feedora", "healthcheck"]

@@ -224,15 +224,15 @@ for (const path of ["/login", "/setup"]) {
 		baseURL,
 	}) => {
 		// A server's address: the browser keeps no Secure cookie there.
-		await page.route("http://feedora.example.com:8080/**", async (route) => {
+		await page.route("http://feedora.example.com:7755/**", async (route) => {
 			const { pathname } = new URL(route.request().url());
 			await route.fulfill({
 				response: await route.fetch({ url: baseURL + pathname }),
 			});
 		});
-		await page.goto(`http://feedora.example.com:8080${path}`);
+		await page.goto(`http://feedora.example.com:7755${path}`);
 		await expect(page.getByText("Open Feedora over HTTPS")).toBeVisible();
-		await expect(page.getByText("http://localhost:8080")).toBeVisible();
+		await expect(page.getByText("http://localhost:7755")).toBeVisible();
 		await expect(
 			page.getByRole("link", { name: "How to set up HTTPS" }),
 		).toHaveAttribute("href", "https://feedora.org/docs/reverse-proxy/");
@@ -246,7 +246,7 @@ test("where plain HTTP is allowed, sign-in shows its form", async ({
 	page,
 	baseURL,
 }) => {
-	await page.route("http://feedora.example.com:8080/**", async (route) => {
+	await page.route("http://feedora.example.com:7755/**", async (route) => {
 		const { pathname } = new URL(route.request().url());
 		const response = await route.fetch({ url: baseURL + pathname });
 		if (pathname !== "/login") return route.fulfill({ response });
@@ -257,7 +257,7 @@ test("where plain HTTP is allowed, sign-in shows its form", async ({
 		);
 		await route.fulfill({ response, body });
 	});
-	await page.goto("http://feedora.example.com:8080/login");
+	await page.goto("http://feedora.example.com:7755/login");
 	await expect(page.getByLabel("Username")).toBeVisible();
 	await expect(page.getByText("Open Feedora over HTTPS")).toHaveCount(0);
 });
