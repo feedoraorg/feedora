@@ -58,7 +58,7 @@ from feedora.sources.kinds import (
     key_of,
 )
 from feedora.sources.mail import full_address
-from feedora.sources.registry import BY_NAME, turned_off_kinds
+from feedora.sources.registry import BY_NAME, turned_off_sources
 
 JITTER = 0.1
 MAX_DELAY = timedelta(hours=12)
@@ -83,9 +83,9 @@ log = logging.getLogger(__name__)
 _VIA_BROWSER = "(s.needs_browser OR coalesce(r.via_browser, 0))"
 # The sources of a site this version turned off are never due (§7.7): they
 # keep their time, so a version that turns it on again reads them at once.
-_TURNED_ON = " AND kind NOT IN (SELECT value FROM json_each(?))"
+_TURNED_ON = " AND id NOT IN (SELECT value FROM json_each(?))"
 # The active sources of one of the two loops, bound with whether it is the
-# browser's and `turned_off_kinds()`.
+# browser's and `turned_off_sources()`.
 _OF_LOOP = (
     " FROM sources s LEFT JOIN source_rules r ON r.source_id = s.id"
     f" WHERE status = 'active' AND {_VIA_BROWSER} = ?{_TURNED_ON}"
@@ -145,7 +145,7 @@ class FetchLoop:
             overdue = self._db.execute(
                 "SELECT id FROM sources WHERE status = 'active' AND next_fetch_at <= ?"
                 + _TURNED_ON,
-                (db_time(now), turned_off_kinds()),
+                (db_time(now), turned_off_sources(self._db)),
             ).fetchall()
             for [source_id] in overdue:
                 at = now + self._rng.random() * STARTUP_SPREAD
@@ -192,14 +192,14 @@ class FetchLoop:
             " password_enc,"
             f" {_VIA_BROWSER}{_OF_LOOP}"
             " AND next_fetch_at <= ? ORDER BY next_fetch_at, id LIMIT ?",
-            (via_browser, turned_off_kinds(), db_time(self._now()), limit),
+            (via_browser, turned_off_sources(self._db), db_time(self._now()), limit),
         ).fetchall()
         return [_Due(*row) for row in rows]
 
     def _backlog(self, via_browser: bool) -> int:
         [backlog] = self._db.execute(
             f"SELECT count(*){_OF_LOOP} AND next_fetch_at <= ?",
-            (via_browser, turned_off_kinds(), db_time(self._now())),
+            (via_browser, turned_off_sources(self._db), db_time(self._now())),
         ).fetchone()
         return backlog
 
@@ -242,7 +242,8 @@ class FetchLoop:
 
     def _until_next(self, via_browser: bool) -> float | None:
         [next_at] = self._db.execute(
-            f"SELECT min(next_fetch_at){_OF_LOOP}", (via_browser, turned_off_kinds())
+            f"SELECT min(next_fetch_at){_OF_LOOP}",
+            (via_browser, turned_off_sources(self._db)),
         ).fetchone()
         if next_at is None:
             return None

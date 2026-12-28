@@ -65,7 +65,7 @@ export function SignedInBrowser() {
 				<form className={styles.signIn} onSubmit={signIn}>
 					<TextField
 						label={t("browser.address")}
-						placeholder="reddit.com"
+						placeholder="example.com"
 						inputMode="url"
 						autoComplete="off"
 						value={address}

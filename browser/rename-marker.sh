@@ -2,11 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Renames chromedriver's page marker. chromedriver adds globals named
 # cdc_adoQpoasnfa76pfcZLmcfl_ + a type name (Array, Promise...) to every page it
-# drives, and sites look for them: X refuses a real account's sign-in while
-# they are there. The prefix becomes 26 random lowercase letters and "_", the
-# same length, so the binary stays whole; a new name each build leaves no
-# fixed one to list. A chromedriver without that prefix fails the build, so a
-# changed marker is seen, not shipped.
+# drives. The prefix becomes 26 random lowercase letters and "_", drawn at each
+# build, the same length, so the binary stays whole. A chromedriver without
+# that prefix fails the build, so a changed marker is seen, not shipped.
 set -eu
 
 marker=cdc_adoQpoasnfa76pfcZLmcfl_

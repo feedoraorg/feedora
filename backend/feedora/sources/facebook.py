@@ -30,6 +30,7 @@ from feedora.core.http import (
     Fetcher,
     Purpose,
 )
+from feedora.core.site_switches import TURNED_OFF
 from feedora.core.threads import on_parsing_thread
 from feedora.items.storage import Entry
 from feedora.items.urls import url_key
@@ -151,7 +152,7 @@ class Facebook:
     # A post's link opens the Page: no text to read.
     text_choice = False
     site = "Facebook"
-    enabled = True
+    enabled = "Facebook" not in TURNED_OFF
 
     def accepts(self, url: str) -> bool:
         """Any address on Facebook's site: `discover` refuses the ones that

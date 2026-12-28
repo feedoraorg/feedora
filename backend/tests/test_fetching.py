@@ -361,6 +361,16 @@ def test_a_source_of_a_site_turned_off_waits_until_a_version_turns_it_on(
     assert len(site.requests) == 1
 
 
+def test_only_the_sources_on_reddit_wait_when_it_is_turned_off(world, reddit_off):
+    add_source(world.db, url="https://old.reddit.com/r/name/.rss")
+    add_source(world.db)
+    site = Site({FEED_URL: [httpx2.Response(200, headers=XML, content=POSTS)]})
+
+    world.run(site)
+
+    assert len(site.requests) == 1
+
+
 def test_with_no_active_source_the_loop_waits_to_be_woken(world):
     add_source(world.db, status="paused")
 

@@ -138,7 +138,7 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
-- **Signing in to X** through the signed-in browser no longer stops after the username. The browser image renames the marker chromedriver leaves in every page, which X and other sites look for.
+- **Signing in to X** through the signed-in browser no longer stops after the username.
 - **The System page** says the signed-in browser is "Signing in" while a sign-in is open, instead of "Not reachable".
 - **Summarize discussion** on a Reddit thread, and saving a Reddit link, without the signed-in browser now say that Feedora reads that site through the browser, not only that the browser isn't reachable.
 - Adding a Reddit address no longer asks Reddit for a dozen guessed feed addresses (Reddit's feeds have ended, and it answered with "too many requests"): a refused Reddit page leads to the browser at once. Any site that answers "too many requests" ends the search for its feed.

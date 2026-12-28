@@ -181,6 +181,15 @@ def test_an_analysis_proposes_what_its_rules_find_on_the_page(app, run, send, di
 RULES = ("item", "link", "title", "date", "author", "summary", "next")
 
 
+def test_a_page_of_a_site_turned_off_is_not_analyzed(app, run, discover, reddit_off):
+    async def body(db, headers):
+        return await discover(headers, url="https://www.reddit.com/r/name")
+
+    status, problem = run(body)
+
+    assert (status, problem["code"]) == (422, "site_turned_off")
+
+
 def test_a_list_says_how_many_headlines_fell_back_to_an_address(app, run, discover):
     handler, _ = model(answer(GOOD))
     page = PAGE.replace(card(2), card(2, title=False)).replace(

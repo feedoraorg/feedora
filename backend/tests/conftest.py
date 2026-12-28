@@ -7,7 +7,7 @@ import logging
 import shutil
 import socket
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,6 +17,7 @@ import pytest
 from starlette.datastructures import Headers
 
 from feedora import app as app_module
+from feedora.ai import thread_sites
 from feedora.app import create_app
 from feedora.auth.accounts import create_account
 from feedora.auth.passwords import hash_password
@@ -49,6 +50,16 @@ def restore_logging():
     yield
     root.handlers[:] = handlers
     root.setLevel(level)
+
+
+@pytest.fixture
+def reddit_off(monkeypatch):
+    """This version turns Reddit off."""
+    off = tuple(
+        replace(site, enabled=False) if site.name == "Reddit" else site
+        for site in thread_sites.SITES
+    )
+    monkeypatch.setattr(thread_sites, "SITES", off)
 
 
 @pytest.fixture(autouse=True)

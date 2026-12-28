@@ -8,6 +8,7 @@ import sqlite3
 
 from feedora.ai import hn_threads, reddit
 from feedora.ai.threads import Site
+from feedora.core.site_switches import TURNED_OFF
 
 SITES: tuple[Site, ...] = (
     Site(
@@ -17,7 +18,15 @@ SITES: tuple[Site, ...] = (
         hn_threads.fetch,
         hn_threads.post,
     ),
-    Site("Reddit", reddit.thread, reddit.is_thread_address, reddit.fetch, reddit.post),
+    Site(
+        "Reddit",
+        reddit.thread,
+        reddit.is_thread_address,
+        reddit.fetch,
+        reddit.post,
+        enabled="Reddit" not in TURNED_OFF,
+        owns=reddit.on_reddit,
+    ),
 )
 """The discussion sites, tried in this order on each comments link."""
 

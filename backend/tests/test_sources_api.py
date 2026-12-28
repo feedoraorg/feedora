@@ -1011,6 +1011,27 @@ def test_fetch_now_of_a_source_of_a_site_turned_off_is_refused(run, call, monkey
     assert site.feeds_asked == []
 
 
+def test_a_subreddit_is_turned_off_with_reddit(run, call, reddit_off):
+    subreddit = "https://www.reddit.com/r/name"
+
+    async def body(db, headers):
+        source_id = add_stored_source(db, subreddit, kind="web")
+        add_stored_source(db, "https://example.com/news", kind="web")
+        added = await call(headers, "POST", "/api/sources", {"url": subreddit})
+        fetched = await call(headers, "POST", f"/api/sources/{source_id}/fetch")
+        return added, fetched, await call(headers, "GET", "/api/sources")
+
+    site = Site({})
+    (added, problem), (fetched, conflict), (_, sources) = run(site, body)
+
+    assert (added, problem["code"]) == (422, "site_turned_off")
+    assert (fetched, conflict["code"]) == (409, "site_turned_off")
+    assert "turned off Reddit" in conflict["detail"]
+    assert [s["turned_off"] for s in sources if s["url"] == subreddit] == [True]
+    assert sum(s["turned_off"] for s in sources) == 1
+    assert not any("reddit" in url for url in site.asked)
+
+
 def test_a_thread_of_a_site_turned_off_is_still_no_source(run, call, monkeypatch):
     off = tuple(replace(s, enabled=False) for s in thread_sites.SITES)
     monkeypatch.setattr(thread_sites, "SITES", off)

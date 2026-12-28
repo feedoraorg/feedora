@@ -343,10 +343,9 @@ def _capabilities(
     page_load_timeout: float,
     time_zone: str,
 ) -> dict[str, Any]:
-    # Never headless: sites such as Reddit answer headless Chrome with a block
-    # page. Every session is a window on the image's screen.
-    # As the maintainer's own browser: no "controlled by automated test
-    # software" bar in the sign-in window, and `navigator.webdriver` false.
+    # Every session is a window on the image's screen, never headless, without
+    # the "controlled by automated test software" bar and with
+    # `navigator.webdriver` false.
     args = [
         f"--user-data-dir={PROFILE}",
         f"--window-size={window[0]},{window[1]}",

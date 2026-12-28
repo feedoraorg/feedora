@@ -55,7 +55,7 @@ These pages link to no feed, but their site keeps one that Feedora knows:
 
 ## Best effort
 
-X and Facebook offer no feed. Feedora reads what they show to visitors without an account, and either can change it at any time.
+X and Facebook offer no feed. Feedora reads what they show to visitors without an account, and either can change it at any time. Their terms forbid reading them with a program without permission: [check them first](signed-in-browser.md#terms-of-the-sites).
 
 ### X
 
@@ -77,13 +77,13 @@ These need the optional [signed-in browser](signed-in-browser.md).
 
 ### Reddit
 
-A subreddit or a user's page is read without a Reddit account. Feedora reads it as a page without a feed, so it needs an AI provider too.
+A subreddit or a user's page is read without a Reddit account. Feedora reads it as a page without a feed, so it needs an AI provider too. Reddit's terms forbid reading it with a program without permission: [check them first](signed-in-browser.md#terms-of-the-sites).
 
-The summary of a discussion, a private or over-18 subreddit, and the posts of all the subreddits you joined (`reddit.com`) need a Reddit sign-in in that browser.
+The summary of a discussion, a private or over-18 subreddit, an over-18 post you save, and the posts of all the subreddits you joined (`reddit.com`) need a Reddit sign-in in that browser.
 
 ### Other sites
 
-Any page that asks you to sign in, refuses feed readers or loads its articles with JavaScript. Some sites forbid reading them with a program: [check the site's terms](signed-in-browser.md#terms-of-the-sites) first.
+Any page that asks you to sign in, refuses feed readers or loads its articles with JavaScript. Many sites forbid reading them with a program: [check the site's terms](signed-in-browser.md#terms-of-the-sites) first.
 
 ## Your mailbox
 

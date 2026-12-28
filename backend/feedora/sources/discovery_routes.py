@@ -42,7 +42,7 @@ from feedora.sources.analysis import (
     shown,
 )
 from feedora.sources.kinds import is_web, with_scheme
-from feedora.sources.registry import turned_off
+from feedora.sources.registry import turned_off, turned_off_at
 from feedora.sources.routes import MAX_TITLE_LENGTH, Source, load_sources
 from feedora.sources.rules import RuleError, rules_from
 from feedora.sources.web import (
@@ -161,7 +161,7 @@ async def discover(
     no fetch, and answers it running: `GET` then says how it goes. It
     replaces the user's earlier proposal."""
     if not WEB.enabled:
-        raise Problem(422, "site_turned_off", turned_off(WEB))
+        raise Problem(422, "site_turned_off", turned_off(WEB.site))
     state = request.app.state
     user_id = session.user_id
     db = state.db.writer
@@ -194,6 +194,8 @@ async def discover(
             url = ""
         if not is_web(url):
             raise Problem(422, "unsupported_url", "Paste the address of a web page.")
+    if (site := turned_off_at(url)) is not None:
+        raise Problem(422, "site_turned_off", turned_off(site))
     if source_id is not None:
         via_browser = via_browser or _via_browser(db, source_id)
     read_target(db, state.secrets, FEED_DISCOVERY.model)

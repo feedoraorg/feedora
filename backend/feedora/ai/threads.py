@@ -69,7 +69,8 @@ class Site:
     post, such as a comment, gives the post it belongs to. A fetch that fails
     raises a Problem, `unreachable(site)` unless another says more.
     `enabled` is False when this version turns the site off (§7.7): its
-    threads are then no discussion, and its links plain pages."""
+    threads are then no discussion, and its links plain pages, unless `owns`
+    says the address is on the site: then nothing of it is read."""
 
     name: str
     thread: Callable[[str], str | None]
@@ -77,6 +78,7 @@ class Site:
     fetch: Callable[[Reach, "Site", str], Awaitable[list[Comment] | None]]
     post: Callable[[Reach, "Site", str], Awaitable[Entry | None]]
     enabled: bool = True
+    owns: Callable[[str], bool] = lambda _url: False
 
 
 def plain(text: str) -> str:

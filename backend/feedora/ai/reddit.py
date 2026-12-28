@@ -255,7 +255,8 @@ def _comment(
     return Comment(depth, author, words, time, parent)
 
 
-def _on_reddit(url: str) -> bool:
+def on_reddit(url: str) -> bool:
+    """Whether `url` is on one of Reddit's own hosts."""
     host = (urlsplit(url).hostname or "").lower()
     return any(host == h or host.endswith("." + h) for h in _MEDIA_HOSTS)
 
@@ -308,7 +309,7 @@ def post_entry(answer: list[Any]) -> Entry | None:
         return None
     discussion = f"https://www.reddit.com{permalink}"
     link = _text(post, "url_overridden_by_dest") or _text(post, "url")
-    is_link = post.get("is_self") is False and is_web(link) and not _on_reddit(link)
+    is_link = post.get("is_self") is False and is_web(link) and not on_reddit(link)
     text = _text(post, "selftext_html")
     author = _text(post, "author")
     return Entry(
@@ -360,7 +361,7 @@ def page_entry(
         return None
     discussion = f"https://www.reddit.com{permalink}"
     link = post.get("content-href") or ""
-    is_link = is_web(link) and not _on_reddit(link)
+    is_link = is_web(link) and not on_reddit(link)
     body_html = next(
         (
             (element.text or "")

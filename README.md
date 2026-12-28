@@ -6,9 +6,9 @@ Feedora collects your feeds, sites, newsletters and podcasts, keeps the full tex
 
 ## What it does
 
-- **Sources defined by a URL:** paste the address of a feed, a website, or an account or page on a site such as YouTube, X or Hacker News, or import an OPML file. See [all supported sites](docs/supported-sites.md).
+- **Sources defined by a URL:** paste the address of a feed, a website, or an account or page on a site such as YouTube or Hacker News, or import an OPML file. See [all supported sites](docs/supported-sites.md).
 - **Sites without a feed:** an AI model reads a page that lists articles once and writes the rules that find them; you review what they find before adding the source, and later fetches make no AI call.
-- **Signed-in sites:** with the optional browser container, sign in to sites from Feedora and read pages that need an account or load with JavaScript, such as Reddit, with its discussions, and X; Feedora never stores your passwords or cookies.
+- **Signed-in sites:** with the optional browser container, sign in to sites from Feedora and read pages that need an account or load with JavaScript, where the site's terms allow it; Feedora never stores your passwords or cookies.
 - **Saved pages:** save any web page as an article, from the app, from Android's share menu or with a bookmarklet.
 - **A full-text archive:** the readable text of every article is kept and searchable, and searches can be saved as views.
 - **Filters that hide, never delete:** age, title keywords and blocked domains, with a view to restore anything hidden.

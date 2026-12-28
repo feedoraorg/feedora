@@ -35,6 +35,7 @@ from feedora.core.http import (
     Fetcher,
     Purpose,
 )
+from feedora.core.site_switches import TURNED_OFF
 from feedora.core.threads import on_parsing_thread
 from feedora.items.storage import Entry, primary_subtag
 from feedora.items.urls import url_key
@@ -121,7 +122,7 @@ class X:
     # A post's page is built in the browser: no text to read.
     text_choice = False
     site = "X"
-    enabled = True
+    enabled = "X" not in TURNED_OFF
 
     def accepts(self, url: str) -> bool:
         """Any address on X's site: `discover` refuses the ones that are no

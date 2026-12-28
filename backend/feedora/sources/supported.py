@@ -15,7 +15,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from feedora.sources.kinds import FetchedKind
-from feedora.sources.registry import BY_NAME
+from feedora.sources.registry import is_turned_off
 
 router = APIRouter(prefix="/sources")
 
@@ -192,7 +192,7 @@ def list_supported() -> list[SupportedSiteRow]:
             kind=site.kind,
             example=site.example,
             docs=site.docs,
-            turned_off=not BY_NAME[site.kind].enabled,
+            turned_off=is_turned_off(site.kind, f"https://{site.example}"),
         )
         for site in SITES
     ]

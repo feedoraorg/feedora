@@ -34,7 +34,7 @@ from feedora.core.http import Fetched, Fetcher, FetchError, Purpose, same_site
 from feedora.core.jobs import Pass, seconds_until
 from feedora.core.threads import on_parsing_thread
 from feedora.sources.kinds import FetchedKind, SourceError, SourceKind, is_web
-from feedora.sources.registry import BY_NAME, turned_off_kinds
+from feedora.sources.registry import BY_NAME, turned_off_sources
 from feedora.sources.rss import decode
 from feedora.sources.web import AS_BROWSER_SQL
 
@@ -286,7 +286,7 @@ _WITH_ICONS = tuple(kind.name for kind in BY_NAME.values() if kind.site_icons)
 # Nor are those of a site turned off (§7.7), which is never asked.
 _SEARCHED = (
     f"status != 'gone' AND kind IN ({', '.join('?' * len(_WITH_ICONS))})"
-    " AND kind NOT IN (SELECT value FROM json_each(?))"
+    " AND id NOT IN (SELECT value FROM json_each(?))"
 )
 
 
@@ -310,7 +310,7 @@ class IconLoop:
             f"SELECT id, kind, url, {AS_BROWSER_SQL} FROM sources s WHERE {_SEARCHED}"
             " AND (icon_fetched_at IS NULL OR icon_fetched_at <= ?)"
             " ORDER BY icon_fetched_at IS NOT NULL, icon_fetched_at, id LIMIT ?",
-            (*_WITH_ICONS, turned_off_kinds(), stale, PER_PASS + 1),
+            (*_WITH_ICONS, turned_off_sources(self._db), stale, PER_PASS + 1),
         ).fetchall()
         due = [_Due(*row) for row in rows]
         homes: _Homes = {}
@@ -321,7 +321,7 @@ class IconLoop:
             [backlog] = self._db.execute(
                 f"SELECT count(*) FROM sources WHERE {_SEARCHED}"
                 " AND (icon_fetched_at IS NULL OR icon_fetched_at <= ?)",
-                (*_WITH_ICONS, turned_off_kinds(), stale),
+                (*_WITH_ICONS, turned_off_sources(self._db), stale),
             ).fetchone()
             return Pass(backlog=backlog, next_check=0)
         return Pass(next_check=self._until_next())
@@ -330,7 +330,7 @@ class IconLoop:
         row = self._db.execute(
             f"SELECT icon_fetched_at FROM sources WHERE {_SEARCHED}"
             " ORDER BY icon_fetched_at IS NOT NULL, icon_fetched_at LIMIT 1",
-            (*_WITH_ICONS, turned_off_kinds()),
+            (*_WITH_ICONS, turned_off_sources(self._db)),
         ).fetchone()
         if row is None:
             return None

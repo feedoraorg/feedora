@@ -36,7 +36,7 @@ test("a sign-in that can't open says why, and what to type", () => {
 	);
 	expect(failed("source_unreachable", null)).toBe("The site can't be opened.");
 	expect(failed("unsupported_url", null)).toBe(
-		"Type a site's address, such as x.com or https://example.com/login.",
+		"Type a site's address, such as example.com or https://example.com/login.",
 	);
 	expect(failed("browser_busy", null)).toBe("Fixed text.");
 	expect(signInFailure(new Error("x"))).toBe(

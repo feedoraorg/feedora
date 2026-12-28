@@ -293,6 +293,25 @@ def test_saving_a_bot_check_says_so_whatever_its_status(run, call, status):
     assert problem["detail"] == "The site asked for a bot check."
 
 
+def test_a_link_to_a_site_turned_off_is_refused_even_after_a_redirect(
+    run, call, reddit_off
+):
+    thread = "https://www.reddit.com/r/name/comments/abc/title/"
+    site = Site({PAGE_URL: httpx2.Response(302, headers={"location": thread})})
+
+    async def body(db, headers):
+        return [
+            await call(headers, "POST", "/api/pages", {"url": url})
+            for url in (thread, PAGE_URL)
+        ]
+
+    answers = run(site, body)
+
+    assert [(s, problem["code"]) for s, problem in answers] == [
+        (422, "site_turned_off")
+    ] * 2
+
+
 def test_saved_pages_is_never_fetched_and_only_renamed_or_deleted(run, call):
     site = Site({PAGE_URL: httpx2.Response(200, headers=HTML, content=STORY)})
 

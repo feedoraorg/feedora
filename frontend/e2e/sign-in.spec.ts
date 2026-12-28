@@ -499,7 +499,7 @@ test("Settings sign in to a site, and out of every one", async ({
 		.fill("reddit.com");
 	await section.scrollIntoViewIfNeeded();
 	await expectAccessibleInBothSchemes(page, {
-		include: 'section:has(input[placeholder="reddit.com"])',
+		include: 'section:has(input[placeholder="example.com"])',
 		screenshot: isMobile
 			? "settings-browser-phone"
 			: "settings-browser-desktop",

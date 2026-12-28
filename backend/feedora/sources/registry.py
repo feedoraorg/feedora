@@ -3,8 +3,10 @@
 """The source kinds, and which one a pasted URL is for."""
 
 import json
+import sqlite3
 from urllib.parse import urlsplit
 
+from feedora.ai import thread_sites
 from feedora.ai.thread_sites import thread_at
 from feedora.sources.facebook import FACEBOOK
 from feedora.sources.hn import HN
@@ -34,6 +36,8 @@ def kind_for(url: str) -> SourceKind:
         urlsplit(url)
     except ValueError:  # such as a broken IPv6 address
         raise UnsupportedUrl(SUPPORTED) from None
+    if (site := _site_turned_off(url)) is not None:
+        raise SiteTurnedOff(turned_off(site))
     # A thread is no source even on a site turned off.
     if (thread := thread_at(url, turned_off_too=True)) is not None:
         raise IsThread(
@@ -43,19 +47,46 @@ def kind_for(url: str) -> SourceKind:
     for kind in KINDS:
         if kind.accepts(url):
             if not kind.enabled:
-                raise SiteTurnedOff(turned_off(kind))
+                raise SiteTurnedOff(turned_off(kind.site))
             return kind
     raise UnsupportedUrl(SUPPORTED)
 
 
-def turned_off(kind: SourceKind) -> str:
+def turned_off(site: str) -> str:
     return (
-        f"This version of Feedora turned off {kind.site}: its addresses can't be"
+        f"This version of Feedora turned off {site}: its addresses can't be"
         " added, and its sources keep their articles."
     )
 
 
-def turned_off_kinds() -> str:
-    """The `sources.kind` of the sites this version turned off, whose sources
-    are never due, as the JSON list a query reads with `json_each(?)`."""
-    return json.dumps([name for name, kind in BY_NAME.items() if not kind.enabled])
+def _site_turned_off(url: str) -> str | None:
+    """The name of the turned-off site whose pages `url` is one of, for a site
+    without a kind of its own, such as Reddit."""
+    return next(
+        (s.name for s in thread_sites.SITES if not s.enabled and s.owns(url)), None
+    )
+
+
+def turned_off_at(url: str) -> str | None:
+    """The name of the site `url` is on, if this version turned it off."""
+    if (site := _site_turned_off(url)) is not None:
+        return site
+    kind = next((kind for kind in KINDS if kind.accepts(url)), None)
+    return kind.site if kind is not None and not kind.enabled else None
+
+
+def is_turned_off(kind_name: str, url: str) -> bool:
+    """Whether this version turned off the site of a source of this kind."""
+    kind = BY_NAME.get(kind_name)
+    return kind is not None and (not kind.enabled or _site_turned_off(url) is not None)
+
+
+def turned_off_sources(db: sqlite3.Connection) -> str:
+    """The ids of the sources of the sites this version turned off, which are
+    never due, as the JSON list a query reads with `json_each(?)`."""
+    if all(kind.enabled for kind in BY_NAME.values()) and all(
+        site.enabled for site in thread_sites.SITES
+    ):
+        return "[]"
+    rows = db.execute("SELECT id, kind, url FROM sources")
+    return json.dumps([id for id, kind, url in rows if is_turned_off(kind, url)])

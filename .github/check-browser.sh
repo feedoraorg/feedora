@@ -97,7 +97,7 @@ for mode in default seccomp; do
 	agent=$(webdriver POST "/session/$session/execute/sync" '{"script": "return navigator.userAgent", "args": []}' \
 		| jq --raw-output '.value')
 	# chromedriver's own page globals carry the name the image drew
-	# (rename-marker.sh), none the cdc_ prefix sites look for.
+	# (rename-marker.sh), none the cdc_ prefix.
 	webdriver POST "/session/$session/url" '{"url": "data:text/html,<title>Check</title>"}' >/dev/null
 	globals=$(webdriver POST "/session/$session/execute/sync" '{"script": "return Object.getOwnPropertyNames(window).filter((name) => /^(cdc_|[a-z]{26}_[A-Z])/.test(name))", "args": []}' \
 		| jq --compact-output '.value')

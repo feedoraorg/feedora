@@ -56,7 +56,13 @@ from feedora.sources.kinds import (
     with_scheme,
 )
 from feedora.sources.mail import stored_address
-from feedora.sources.registry import BY_NAME, kind_for, turned_off
+from feedora.sources.registry import (
+    BY_NAME,
+    is_turned_off,
+    kind_for,
+    turned_off,
+    turned_off_at,
+)
 from feedora.sources.supported import site_of_kind
 
 router = APIRouter(prefix="/sources")
@@ -272,9 +278,11 @@ async def fetch_now(source_id: RowId, request: Request) -> None:
     """Fetch now: the source is fetched at once, unless it is paused or gone, or
     was fetched in the last 2 minutes."""
     db = request.app.state.db.writer
-    kind = BY_NAME.get(_stored(db, source_id).kind)
-    if kind is not None and not kind.enabled:
-        raise Problem(409, "site_turned_off", turned_off(kind))
+    source = _stored(db, source_id)
+    if is_turned_off(source.kind, source.url):
+        raise Problem(
+            409, "site_turned_off", turned_off(turned_off_at(source.url) or "this site")
+        )
     schedule_now(db, datetime.now(UTC), source_id)
     request.app.state.fetch_job.wake()
 
@@ -698,7 +706,7 @@ def _source(row: dict[str, Any]) -> Source:
             "icon_url": _icon_url(row["id"], row["icon_fetched_at"]),
             "rules": row if row["model"] is not None else None,
             "text_choice": kind is not None and kind.text_choice,
-            "turned_off": kind is not None and not kind.enabled,
+            "turned_off": is_turned_off(row["kind"], row["url"]),
         }
     )
 
