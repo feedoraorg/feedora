@@ -1396,7 +1396,7 @@
 	"highlights.search": "Rechercher dans les surlignages",
 	"highlights.none": "Aucun surlignage pour l’instant. Sélectionnez du texte dans un article et appuyez sur Surligner.",
 	"highlights.noMatch": "Aucun surlignage ne contient tous ces mots.",
-	"demo.banner": "Démo au contenu inventé : toutes les sources, personnes et lieux sont fictifs.",
-	"demo.install": "Installer Feedora",
+	"demo.banner": "Démo de Feedora {version} au contenu inventé.",
+	"demo.install": "Installer Feedora.",
 	"demo.settings": "Les réglages grisés ne peuvent pas être modifiés dans la démo."
 }

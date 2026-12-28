@@ -1334,7 +1334,7 @@
 	"highlights.search": "하이라이트 검색",
 	"highlights.none": "아직 하이라이트가 없습니다. 기사에서 텍스트를 선택하고 하이라이트를 누르세요.",
 	"highlights.noMatch": "이 단어를 모두 포함한 하이라이트가 없습니다.",
-	"demo.banner": "가상의 콘텐츠로 만든 데모입니다. 모든 출처, 인물, 장소는 허구입니다.",
-	"demo.install": "Feedora 설치",
+	"demo.banner": "가상의 콘텐츠로 만든 Feedora {version} 데모입니다.",
+	"demo.install": "Feedora 설치.",
 	"demo.settings": "흐리게 표시된 설정은 데모에서 변경할 수 없습니다."
 }

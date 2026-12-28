@@ -12,7 +12,8 @@ export function showBanner() {
 	const banner = document.createElement("aside");
 	banner.className = styles.banner ?? "";
 	const text = document.createElement("p");
-	text.textContent = `${t("demo.banner")} `;
+	const version = import.meta.env.FEEDORA_VERSION;
+	text.textContent = `${t("demo.banner", { version })} `;
 	const link = document.createElement("a");
 	link.href = INSTALL;
 	link.textContent = t("demo.install");

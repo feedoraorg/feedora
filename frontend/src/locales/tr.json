@@ -1395,7 +1395,7 @@
 	"highlights.search": "Vurgularda ara",
 	"highlights.none": "Henüz vurgu yok. Bir makalede metin seçip Vurgula’ya basın.",
 	"highlights.noMatch": "Bu kelimelerin hepsini içeren vurgu yok.",
-	"demo.banner": "Uydurma içerikli demo: içindeki tüm kaynaklar, kişiler ve yerler kurgudur.",
-	"demo.install": "Feedora’yı kur",
+	"demo.banner": "Uydurma içerikli Feedora {version} demosu.",
+	"demo.install": "Feedora’yı kur.",
 	"demo.settings": "Soluk görünen ayarlar demoda değiştirilemez."
 }

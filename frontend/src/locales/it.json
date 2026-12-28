@@ -1396,7 +1396,7 @@
 	"highlights.search": "Cerca nelle evidenziazioni",
 	"highlights.none": "Ancora nessuna evidenziazione. Seleziona del testo in un articolo e premi Evidenzia.",
 	"highlights.noMatch": "Nessuna evidenziazione contiene tutte queste parole.",
-	"demo.banner": "Demo con contenuti inventati: tutte le fonti, le persone e i luoghi sono immaginari.",
-	"demo.install": "Installa Feedora",
+	"demo.banner": "Demo di Feedora {version} con contenuti inventati.",
+	"demo.install": "Installa Feedora.",
 	"demo.settings": "Le impostazioni in grigio non si possono modificare nella demo."
 }

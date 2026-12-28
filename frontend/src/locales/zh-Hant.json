@@ -1335,7 +1335,7 @@
 	"highlights.search": "搜尋標註",
 	"highlights.none": "還沒有標註。在文章中選取文字，然後按「標註」。",
 	"highlights.noMatch": "沒有標註包含所有這些詞。",
-	"demo.banner": "示範內容均為虛構：其中的所有來源、人物和地點都是虛構的。",
-	"demo.install": "安裝 Feedora",
+	"demo.banner": "Feedora {version} 示範版，內容均為虛構。",
+	"demo.install": "安裝 Feedora。",
 	"demo.settings": "灰色的設定在示範版中無法變更。"
 }
