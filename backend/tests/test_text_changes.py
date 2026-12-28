@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from datetime import UTC, datetime
 
 import httpx2
 import pytest
@@ -330,6 +331,8 @@ def test_refetch_of_a_free_page_clears_the_reason(run, post):
     assert item["page_blocked"] is None
 
 
+POSTED = datetime(2026, 10, 31, 8, tzinfo=UTC)
+POSTED_AT = "2026-10-31T08:00:00Z"
 THREAD = "https://news.ycombinator.com/item?id=42"
 POST = "<p>I built this over a weekend, and would love your thoughts.</p>"
 POST_TEXT = "I built this over a weekend, and would love your thoughts."
@@ -354,6 +357,7 @@ def add_hn_post(
         url=url,
         title="A post",
         author="ada",
+        published_at=POSTED,
         content=content,
         comments_url=THREAD,
     )
@@ -384,12 +388,18 @@ def test_the_page_a_hacker_news_post_links_to_follows_its_text(run, post):
         f"{POST_TEXT}\n\n[Article · blog.example.com]({URL})\n\n{PAGE_TEXT}"
     )
     assert loaded["content_from"] == "page"
-    assert loaded["hacker_news"] == {"author": "ada", "text": "both", "link": None}
+    assert loaded["hacker_news"] == {
+        "author": "ada",
+        "posted_at": POSTED_AT,
+        "text": "both",
+        "link": None,
+    }
     assert again["text"] == loaded["text"]
     assert both == [1]
     assert alone["text"] == POST_TEXT
     assert alone["hacker_news"] == {
         "author": "ada",
+        "posted_at": POSTED_AT,
         "text": "post",
         "link": "not_loaded",
     }
@@ -405,7 +415,12 @@ def test_a_link_only_story_s_page_is_read_again_alone(run, post):
     _, item = run(httpx2.Response(200, headers=HTML, content=PAGE), body)
 
     assert item["text"] == PAGE_TEXT
-    assert item["hacker_news"] == {"author": "ada", "text": "page", "link": None}
+    assert item["hacker_news"] == {
+        "author": "ada",
+        "posted_at": POSTED_AT,
+        "text": "page",
+        "link": None,
+    }
 
 
 @pytest.mark.parametrize(
@@ -438,7 +453,14 @@ def test_an_article_on_hacker_news_says_whose_text_it_has(
         return json.loads(reply.body)["hacker_news"]
 
     author, text, link = expected
-    assert run(None, body) == {"author": author, "text": text, "link": link}
+    # Saved, or brought by a blog first: the article's own date.
+    posted_at = None if article.get("kind") else POSTED_AT
+    assert run(None, body) == {
+        "author": author,
+        "posted_at": posted_at,
+        "text": text,
+        "link": link,
+    }
 
 
 def test_a_text_two_feeds_may_have_brought_is_said_to_be_no_one_s(run, app, asgi_get):
@@ -453,7 +475,12 @@ def test_a_text_two_feeds_may_have_brought_is_said_to_be_no_one_s(run, app, asgi
         reply = await asgi_get(app, f"/api/items/{item_id}", headers)
         return json.loads(reply.body)["hacker_news"]
 
-    assert run(None, body) == {"author": "ada", "text": None, "link": None}
+    assert run(None, body) == {
+        "author": "ada",
+        "posted_at": POSTED_AT,
+        "text": None,
+        "link": None,
+    }
 
 
 def test_an_article_on_no_hacker_news_thread_says_nothing_of_it(run, app, asgi_get):

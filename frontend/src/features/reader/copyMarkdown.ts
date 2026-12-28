@@ -10,10 +10,11 @@ import { t } from "../../lib/i18n";
 import { isoDate } from "../../lib/time";
 import { separatedBlocks, summaryMarkdown } from "../summary/summary";
 import { copyText } from "./clipboard";
+import { dateOf } from "./reader";
 
 type Article = Pick<
 	Item,
-	"title" | "url" | "author" | "listed_at" | "sources"
+	"title" | "url" | "author" | "listed_at" | "sources" | "hacker_news"
 > & {
 	text: string | null;
 	summary?: Pick<ArticleSummary, "tldr" | "points"> | null;
@@ -36,7 +37,7 @@ export function articleMarkdown(item: Article, timeZone: string): string {
 	const source = item.sources[0]?.title.trim() || hostOf(item.url);
 	const line = [
 		source ? `[${escapeLinkText(source)}](${linkTarget(item.url)})` : null,
-		isoDate(item.listed_at, timeZone),
+		isoDate(dateOf(item), timeZone),
 		item.author?.trim() || null,
 	].filter((part) => part !== null);
 	const blocks = [`# ${oneLine(item.title)}`, line.join(" · ")];

@@ -34,6 +34,9 @@ class Feed:
     """The web site the feed is for, whose page declares the site's icons."""
     as_browser: bool = False
     """Whether the site refused Feedora's identity and answered a browser's."""
+    by_arrival: bool = False
+    """Whether it ranks what others posted earlier, such as a front page: its
+    new articles are listed at their arrival, not their date (§6)."""
 
 
 @dataclass(frozen=True)

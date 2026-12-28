@@ -191,13 +191,16 @@ def test_the_best_window_moves_with_each_fetch():
 # Parsing
 
 
+NEWEST = hn.PAGES["/newest"]
+
+
 def fetched(body: bytes, status: int = 200) -> Fetched:
     return Fetched(f"{hn.API}/search", status, httpx2.Headers(JSON), body)
 
 
 def test_reads_stories_from_an_algolia_answer():
     url = "https://news.ycombinator.com/"
-    feed = parse(fetched(SEARCH), url, "Hacker News")
+    feed = parse(fetched(SEARCH), url, query(url))
 
     assert (feed.url, feed.title) == (url, "Hacker News")
     # The comment is no article. Points and comment counts are not read.
@@ -227,7 +230,7 @@ def test_reads_stories_from_an_algolia_answer():
 
 
 def only_entry(hit: dict) -> Entry:
-    [entry] = parse(fetched(json.dumps({"hits": [hit]}).encode()), "u", "t").entries
+    [entry] = parse(fetched(json.dumps({"hits": [hit]}).encode()), "u", NEWEST).entries
     return entry
 
 
@@ -266,13 +269,13 @@ def test_text_fields_that_are_no_strings_are_left_out(value):
 def test_hits_without_a_numeric_id_or_title_are_skipped(hit):
     body = json.dumps({"hits": [hit, 3]}).encode()
 
-    assert parse(fetched(body), "u", "t").entries == ()
+    assert parse(fetched(body), "u", NEWEST).entries == ()
 
 
 @pytest.mark.parametrize("body", [b"<html>", b"", b"[]", b'{"message": "x"}', b"\xff"])
 def test_an_answer_without_hits_is_not_a_feed(body):
     with pytest.raises(NotAFeed):
-        parse(fetched(body), "u", "t")
+        parse(fetched(body), "u", NEWEST)
 
 
 # Fetching
@@ -378,6 +381,25 @@ def test_its_name_and_icon():
 )
 def test_urls_of_one_search_are_one_source(first, second, same):
     assert (HN.source_key(first) == HN.source_key(second)) is same
+
+
+def test_only_the_ranked_pages_list_their_stories_at_their_arrival():
+    ranked = [
+        path
+        for path in hn.PAGES
+        if parse(
+            fetched(SEARCH), "u", query(f"https://news.ycombinator.com{path}")
+        ).by_arrival
+    ]
+    assert ranked == ["/", "/news", "/best"]
+
+
+def test_a_front_page_added_before_keeps_its_key():
+    # Stored with each source: a new field must not change it.
+    assert HN.source_key("https://news.ycombinator.com/") == (
+        "hn Query(title='', by_date=False, tags='front_page', query='',"
+        " max_age=None, start=None, end=None)"
+    )
 
 
 def test_a_source_key_needs_a_supported_url():

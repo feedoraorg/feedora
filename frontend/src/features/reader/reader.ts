@@ -46,6 +46,12 @@ export function siteOf(url: string): string {
 	return new URL(url).hostname.replace(/^www\./, "");
 }
 
+/** The date the reader shows: a Hacker News story's is when it was posted,
+    as the front page lists it at its arrival. */
+export function dateOf(item: Pick<Item, "listed_at" | "hacker_news">): string {
+	return item.hacker_news?.posted_at ?? item.listed_at;
+}
+
 export type Note =
 	| "pending"
 	| "titleOnly"

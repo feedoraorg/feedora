@@ -83,7 +83,8 @@ class Item(BaseModel):
     # As the source dates it, when it does.
     published_at: str | None
     first_seen_at: str
-    # The article's date, which the reader shows (as rows do, ItemRow).
+    # The article's date, which the reader shows (as rows do, ItemRow), but for
+    # a Hacker News story's (`hacker_news.posted_at`).
     listed_at: str
     # Every appearance, in the order the sources brought it.
     sources: list[ItemSource]
@@ -237,6 +238,7 @@ def find_item(
         hacker_news=hacker_news(
             url,
             author,
+            published_at,
             text,
             content_from,
             kinds,

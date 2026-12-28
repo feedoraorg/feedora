@@ -399,6 +399,23 @@ def test_overdue_sources_are_spread_over_five_minutes_at_startup(world):
     assert source(world.db, paused)["next_fetch_at"] == db_time(NOW)
 
 
+@pytest.mark.parametrize(("page", "at_arrival"), [("", True), ("newest", False)])
+def test_front_page_stories_are_listed_at_their_arrival(world, page, at_arrival):
+    add_source(world.db, url=f"https://news.ycombinator.com/{page}", kind="hn")
+    path = "search_by_date" if page else "search"
+    answer = httpx2.Response(
+        200, headers={"Content-Type": "application/json"}, content=HN_SEARCH
+    )
+    world.run(Site({f"https://hn.algolia.com/api/v1/{path}": [answer]}))
+    rows = world.db.execute(
+        "SELECT listed_at, published_at, first_seen_at FROM items"
+    ).fetchall()
+    assert rows
+    for listed_at, published_at, first_seen_at in rows:
+        assert published_at < first_seen_at
+        assert listed_at == (first_seen_at if at_arrival else published_at)
+
+
 def test_hacker_news_sources_are_fetched_too(world):
     add_source(world.db, url="https://news.ycombinator.com/", kind="hn")
     site = Site(

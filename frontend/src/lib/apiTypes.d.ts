@@ -275,6 +275,7 @@ export type Found = {
 
 export type HackerNews = {
 	author: string | null;
+	posted_at: string | null;
 	text: "post" | "page" | "both" | null;
 	link: "not_loaded" | "unreadable" | null;
 };

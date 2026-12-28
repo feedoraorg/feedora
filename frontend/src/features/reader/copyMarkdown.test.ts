@@ -192,3 +192,15 @@ test("a note keeps its lines and is never read as Markdown", () => {
 		"> q\n\n\\> not a quote  \n\\# nor a heading  \n1\\. nor a list\n",
 	);
 });
+
+test("a Hacker News story has the date it was posted, not its arrival's", () => {
+	const hacker_news = {
+		author: "ada",
+		posted_at: "2026-11-07T08:00:00Z",
+		text: "page",
+		link: null,
+	} as const;
+	expect(articleMarkdown({ ...ARTICLE, hacker_news }, "UTC")).toContain(
+		" · 2026-11-07 · ",
+	);
+});

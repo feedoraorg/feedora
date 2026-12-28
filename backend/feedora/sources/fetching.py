@@ -429,6 +429,7 @@ class FetchLoop:
                 oldest_first(polled.feed.entries),
                 now,
                 filters.hiding_rule,
+                listed_now=polled.feed.by_arrival,
             )
             if source.kind == web.NAME:
                 web.record(self._db, source.id, len(polled.feed.entries), now)

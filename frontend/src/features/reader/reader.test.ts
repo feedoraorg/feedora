@@ -36,7 +36,7 @@ test("notes texts that aren't the full article", () => {
 		page_blocked: null,
 		own_text: false,
 	} as const;
-	const post = { author: "ada", text: null };
+	const post = { author: "ada", posted_at: null, text: null };
 	expect(
 		textNote({ ...unread, hacker_news: { ...post, link: "unreadable" } }),
 	).toBeNull();

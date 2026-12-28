@@ -60,7 +60,14 @@ import { LinkCard, TextLabel } from "./HackerNewsText";
 import { ChatDrawer, HighlightLayer, TranslateDialog } from "./lazyParts";
 import { MediaFile } from "./MediaFile";
 import styles from "./Reader.module.css";
-import { discussions, isWebUrl, type Note, siteOf, textNote } from "./reader";
+import {
+	dateOf,
+	discussions,
+	isWebUrl,
+	type Note,
+	siteOf,
+	textNote,
+} from "./reader";
 import { useRevealCard } from "./revealCard";
 import { StoryList } from "./StoryList";
 import { SummaryTabs, useSummaryTab } from "./SummaryTabs";
@@ -300,8 +307,8 @@ export function Article({
 						{item.title}
 					</h2>
 					<p className={styles.meta}>
-						<time dateTime={item.listed_at}>
-							{formatDate(item.listed_at, timeZone, locale)}
+						<time dateTime={dateOf(item)}>
+							{formatDate(dateOf(item), timeZone, locale)}
 						</time>
 						{item.expected_seconds > 0 && (
 							<span>

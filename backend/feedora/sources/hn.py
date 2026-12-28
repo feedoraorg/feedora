@@ -11,7 +11,7 @@ import json
 import re
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -57,6 +57,9 @@ class Query:
     # Absolute creation times, for a custom date range.
     start: int | None = None
     end: int | None = None
+    # Whether its stories rose to it, perhaps long after they were posted. Not
+    # in the repr, which `source_key` stores.
+    ranked: bool = field(default=False, repr=False)
 
     def url(self, now: float) -> str:
         filters = []
@@ -79,12 +82,14 @@ class Query:
 # the front page keeps HN's order, Show and Ask take their newest posts, and
 # Best takes the most-voted stories of the last 48 hours.
 PAGES = {
-    "/": Query("Hacker News", by_date=False, tags="front_page"),
-    "/news": Query("Hacker News", by_date=False, tags="front_page"),
+    "/": Query("Hacker News", by_date=False, tags="front_page", ranked=True),
+    "/news": Query("Hacker News", by_date=False, tags="front_page", ranked=True),
     "/newest": Query("Hacker News: newest", by_date=True, tags="story"),
     "/show": Query("Show HN", by_date=True, tags="show_hn"),
     "/ask": Query("Ask HN", by_date=True, tags="ask_hn"),
-    "/best": Query("Hacker News: best", by_date=False, tags="story", max_age=2 * DAY),
+    "/best": Query(
+        "Hacker News: best", by_date=False, tags="story", max_age=2 * DAY, ranked=True
+    ),
 }
 # hn.algolia.com's `type` values that are stories. "all" also finds comments,
 # which are no articles, so it reads stories only.
@@ -196,7 +201,7 @@ class HackerNews:
             raise SourceUnreachable(f"Could not reach Hacker News: {error}") from error
         if not fetched.ok:
             raise SourceUnreachable(f"Hacker News search answered {fetched.status}")
-        return await on_parsing_thread(parse, fetched, url, search.title)
+        return await on_parsing_thread(parse, fetched, url, search)
 
     async def fetch(
         self,
@@ -210,9 +215,7 @@ class HackerNews:
         fetched = await fetcher.fetch(search.url(time.time()), Purpose.FEED, headers)
         if not fetched.ok:
             return Polled(fetched, None)
-        return Polled(
-            fetched, await on_parsing_thread(parse, fetched, url, search.title)
-        )
+        return Polled(fetched, await on_parsing_thread(parse, fetched, url, search))
 
     def source_key(self, url: str) -> str:
         """The Algolia search: `/` and `/news`, or a search pasted from page 2,
@@ -223,8 +226,8 @@ class HackerNews:
 HN = HackerNews()
 
 
-def parse(fetched: Fetched, url: str, title: str) -> Feed:
-    """An Algolia answer as a feed. Raises NotAFeed when it is none."""
+def parse(fetched: Fetched, url: str, search: Query) -> Feed:
+    """An Algolia answer to `search` as a feed. Raises NotAFeed when it is none."""
     try:
         answer = json.loads(fetched.body)
     except (ValueError, UnicodeDecodeError) as error:
@@ -235,7 +238,7 @@ def parse(fetched: Fetched, url: str, title: str) -> Feed:
     if not isinstance(hits, list):
         raise NotAFeed("Hacker News search answered without hits")
     entries = tuple(e for hit in hits if isinstance(hit, dict) and (e := _entry(hit)))
-    return Feed(url=url, title=title, entries=entries)
+    return Feed(url=url, title=search.title, entries=entries, by_arrival=search.ranked)
 
 
 def item_entry(item: Mapping[str, Any]) -> Entry | None:

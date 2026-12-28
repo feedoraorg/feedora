@@ -1129,7 +1129,12 @@ const POST: Partial<Item> = {
 	content_from: "feed",
 	has_feed_text: true,
 	own_text: true,
-	hacker_news: { author: "ada", text: "post", link: "not_loaded" },
+	hacker_news: {
+		author: "ada",
+		posted_at: null,
+		text: "post",
+		link: "not_loaded",
+	},
 };
 
 test("a Hacker News post says so, and its page loads under it", async ({
@@ -1145,7 +1150,12 @@ test("a Hacker News post says so, and its page loads under it", async ({
 						text: `${POST.text}\n\n[Article · github.com](${POST.url})\n\nFerry copies a folder over SSH.`,
 						content_from: "page",
 						own_text: false,
-						hacker_news: { author: "ada", text: "both", link: null },
+						hacker_news: {
+							author: "ada",
+							posted_at: null,
+							text: "both",
+							link: null,
+						},
 					}),
 				})
 			: route.fulfill({
@@ -1199,14 +1209,24 @@ test("a link-only Hacker News story names its page and who shared it", async ({
 		item(1, {
 			...link,
 			content_from: "page",
-			hacker_news: { author: "ada", text: "page", link: null },
+			hacker_news: {
+				author: "ada",
+				posted_at: "2026-11-02T08:00:00Z",
+				text: "page",
+				link: null,
+			},
 		}),
 		item(2, {
 			...link,
 			text: null,
 			expected_seconds: 0,
 			content_from: "none",
-			hacker_news: { author: "ada", text: null, link: "unreadable" },
+			hacker_news: {
+				author: "ada",
+				posted_at: null,
+				text: null,
+				link: "unreadable",
+			},
 		}),
 	]);
 	await page.goto("/item/1");
@@ -1216,6 +1236,8 @@ test("a link-only Hacker News story names its page and who shared it", async ({
 	).toBeVisible();
 	await expect(article).toContainText("Shared by ada");
 	await expect(article).not.toContainText("Links to");
+	// When it was posted, not when it reached the front page.
+	await expect(article.locator("time")).toHaveText("Nov 2, 2026, 9:00 AM");
 
 	await page.goto("/item/2");
 	await expect(article).toContainText("The page couldn't be read");

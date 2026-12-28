@@ -106,7 +106,8 @@ def store_entry(
     (filters/rules.py), which never run again on a known item.
 
     A new item lists in Latest by its publisher's date, or by `now` with
-    `listed_now`, as a saved page does: it was saved to be read next.
+    `listed_now`: a saved page, saved to be read next, or a story that reached
+    a front page (`Feed.by_arrival`).
     """
     with transaction(connection):
         return _store(connection, source_id, entry, now, hide, listed_now)
@@ -118,6 +119,7 @@ def store_entries(
     entries: Sequence[Entry],
     now: datetime,
     hide: Hide = lambda key, entry, now: None,
+    listed_now: bool = False,
 ) -> int:
     """`store_entry` for each entry of one fetch, in the order given and in one
     transaction: a feed's 200 entries are one write to the disk, not 200. An
@@ -127,7 +129,7 @@ def store_entries(
     with transaction(connection):
         for entry in entries:
             try:
-                stored = _store(connection, source_id, entry, now, hide, False)
+                stored = _store(connection, source_id, entry, now, hide, listed_now)
             except ValueError:
                 # Raised before anything is written for the entry.
                 continue

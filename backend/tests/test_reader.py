@@ -81,7 +81,12 @@ def test_an_article_comes_with_its_text_sources_and_state(run, app, asgi_get):
         "page_blocked": None,
         "has_feed_text": False,
         "own_text": False,
-        "hacker_news": {"author": None, "text": "page", "link": None},
+        "hacker_news": {
+            "author": None,
+            "posted_at": None,
+            "text": "page",
+            "link": None,
+        },
         "lang": "fr",
         "media": None,
         "expected_seconds": 1,

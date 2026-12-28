@@ -29,6 +29,10 @@ class HackerNews(BaseModel):
 
     # Who posted it; null when another source brought the article first.
     author: str | None
+    # When it was posted, which the reader shows: a story of the front page is
+    # listed at its arrival. Null when another source, or a save, brought the
+    # article first.
+    posted_at: str | None
     # Whose words the text is; null without one, or when a feed's text may be
     # another source's.
     text: Literal["post", "page", "both"] | None
@@ -52,6 +56,7 @@ def post_and_page(post: str, page: str, title: str, url: str) -> str:
 def hacker_news(
     url: str,
     author: str | None,
+    published_at: str | None,
     text: str | None,
     content_from: ContentFrom | None,
     kinds: Sequence[str],
@@ -74,4 +79,9 @@ def hacker_news(
         shows = "both" if page_link(url) in text.split("\n") else "page"
     elif only_hn:
         shows, link = "post", "not_loaded"
-    return HackerNews(author=author if from_hn else None, text=shows, link=link)
+    return HackerNews(
+        author=author if from_hn else None,
+        posted_at=published_at if kinds[0] == "hn" else None,
+        text=shows,
+        link=link,
+    )
