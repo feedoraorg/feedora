@@ -12,12 +12,15 @@ export function showBanner() {
 	const banner = document.createElement("aside");
 	banner.className = styles.banner ?? "";
 	const text = document.createElement("p");
-	const version = import.meta.env.FEEDORA_VERSION;
-	text.textContent = `${t("demo.banner", { version })} `;
 	const link = document.createElement("a");
 	link.href = INSTALL;
 	link.textContent = t("demo.install");
-	text.append(link);
+	// Left unfilled, {install} says where the link goes in the sentence.
+	const version = import.meta.env.FEEDORA_VERSION;
+	const [before = "", after = ""] = t("demo.banner", { version }).split(
+		"{install}",
+	);
+	text.append(before, link, after);
 	banner.append(text);
 	document.body.prepend(banner);
 	if (styles.withBanner) document.body.classList.add(styles.withBanner);

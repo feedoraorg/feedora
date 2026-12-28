@@ -1517,7 +1517,7 @@
 	"highlights.search": "Поиск по выделениям",
 	"highlights.none": "Выделений пока нет. Выберите текст в статье и нажмите «Выделить».",
 	"highlights.noMatch": "Ни одно выделение не содержит все эти слова.",
-	"demo.banner": "Демоверсия Feedora {version} с вымышленным содержимым.",
-	"demo.install": "Установить Feedora.",
+	"demo.banner": "Демоверсия Feedora {version} с вымышленным содержимым. {install}.",
+	"demo.install": "Установить Feedora",
 	"demo.settings": "Настройки, выделенные серым, нельзя изменить в демоверсии."
 }

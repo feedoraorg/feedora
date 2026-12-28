@@ -1395,7 +1395,7 @@
 	"highlights.search": "Search highlights",
 	"highlights.none": "No highlights yet. Select text in an article and press Highlight.",
 	"highlights.noMatch": "No highlights have all these words.",
-	"demo.banner": "Demo of Feedora {version} with invented content.",
-	"demo.install": "Install Feedora.",
+	"demo.banner": "Demo of Feedora {version} with invented content. {install}.",
+	"demo.install": "Install Feedora",
 	"demo.settings": "Greyed-out settings can't be changed in the demo."
 }

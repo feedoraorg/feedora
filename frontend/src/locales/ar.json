@@ -1639,7 +1639,7 @@
 	"highlights.search": "البحث في التمييزات",
 	"highlights.none": "لا توجد تمييزات بعد. حدّد نصًا في مقالة واضغط تمييز.",
 	"highlights.noMatch": "لا يوجد تمييز يحتوي على كل هذه الكلمات.",
-	"demo.banner": "عرض تجريبي لـ Feedora {version} بمحتوى مختلَق.",
-	"demo.install": "ثبّت Feedora.",
+	"demo.banner": "عرض تجريبي لـ Feedora {version} بمحتوى مختلَق. {install}.",
+	"demo.install": "ثبّت Feedora",
 	"demo.settings": "لا يمكن تغيير الإعدادات الباهتة في العرض التجريبي."
 }

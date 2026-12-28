@@ -1395,7 +1395,7 @@
 	"highlights.search": "Markeringen doorzoeken",
 	"highlights.none": "Nog geen markeringen. Selecteer tekst in een artikel en tik op Markeren.",
 	"highlights.noMatch": "Geen markering bevat al deze woorden.",
-	"demo.banner": "Demo van Feedora {version} met verzonnen inhoud.",
-	"demo.install": "Feedora installeren.",
+	"demo.banner": "Demo van Feedora {version} met verzonnen inhoud. {install}.",
+	"demo.install": "Feedora installeren",
 	"demo.settings": "Grijze instellingen kun je in de demo niet wijzigen."
 }

@@ -1396,7 +1396,7 @@
 	"highlights.search": "Pesquisar destaques",
 	"highlights.none": "Ainda não há destaques. Selecione texto num artigo e toque em Destacar.",
 	"highlights.noMatch": "Nenhum destaque tem todas estas palavras.",
-	"demo.banner": "Demonstração do Feedora {version} com conteúdo inventado.",
-	"demo.install": "Instalar o Feedora.",
+	"demo.banner": "Demonstração do Feedora {version} com conteúdo inventado. {install}.",
+	"demo.install": "Instalar o Feedora",
 	"demo.settings": "As configurações esmaecidas não podem ser alteradas na demonstração."
 }

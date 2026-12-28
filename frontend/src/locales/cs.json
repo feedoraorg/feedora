@@ -1460,7 +1460,7 @@
 	"highlights.search": "Hledat ve zvýrazněních",
 	"highlights.none": "Zatím žádná zvýraznění. Vyberte v článku text a stiskněte Zvýraznit.",
 	"highlights.noMatch": "Žádné zvýraznění neobsahuje všechna tato slova.",
-	"demo.banner": "Ukázka Feedora {version} s vymyšleným obsahem.",
-	"demo.install": "Nainstalovat Feedora.",
+	"demo.banner": "Ukázka Feedora {version} s vymyšleným obsahem. {install}.",
+	"demo.install": "Nainstalovat Feedora",
 	"demo.settings": "Zašedlá nastavení nelze v ukázce změnit."
 }

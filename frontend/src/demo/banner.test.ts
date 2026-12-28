@@ -5,11 +5,11 @@ import { showBanner } from "./banner";
 
 // Only what the banner uses of the DOM: the tests run without one.
 type Fake = {
-	children: Fake[];
+	children: (Fake | string)[];
 	className: string;
 	href: string;
 	textContent: string;
-	append: (...more: Fake[]) => void;
+	append: (...more: (Fake | string)[]) => void;
 };
 
 function element(): Fake {
@@ -34,13 +34,16 @@ test("the banner names the version and links to the install guide", () => {
 
 	showBanner();
 
-	const banner = shown.children[0];
-	const text = banner?.children[0];
-	const link = text?.children[0];
-	expect(text?.textContent).toBe(
+	const banner = shown.children[0] as Fake;
+	const text = banner.children[0] as Fake;
+	const [before, link, after] = text.children;
+	expect(before).toBe(
 		`Demo of Feedora ${import.meta.env.FEEDORA_VERSION} with invented content. `,
 	);
-	expect(link?.textContent).toBe("Install Feedora.");
-	expect(link?.href).toBe("https://feedora.org/docs/install/");
+	expect(link).toMatchObject({
+		textContent: "Install Feedora",
+		href: "https://feedora.org/docs/install/",
+	});
+	expect(after).toBe(".");
 	vi.unstubAllGlobals();
 });
