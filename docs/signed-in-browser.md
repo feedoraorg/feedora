@@ -22,8 +22,8 @@ services:
     image: ghcr.io/feedoraorg/feedora-browser:latest
     container_name: feedora-browser
     restart: unless-stopped
-    shm_size: 2g   # shared memory for Chromium
-    mem_limit: 3g  # maximum memory
+    shm_size: 2g
+    mem_limit: 3g
     logging:
       driver: local
     volumes:
