@@ -9,7 +9,8 @@ source's switch is turned on and when the text model or its provider changes.
 An article is eligible when one of its sources has the switch on, it is unread,
 listed in the last 7 days, not hidden, and its story has no summary in the
 output language yet; one per story, the member with the most text, if that is
-at least MIN_CHARS long. One summary per pass.
+at least MIN_CHARS long. An article Summarize would ask about first
+(ASK_ABOVE_TOKENS) is left out: nobody is there to agree. One summary per pass.
 
 At most the daily limit's calls go in any 24 hours, across all sources. A
 permanent provider error (a bad key, a spending limit, an unknown model, a
@@ -39,7 +40,7 @@ from feedora.ai.calls import whole_answer
 from feedora.ai.client import ProviderError, Usage
 from feedora.ai.language import output_language
 from feedora.ai.limits import Priority
-from feedora.ai.summaries import article_prompt, store_summary
+from feedora.ai.summaries import article_prompt, asks, sized, store_summary
 from feedora.ai.tasks.answers import answer_text
 from feedora.ai.tasks.articles import SUMMARY
 from feedora.core.db import db_time
@@ -83,7 +84,7 @@ MAX_RETRY_AFTER_ERROR = 3600.0
 # burst of paid calls.
 LIMIT_PERIOD = timedelta(hours=24)
 # The rules, in the order an article is checked, as the skip counts name them.
-RULES = ("read", "failed", "summarized", "same_story", "too_short")
+RULES = ("read", "failed", "summarized", "same_story", "too_short", "too_long")
 
 
 @dataclass(frozen=True)
@@ -106,6 +107,9 @@ class AutoSummaryLoop:
         self.limited_until: datetime | None = None
         self.skipped: dict[str, int] = dict.fromkeys(RULES, 0)
         self._failed: set[int] = set()
+        # The articles whose prompt is too long to send without asking, with
+        # their text, as another text may not be.
+        self._too_long: set[tuple[int, str | None]] = set()
         # Unusable answers since the last stored summary.
         self._unusable = 0
         # The text model and its provider of the last pass.
@@ -129,6 +133,7 @@ class AutoSummaryLoop:
             # The new setting may answer the articles the old one failed on.
             self._setting = setting
             self._failed.clear()
+            self._too_long.clear()
             self._unusable = 0
         if self.paused is not None:
             if self.paused.setting == setting:
@@ -143,7 +148,8 @@ class AutoSummaryLoop:
             return Pass(backlog=len(found), next_check=max(wait, 1.0))
         user_id, item_id = found[0]
         try:
-            await self._summarize(user_id, item_id)
+            if not await self._summarize(user_id, item_id):
+                return Pass(backlog=len(found) - 1, next_check=0)
         except ProviderError as error:
             if error.code == "ai_rate_limited":
                 return Pass(backlog=len(found), next_check=error.retry_after or 60)
@@ -209,9 +215,13 @@ class AutoSummaryLoop:
             return Pass(backlog=backlog - 1, next_check=0)
         raise error
 
-    async def _summarize(self, user_id: int, item_id: int) -> None:
+    async def _summarize(self, user_id: int, item_id: int) -> bool:
+        """False when the article is too long to send without asking."""
         db, state = self._db, self._state
-        target, _, written = article_prompt(db, state.secrets, user_id, item_id)
+        target, setting, written = article_prompt(db, state.secrets, user_id, item_id)
+        if asks(sized(setting, written.prompt.tokens)):
+            self._too_long.add((item_id, written.text_hash))
+            return False
         usage = Usage()
         answer = await whole_answer(
             state.ai_client,
@@ -228,6 +238,7 @@ class AutoSummaryLoop:
         if not text:
             raise ProviderError("ai_bad_response", "The model wrote nothing.")
         store_summary(db, usage, written, text)
+        return True
 
     def _eligible(self) -> list[tuple[int, int]]:
         """The (user, article) pairs to summarize, best first, and the counts
@@ -271,6 +282,8 @@ class AutoSummaryLoop:
                         skipped["failed"] += 1
                 elif summarized:
                     skipped["summarized"] += 1
+                elif (item_id, text_hash) in self._too_long:
+                    skipped["too_long"] += 1
                 else:
                     chars = self._chars(item_id, text_hash, counted)
                     other = best.get(story)

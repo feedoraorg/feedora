@@ -95,7 +95,7 @@ class AutoSummaries(BaseModel):
     written: int
     # The articles of the last 7 days of those sources the last pass left out,
     # per rule: read, failed (an answer cut short or empty), summarized,
-    # same_story, too_short.
+    # same_story, too_short, too_long.
     skipped: dict[str, int]
 
 

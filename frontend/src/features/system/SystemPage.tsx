@@ -505,6 +505,7 @@ const SKIP_RULES = [
 	"summarized",
 	"same_story",
 	"too_short",
+	"too_long",
 ] as const;
 
 function LoopsGroup({ loops, timeZone }: { loops: Loop[]; timeZone: string }) {

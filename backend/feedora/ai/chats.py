@@ -6,7 +6,11 @@ edits the last question, and streams the answer like a summary: `delta`
 events, then `done` (the answer's index, tokens, cost and the answer) or
 `error`. The question and its answer are stored together when the stream ends,
 or when the client leaves (Stop), the answer then marked `stopped`. A call
-that fails stores nothing, so the question can be sent again."""
+that fails stores nothing, so the question can be sent again.
+
+A big request asks first, as a summary does (ai/summaries.py), once per
+conversation: when it is over the limit and the conversation's last request
+wasn't, the stream's only event is `confirm` with its size."""
 
 import asyncio
 import logging
@@ -29,7 +33,7 @@ from feedora.ai.calls import call, mark_ai_action
 from feedora.ai.client import Client, ProviderError, Target, Usage
 from feedora.ai.language import output_language
 from feedora.ai.models import read_target
-from feedora.ai.summaries import summary_text
+from feedora.ai.summaries import ask, asks, sized, summary_text
 from feedora.ai.tasks.answers import answer_text
 from feedora.ai.tasks.articles import CHAT, STORY_ARTICLES, StoryArticle
 from feedora.ai.tasks.base import LimitTooSmall, estimate_tokens
@@ -85,6 +89,8 @@ class ChatRequest(BaseModel):
     action: Literal["ask", "regenerate", "edit"]
     # For ask and edit.
     question: Question | None = None
+    # The reader agreed to the size a `confirm` event gave.
+    confirmed: bool = False
 
     @model_validator(mode="after")
     def _check(self) -> "ChatRequest":
@@ -148,6 +154,7 @@ async def post_chat(
     if key in _answering:
         raise Problem(409, "chat_busy", "A question on this article is being answered.")
     messages, started_with, stored = _conversation(db, session.user_id, item_id)
+    last_request = messages[:-1]
     # Asking and editing always bring a question (ChatRequest).
     last_question = ""
     if body.action != "ask":
@@ -171,6 +178,12 @@ async def post_chat(
     if estimate_tokens(question) > room:
         raise LimitTooSmall
     turns = _fitted(kept, room)
+    size = sized(setting, prompt.tokens + _tokens(turns))
+    if not body.confirmed and asks(size):
+        # The answer to a request as big was agreed to already.
+        before = prompt.tokens + _tokens(_fitted(last_request, room))
+        if not last_request or not asks(sized(setting, before)):
+            return EventStream(ask(size))
     mark_ai_action(state, session.user_id, item_id)
     conversation = _Conversation(
         user_id=session.user_id,
@@ -330,9 +343,13 @@ class _Changed(Problem):
 def _fitted(turns: list[ChatMessage], room: int) -> list[ChatMessage]:
     """The latest turns that fit `room` tokens, dropped oldest first a question
     and its answer at a time; the question being asked always stays."""
-    while len(turns) > 1 and sum(estimate_tokens(t.content) for t in turns) > room:
+    while len(turns) > 1 and _tokens(turns) > room:
         turns = turns[2:]
     return turns
+
+
+def _tokens(turns: list[ChatMessage]) -> int:
+    return sum(estimate_tokens(turn.content) for turn in turns)
 
 
 def _story(

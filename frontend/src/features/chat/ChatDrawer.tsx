@@ -2,7 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent as TextKeyboardEvent } from "react-aria-components";
+import {
+	type KeyboardEvent as TextKeyboardEvent,
+	useLocale,
+} from "react-aria-components";
 import { api } from "../../lib/api";
 import type { Chat, ChatMessage, Item } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";
@@ -29,13 +32,19 @@ import { TextField } from "../../ui/TextField";
 import { copyText } from "../reader/clipboard";
 import { RenderedMarkdown } from "../reader/RenderedMarkdown";
 import { ModelNote, SetupLinks, useModelShown } from "../summary/SummaryCard";
+import { sizeLabel } from "../summary/summary";
+import type { SummarySize } from "../summary/useSummarize";
 import styles from "./Chat.module.css";
+
+type Asked =
+	{ action: "ask" | "edit"; question: string } | { action: "regenerate" };
 
 const chatKey = (id: number) => ["chat", id] as const;
 
 /** The article's chat, a drawer at the reader's end edge (the whole screen
     on a phone): its saved conversation, then a question box. An answer
     streams in with Stop; a question that got no answer goes back to the box.
+    A long conversation asks once before it is sent.
     Its own chunk (architecture §14). */
 export function ChatDrawer({
 	item,
@@ -90,6 +99,12 @@ function Conversation({
 		question: string;
 		replaces: boolean;
 	} | null>(null);
+	// The question a long conversation waits to send, with its size.
+	const [asking, setAsking] = useState<{
+		body: Asked;
+		text: string;
+		size: SummarySize;
+	} | null>(null);
 	// The box holds the last question, to send it again changed.
 	const [isEditing, setEditing] = useState(false);
 	const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
@@ -109,18 +124,19 @@ function Conversation({
 			messages: [...keep(stored?.messages ?? []), ...added],
 		}));
 
-	const run = (
-		body:
-			| { action: "ask" | "edit"; question: string }
-			| { action: "regenerate" },
-		text: string,
-	) => {
+	const run = (body: Asked, text: string, confirmed = false) => {
 		const replaces = body.action !== "ask";
+		let isAsking = false;
+		setAsking(null);
 		setPending({ question: text, replaces });
 		// The button pressed goes while the answer is written.
 		box.current?.focus();
 		stream.start(`/api/items/${item.id}/chat`, {
-			body,
+			body: confirmed ? { ...body, confirmed } : body,
+			onConfirm: (data) => {
+				isAsking = true;
+				setAsking({ body, text, size: data as SummarySize });
+			},
 			onDone: (data) => {
 				const { index, message } = data as {
 					index: number;
@@ -172,16 +188,20 @@ function Conversation({
 					void queryClient.invalidateQueries({ queryKey: chatKey(item.id) });
 				}
 				if (status === "stopped") box.current?.focus();
-				setPending(null);
+				// The question stays in view while the reader is asked.
+				if (!isAsking) setPending(null);
 			},
 		});
 	};
 
-	const send = () => {
-		const text = question.trim();
-		if (!text || stream.isStreaming || clear.isPending) return;
-		setQuestion("");
-		run({ action: isEditing ? "edit" : "ask", question: text }, text);
+	const dontSend = () => {
+		if (asking && asking.body.action !== "regenerate") {
+			const { text } = asking;
+			setQuestion((typed) => typed || text);
+		}
+		setAsking(null);
+		setPending(null);
+		box.current?.focus();
 	};
 	const edit = () => {
 		setEditing(true);
@@ -206,6 +226,13 @@ function Conversation({
 			});
 		},
 	});
+	const canAct = !stream.isStreaming && !asking && !clear.isPending;
+	const send = () => {
+		const text = question.trim();
+		if (!text || !canAct) return;
+		setQuestion("");
+		run({ action: isEditing ? "edit" : "ask", question: text }, text);
+	};
 	// Clear goes with what it cleared: the box takes the focus.
 	const wasEmpty = useRef(true);
 	useEffect(() => {
@@ -216,10 +243,10 @@ function Conversation({
 	// The newest message stays in view as an answer streams in.
 	const streamed = stream.run?.status === "streaming" ? stream.run.text : "";
 	useLayoutEffect(() => {
-		if (streamed || pending || messages.length)
+		if (streamed || pending || asking || messages.length)
 			end.current?.scrollIntoView({ block: "end" });
 		if (list.current) view.current = viewOf(list.current);
-	}, [streamed, pending, messages.length]);
+	}, [streamed, pending, asking, messages.length]);
 
 	// The conversation's bottom edge stays where it was when its height
 	// changes: a phone's keyboard that opens, closes or shows another row,
@@ -253,9 +280,9 @@ function Conversation({
 	};
 	const failure = stream.run?.status === "failed" ? stream.run.error : null;
 	const shown = pending?.replaces ? messages.slice(0, -2) : messages;
-	const canAct = !stream.isStreaming && !clear.isPending;
 	const answer = shown.at(-1);
 	const [isModelShown] = useModelShown();
+	const { locale } = useLocale();
 	const model =
 		isModelShown && answer?.role === "assistant" ? answer.model : null;
 
@@ -264,7 +291,7 @@ function Conversation({
 			<div className={styles.header}>
 				<h2 className={styles.title}>{t("chat.title")}</h2>
 				<div className={styles.tools}>
-					{messages.length > 0 && !stream.isStreaming && !isEditing && (
+					{messages.length > 0 && !pending && !isEditing && (
 						<DialogTrigger onOpenChange={() => clear.reset()}>
 							<IconButton
 								label={t("chat.clear")}
@@ -387,13 +414,28 @@ function Conversation({
 								lang={lang}
 							/>
 						</div>
-						<Message
-							message={{ role: "assistant", content: streamed }}
-							url={item.url}
-							lang={lang}
-							isStreaming
-						/>
+						{!asking && (
+							<Message
+								message={{ role: "assistant", content: streamed }}
+								url={item.url}
+								lang={lang}
+								isStreaming
+							/>
+						)}
 					</>
+				)}
+				{asking && (
+					<div role="alert" className={styles.asking}>
+						<p className={styles.error}>
+							{t("chat.big", { size: sizeLabel(asking.size, locale) })}
+						</p>
+						<div className={styles.tools}>
+							<Button onPress={() => run(asking.body, asking.text, true)}>
+								{t("chat.send")}
+							</Button>
+							<Button onPress={dontSend}>{t("summary.notNow")}</Button>
+						</div>
+					</div>
 				)}
 				{failure && (
 					<p role="alert" className={styles.error}>
@@ -425,7 +467,11 @@ function Conversation({
 				{stream.isStreaming ? (
 					<Button onPress={stream.stop}>{t("chat.stop")}</Button>
 				) : (
-					<Button variant="primary" isDisabled={IS_DEMO} onPress={send}>
+					<Button
+						variant="primary"
+						isDisabled={IS_DEMO || asking !== null}
+						onPress={send}
+					>
 						{t("chat.send")}
 					</Button>
 				)}

@@ -546,3 +546,47 @@ def test_a_question_too_long_for_the_limit_is_refused(app, run):
 
     status, problem = run(body)
     assert (status, problem["code"]) == (409, "ai_limit_too_small")
+
+
+def _question(text, **fields):
+    return {"action": "ask", "question": text, **fields}
+
+
+def test_a_long_request_asks_once_per_conversation(app, run, asgi_get):
+    provider = Provider("Mardi.", "En 2027.", "Demain.")
+
+    async def body(db, headers):
+        item = set_up(app, provider, limit=400_000)
+        db.execute("UPDATE ai_models SET price_in = 2")
+        set_text(db, item, "Le texte de la loi. " * 9_000)
+        _, asked = await post(app, headers, item, _question("Quand ?"))
+        unsent = len(provider.requests)
+        stored = await conversation(app, asgi_get, headers, item)
+        _, first = await post(app, headers, item, _question("Quand ?", confirmed=True))
+        # Agreed to: neither a new question nor another answer asks again.
+        second = await ask(app, headers, item, "Et la loi ?")
+        _, third = await post(app, headers, item, {"action": "regenerate"})
+        return asked, unsent, stored, [first[-1], second[-1], third[-1]]
+
+    asked, unsent, stored, answers = run(body)
+    [(event, size)] = asked
+    assert event == "confirm"
+    assert size["tokens"] > 50_000
+    assert size["cost"] == size["tokens"] * 2 / 1e6
+    assert unsent == 0
+    assert stored["messages"] == []
+    assert [event for event, _ in answers] == ["done"] * 3
+
+
+def test_a_conversation_that_grows_long_asks_when_it_does(app, run):
+    provider = Provider("x" * 160_000, "Oui.")
+
+    async def body(db, headers):
+        item = set_up(app, provider, limit=400_000)
+        first = await ask(app, headers, item, "Quand ?")
+        second = await ask(app, headers, item, "Et la loi ?")
+        # Not agreed to yet: it still asks.
+        third = await ask(app, headers, item, "Et la loi ?")
+        return [answer[-1][0] for answer in (first, second, third)]
+
+    assert run(body) == ["done", "confirm", "confirm"]

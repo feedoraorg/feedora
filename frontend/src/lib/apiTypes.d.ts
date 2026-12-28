@@ -107,6 +107,7 @@ export type ChatMessage = {
 export type ChatRequest = {
 	action: "ask" | "regenerate" | "edit";
 	question?: string | null;
+	confirmed?: boolean;
 };
 
 export type Confirm = {

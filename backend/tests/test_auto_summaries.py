@@ -165,6 +165,7 @@ def test_the_eligible_articles_best_first_one_per_story(run, app):
         "summarized": 1,
         "same_story": 1,
         "too_short": 1,
+        "too_long": 0,
     }
     # Never a ranking signal.
     assert actions == 0
@@ -340,7 +341,46 @@ def test_the_rules_hold_at_their_edges(run, app):
         "summarized": 2,
         "same_story": 0,
         "too_short": 1,
+        "too_long": 0,
     }
+
+
+def test_an_article_too_long_to_send_unasked_is_left_out(run, app):
+    """Over the size Summarize asks about first. The next one goes on, and a
+    shorter text or a lower limit lets it in."""
+
+    async def body(db, headers):
+        requests = []
+        loop = set_up(app, db, answering(requests))
+        db.execute("UPDATE ai_models SET max_input_tokens = 400000")
+        source = add_source(db)
+        big = article(db, source, 1, 0.9, text=LONG * 100)
+        small = article(db, source, 2, 0.8)
+        await until_idle(loop)
+        first = summarized(db), loop.skipped["too_long"], len(requests)
+        set_text(db, big, LONG)
+        await until_idle(loop)
+        return big, small, first, summarized(db), loop.skipped["too_long"]
+
+    big, small, first, done, skipped = run(body)
+    assert first == ([small], 1, 1)
+    assert done == [small, big]
+    assert skipped == 0
+
+
+def test_a_lower_limit_lets_a_long_article_in_shortened(run, app):
+    async def body(db, headers):
+        loop = set_up(app, db, answering())
+        db.execute("UPDATE ai_models SET max_input_tokens = 400000")
+        big = article(db, add_source(db), 1, text=LONG * 100)
+        await until_idle(loop)
+        before = summarized(db)
+        db.execute("UPDATE ai_models SET max_input_tokens = 32000")
+        await until_idle(loop)
+        return big, before, summarized(db)
+
+    big, before, after = run(body)
+    assert (before, after) == ([], [big])
 
 
 def test_an_answer_cut_short_leaves_the_article_out(run, app):

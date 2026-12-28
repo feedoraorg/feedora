@@ -491,6 +491,42 @@ const SAVED: Chat = {
 	text_changed: false,
 };
 
+test("a long conversation asks before it is sent", async ({ page }) => {
+	const confirm = {
+		body: 'event: confirm\ndata: {"tokens":62000,"cost":0.06}\n\n',
+	};
+	const { sent } = await serve(page, { messages: [], text_changed: false }, [
+		confirm,
+		confirm,
+		{ body: answer("Il consomme moins en veille.") },
+	]);
+	await page.goto("/item/1");
+	await chatButton(page).click();
+	const drawer = page.getByRole("dialog", { name: "Chat" });
+	const question = drawer.getByRole("textbox", { name: "Question" });
+	await question.fill("Que change cette version ?");
+	await question.press("Enter");
+	const asking = drawer.getByRole("alert");
+	await expect(asking).toContainText(
+		"This conversation makes a long prompt: an estimated 62,000 tokens, $0.06. Send it?",
+	);
+	await expect(drawer.getByText("Que change cette version ?")).toBeVisible();
+	await expectAccessibleInBothSchemes(page, { screenshot: "chat-long" });
+
+	// Not now gives the question back.
+	await asking.getByRole("button", { name: "Not now" }).click();
+	await expect(asking).toHaveCount(0);
+	await expect(question).toHaveValue("Que change cette version ?");
+	await expect(question).toBeFocused();
+
+	await question.press("Enter");
+	await asking.getByRole("button", { name: "Send" }).click();
+	await expect(drawer.getByText("Il consomme moins")).toBeVisible();
+	await expect(asking).toHaveCount(0);
+	const asked = { action: "ask", question: "Que change cette version ?" };
+	expect(sent).toEqual([asked, asked, { ...asked, confirmed: true }]);
+});
+
 test("Regenerate replaces the last answer", async ({ page }) => {
 	const { sent } = await serve(page, SAVED, [
 		{ body: answer("Elle dure plus longtemps.", 3) },

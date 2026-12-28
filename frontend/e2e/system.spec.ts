@@ -156,6 +156,7 @@ const OVERVIEW: SystemOverview = {
 			summarized: 0,
 			same_story: 0,
 			too_short: 0,
+			too_long: 0,
 		},
 	},
 	topic_suggestions: { paused: null },
@@ -666,13 +667,14 @@ test("the System page shows why automatic summaries are paused, with Resume, els
 				summarized: 0,
 				same_story: 1,
 				too_short: 2,
+				too_long: 4,
 			},
 		},
 	});
 	await page.reload();
 	await expect(ai).toContainText(
 		"Written in the last 24 hours: 7. Left out in the last check: 12 read ·" +
-			" 3 failed · 1 more from the same story · 2 too short.On for 3 sources",
+			" 3 failed · 1 more from the same story · 2 too short · 4 too long.On for 3 sources",
 	);
 	await expect(
 		page.getByRole("region", { name: "Background jobs" }),
