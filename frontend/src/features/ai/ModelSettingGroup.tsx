@@ -12,7 +12,7 @@ import type {
 	ModelSettings,
 	Provider,
 } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { sentences, t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { ComboBox } from "../../ui/ComboBox";
 import { Disclosure } from "../../ui/Disclosure";
@@ -24,6 +24,7 @@ import rows from "../settings/Settings.module.css";
 import type { Anchor } from "../settings/sections";
 import { toastFailure } from "../status/toastFailure";
 import {
+	isLimitGuessed,
 	isOpenRouter,
 	MIN_INPUT_TOKENS,
 	matchingModels,
@@ -231,13 +232,9 @@ export function ModelSettingGroup({
 									onChange={(routing) => whole({ routing })}
 								/>
 							)}
-							<DraftField
-								label={t("models.maxInputTokens")}
-								description={t("models.maxInputTokensHelp")}
-								stored={String(setting.max_input_tokens)}
-								inputMode="numeric"
-								read={parseTokens}
-								error={t("models.maxInputTokensInvalid")}
+							<LimitField
+								setting={setting}
+								providerId={providerId}
 								onCommit={(max_input_tokens) => whole({ max_input_tokens })}
 							/>
 							<DraftField
@@ -277,6 +274,35 @@ export function ModelSettingGroup({
 				</div>
 			)}
 		</Group>
+	);
+}
+
+/** The max input tokens; the help says when they are only a guess. */
+function LimitField({
+	setting,
+	providerId,
+	onCommit,
+}: {
+	setting: ModelSetting;
+	providerId: number;
+	onCommit: (limit: number) => void;
+}) {
+	const listed = useModelList(providerId).data?.models;
+	return (
+		<DraftField
+			label={t("models.maxInputTokens")}
+			description={sentences(
+				listed &&
+					isLimitGuessed(setting, listed) &&
+					t("models.maxInputTokensGuess"),
+				t("models.maxInputTokensHelp"),
+			)}
+			stored={String(setting.max_input_tokens)}
+			inputMode="numeric"
+			read={parseTokens}
+			error={t("models.maxInputTokensInvalid")}
+			onCommit={onCommit}
+		/>
 	);
 }
 

@@ -69,8 +69,18 @@ function stream(translation = TRANSLATION): string {
 }
 
 /** Serves the article and answers the translation requests with `answers`
-    in turn, the last one again after, recording the requests' bodies. */
-async function serve(page: Page, item: Item, ...answers: string[]) {
+    in turn, the last one again after, recording the requests' bodies. A Text
+    generation model is set up. */
+function serve(page: Page, item: Item, ...answers: string[]) {
+	return serveWith(true, page, item, answers);
+}
+
+async function serveWith(
+	hasModel: boolean,
+	page: Page,
+	item: Item,
+	answers: string[],
+) {
 	const row: ItemRow = {
 		id: item.id,
 		title: item.title,
@@ -86,11 +96,16 @@ async function serve(page: Page, item: Item, ...answers: string[]) {
 		story_others: 0,
 		picture: null,
 	};
-	await serveStatus(page, { time_zone: "Europe/Paris" }, [], {
-		items: [row],
-		next_cursor: null,
-		newest: "newest-1",
-	});
+	await serveStatus(
+		page,
+		{ time_zone: "Europe/Paris", topic_suggestions: hasModel ? 0 : null },
+		[],
+		{
+			items: [row],
+			next_cursor: null,
+			newest: "newest-1",
+		},
+	);
 	await page.route("/api/settings", (route) =>
 		route.fulfill({
 			json: {
@@ -344,7 +359,9 @@ test("a translation without a Text generation model links to the settings, with 
 	page,
 }) => {
 	const failed = `event: error\ndata: ${JSON.stringify({ code: "ai_not_configured", detail: "Set up Text generation in Settings first." })}\n\n`;
-	await serve(page, ITEM, failed);
+	// A browser without a translator of its own.
+	await page.addInitScript("delete window.Translator");
+	await serveWith(false, page, ITEM, [failed]);
 	await page.goto("/item/1");
 	const article = reader(page);
 	await menu(page, "Translate to French");
@@ -382,54 +399,57 @@ async function serveRuns(page: Page) {
 /** A built-in translator that writes "fr:" before each text, whose model
     downloads until `window.finishDownload()` is called; a text with `held`
     in it waits for `window.release()`. */
-async function fakeTranslator(page: Page, held?: string) {
-	await page.addInitScript((held) => {
-		localStorage.setItem("feedora.translateOnDevice", "1");
-		let finish = () => {};
-		const downloaded = new Promise<void>((resolve) => {
-			finish = resolve;
-		});
-		let release = () => {};
-		const released = new Promise<void>((resolve) => {
-			release = resolve;
-		});
-		Object.assign(window, {
-			finishDownload: () => finish(),
-			release: () => release(),
-			Translator: {
-				availability: async () => "downloadable",
-				create: async ({
-					monitor,
-				}: {
-					monitor: (m: {
-						addEventListener: (
-							type: string,
-							listener: (event: { loaded: number }) => void,
-						) => void;
-					}) => void;
-				}) => {
-					let progress = (_: { loaded: number }) => {};
-					monitor({
-						addEventListener: (_, listener) => {
-							progress = listener;
-						},
-					});
-					progress({ loaded: 0.42 });
-					await downloaded;
-					progress({ loaded: 1 });
-					return {
-						inputQuota: 10_000,
-						measureInputUsage: async (text: string) => text.length,
-						translate: async (text: string) => {
-							if (held && text.includes(held)) await released;
-							return `fr:${text}`;
-						},
-						destroy: () => {},
-					};
+async function fakeTranslator(page: Page, held?: string, isChosen = true) {
+	await page.addInitScript(
+		({ held, isChosen }) => {
+			if (isChosen) localStorage.setItem("feedora.translateOnDevice", "1");
+			let finish = () => {};
+			const downloaded = new Promise<void>((resolve) => {
+				finish = resolve;
+			});
+			let release = () => {};
+			const released = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			Object.assign(window, {
+				finishDownload: () => finish(),
+				release: () => release(),
+				Translator: {
+					availability: async () => "downloadable",
+					create: async ({
+						monitor,
+					}: {
+						monitor: (m: {
+							addEventListener: (
+								type: string,
+								listener: (event: { loaded: number }) => void,
+							) => void;
+						}) => void;
+					}) => {
+						let progress = (_: { loaded: number }) => {};
+						monitor({
+							addEventListener: (_, listener) => {
+								progress = listener;
+							},
+						});
+						progress({ loaded: 0.42 });
+						await downloaded;
+						progress({ loaded: 1 });
+						return {
+							inputQuota: 10_000,
+							measureInputUsage: async (text: string) => text.length,
+							translate: async (text: string) => {
+								if (held && text.includes(held)) await released;
+								return `fr:${text}`;
+							},
+							destroy: () => {},
+						};
+					},
 				},
-			},
-		});
-	}, held);
+			});
+		},
+		{ held, isChosen },
+	);
 }
 
 test("Translate on this device downloads the pair, then the server stores what the device wrote", async ({
@@ -471,6 +491,25 @@ test("Translate on this device downloads the pair, then the server stores what t
 		},
 	]);
 });
+
+for (const hasModel of [false, true]) {
+	test(`with the switch off, ${hasModel ? "the text model translates" : "the browser translates when no text model is set up"}`, async ({
+		page,
+	}) => {
+		await fakeTranslator(page, undefined, false);
+		const bodies = await serveWith(hasModel, page, ITEM, [stream()]);
+		await serveRuns(page);
+		await page.goto("/item/1");
+		await expect(reader(page).getByText(/weniger Energie/)).toBeVisible();
+		await menu(page, "Translate to French");
+		if (!hasModel) {
+			await expect(reader(page).getByText(/Downloading/)).toBeVisible();
+			await page.evaluate("window.finishDownload()");
+		}
+		await expect.poll(() => bodies.length).toBe(1);
+		expect("device" in (bodies[0] as object)).toBe(!hasModel);
+	});
+}
 
 test("Stop during the download ends the translation and sends nothing", async ({
 	page,

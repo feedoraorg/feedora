@@ -3,6 +3,7 @@
 import { expect, test } from "vitest";
 import type { ModelSetting } from "../../lib/apiTypes";
 import {
+	isLimitGuessed,
 	isOpenRouter,
 	matchingModels,
 	modelsFor,
@@ -230,4 +231,13 @@ test("only an openrouter.ai base URL takes a routing mode", () => {
 	expect(isOpenRouter("https://api.openai.com/v1")).toBe(false);
 	expect(isOpenRouter("https://openrouter.ai.example.com/v1")).toBe(false);
 	expect(isOpenRouter("not a url")).toBe(false);
+});
+
+test("a limit is a guess when the provider names none and it wasn't changed", () => {
+	const setting = (model: string, max_input_tokens: number) =>
+		({ model, max_input_tokens }) as ModelSetting;
+	expect(isLimitGuessed(setting("llama3", 32_000), MODELS)).toBe(true);
+	expect(isLimitGuessed(setting("my-own-model", 32_000), MODELS)).toBe(true);
+	expect(isLimitGuessed(setting("llama3", 4_096), MODELS)).toBe(false);
+	expect(isLimitGuessed(setting("gpt-5-mini", 32_000), MODELS)).toBe(false);
 });

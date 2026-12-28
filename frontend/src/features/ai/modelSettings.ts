@@ -9,6 +9,8 @@ import type {
 
 // The lowest limit the server takes.
 export const MIN_INPUT_TOKENS = 4_000;
+// The limit the server gives a model whose provider names none.
+const GUESSED_INPUT_TOKENS = 32_000;
 // Request fields Feedora sets itself (architecture §11.1).
 const RESERVED = ["model", "messages", "stream"];
 const SPEECH_RESERVED = ["model", "input", "voice", "response_format"];
@@ -84,6 +86,18 @@ export function withModel(
 		price_in: listed?.price_in ?? null,
 		price_out: listed?.price_out ?? null,
 	};
+}
+
+/** Whether a setting's limit is the server's starting value, as the
+    provider's list gives its model no context length. */
+export function isLimitGuessed(
+	{ model, max_input_tokens }: ModelSetting,
+	models: readonly Model[],
+): boolean {
+	return (
+		max_input_tokens === GUESSED_INPUT_TOKENS &&
+		!models.find((entry) => entry.id === model)?.context_length
+	);
 }
 
 /** The whole Speech setting with `model` in place. Its price is per 1M

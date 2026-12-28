@@ -441,6 +441,7 @@ test("Text generation takes a provider, a listed model and its details", async (
 	await expect(text.getByRole("button", { name: /Routing/ })).toHaveCount(0);
 	const limit = text.getByLabel("Max input tokens");
 	await expect(limit).toHaveValue("400000");
+	await expect(text.getByText("only a starting value")).toHaveCount(0);
 
 	await limit.fill("3000");
 	await limit.blur();
@@ -534,6 +535,9 @@ test("Chat is the same as Text generation until it gets a provider", async ({
 	await model.fill("my-own-model");
 	await model.press("Enter");
 	await expect(chat.getByLabel("Max input tokens")).toHaveValue("32000");
+	await expect(chat.getByLabel("Max input tokens")).toHaveAccessibleDescription(
+		/^The provider doesn't say .* only a starting value\. Longer articles/,
+	);
 	expect(sent.at(-1)).toMatchObject({
 		kind: "chat",
 		body: { provider_id: 1, model: "my-own-model", price_in: null },

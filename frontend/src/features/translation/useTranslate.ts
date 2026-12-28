@@ -11,6 +11,7 @@ import type {
 } from "../../lib/apiTypes";
 import { useChatStream } from "../../lib/useChatStream";
 import { itemKey } from "../list/items";
+import { useStatus } from "../status/useStatus";
 import type { SummarySize } from "../summary/useSummarize";
 import type { DeviceStep } from "./device";
 import {
@@ -33,7 +34,8 @@ export type Target = { language: OutputLanguage | null; tag: string };
     `chosen` is the translation shown: a tag, `null` for the original, or
     undefined for the newest.
 
-    With Translate on this device, the browser's own translator goes first
+    With Translate on this device, or without a Text generation model, the
+    browser's own translator goes first
     (`device`: its step) and the server checks and stores what it wrote;
     the provider translates when it can't. `run` streams meanwhile, so the
     reader shows the runs as they come, and `sources` holds each run of the
@@ -52,7 +54,9 @@ export function useTranslate(id: number, lang: string | null) {
 	// write the runs it couldn't, in place.
 	const [isChecking, setChecking] = useState(false);
 	const onDevice = useRef<AbortController | null>(null);
-	const [isOnDevice] = useDeviceTranslation();
+	const [isChosen] = useDeviceTranslation();
+	// The status counts topic suggestions only once a text model is set up.
+	const isOnDevice = useStatus().data?.topic_suggestions === null || isChosen;
 	const { start: startStream, clear, isStreaming } = stream;
 	// Leaving the article ends a translation on the device too.
 	useEffect(() => () => onDevice.current?.abort(), []);
