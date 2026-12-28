@@ -103,6 +103,17 @@ export function mediaAddresses(text: string, own: string): string[] {
 	return [...new Set(found)].filter((url) => new URL(url).origin !== own);
 }
 
+/** The pictures Feedora itself serves that `text` names: articles' pictures
+    and sources' icons. A screen loads only those it shows, so not a read
+    article's under Unread, nor one far down a list. */
+export function ownPictures(text: string): string[] {
+	return [
+		...new Set(
+			text.match(/\/api\/(?:items\/\d+\/picture|sources\/\d+\/icon)\?v=\d+/g),
+		),
+	];
+}
+
 /** `answers` with every address in `moved` replaced by its local path, also
     where a video link's fragment names it encoded, as its poster. */
 export function rewrite(answers: string, moved: Map<string, string>): string {
@@ -353,8 +364,19 @@ async function record(server: string, out: string, sites?: string) {
 		moved.set(address, HOST + localPath(url));
 		save(localPath(url), body);
 	}
+	const recorded = JSON.stringify({ answers, rows, lists });
+	for (const address of ownPictures(recorded)) {
+		if (moved.has(address)) continue;
+		const response = await page.request.get(address);
+		if (!response.ok())
+			throw new Error(`${address}: HTTP ${response.status()}`);
+		const url = new URL(address, server);
+		const path = picturePath(url, response.headers()["content-type"] ?? "");
+		moved.set(address, HOST + path);
+		save(path, await response.body());
+	}
 	await browser.close();
-	const text = rewrite(JSON.stringify({ answers, rows, lists }), moved);
+	const text = rewrite(recorded, moved);
 	save("/demo/answers.json", Buffer.from(text));
 	console.log(
 		`${Object.keys(answers).length} answers, ${Object.keys(rows).length} articles, ${moved.size} files`,

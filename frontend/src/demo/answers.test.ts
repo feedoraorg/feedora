@@ -3,7 +3,14 @@
 import { expect, test, vi } from "vitest";
 import { failure } from "../lib/api";
 import { eventReader } from "../lib/stream";
-import { type Answers, answer, answerKey, pieces } from "./answers";
+import {
+	type Answers,
+	answer,
+	answerKey,
+	HOST,
+	pieces,
+	withOrigin,
+} from "./answers";
 
 const URL_OF = (path: string) => new URL(path, "https://demo.example.com");
 
@@ -117,4 +124,12 @@ test("a recorded refusal is given back as the problem it was", async () => {
 		answer(ANSWERS, "GET", URL_OF("/api/items/1/summary/size")),
 	);
 	expect([refused.status, refused.code]).toEqual([400, "ai_not_configured"]);
+});
+
+test("the demo's own address is put back, also in a video's encoded poster", () => {
+	const link = (origin: string) =>
+		`${origin}/demo/files/v.mp4#feedora-media&poster=${encodeURIComponent(`${origin}/demo/files/p.jpg`)}`;
+	expect(withOrigin(link(HOST), "https://demo.example.com")).toBe(
+		link("https://demo.example.com"),
+	);
 });

@@ -15,6 +15,14 @@ export type Recorded =
     audio), which the recorder can't know: put back as they load. */
 export const HOST = "https://feedora-demo.invalid";
 
+/** The answers file's text with the demo's own address, `origin`, in place of
+    HOST, also where a video link's fragment names its poster encoded. */
+export function withOrigin(text: string, origin: string): string {
+	return text
+		.replaceAll(HOST, origin)
+		.replaceAll(encodeURIComponent(HOST), encodeURIComponent(origin));
+}
+
 /** The answers file, `/demo/answers.json`, by `answerKey`. */
 export type Answers = { answers: Record<string, Recorded> };
 

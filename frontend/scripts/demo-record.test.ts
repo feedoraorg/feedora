@@ -8,6 +8,7 @@ import {
 	HOST,
 	localPath,
 	mediaAddresses,
+	ownPictures,
 	PAGES,
 	parseEvents,
 	picturePath,
@@ -92,6 +93,27 @@ test("media named in the answers are found, not pages or Feedora's own files", (
 		"https://northwind.example/photos/fab.jpg?w=800",
 		"https://velo.example/audio/ep1.mp3",
 		"https://gazette.example/media/festival.mp4",
+	]);
+});
+
+test("every picture of Feedora's own the rows and answers name is found once", () => {
+	const text = JSON.stringify({
+		answers: {
+			"GET /api/sources": {
+				json: [{ icon: "/api/sources/2/icon?v=20261220080000" }],
+			},
+			"GET /api/items/5": { json: { url: "/api/items/5", picture: null } },
+		},
+		rows: {
+			7: { read: true, picture: "/api/items/7/picture?v=20261220" },
+			77: { read: false, picture: "/api/items/77/picture?v=20261220" },
+		},
+		again: "/api/items/7/picture?v=20261220",
+	});
+	expect(ownPictures(text)).toEqual([
+		"/api/sources/2/icon?v=20261220080000",
+		"/api/items/7/picture?v=20261220",
+		"/api/items/77/picture?v=20261220",
 	]);
 });
 
