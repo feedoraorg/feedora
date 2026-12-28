@@ -28,6 +28,21 @@ test("notes texts that aren't the full article", () => {
 		});
 	expect(note(null)).toBe("pending");
 	expect(note("none", 0)).toBe("titleOnly");
+	// The card of the page a Hacker News post links to says it.
+	const unread = {
+		content_from: "none",
+		expected_seconds: 0,
+		text_removed: false,
+		page_blocked: null,
+		own_text: false,
+	} as const;
+	const post = { author: "ada", text: null };
+	expect(
+		textNote({ ...unread, hacker_news: { ...post, link: "unreadable" } }),
+	).toBeNull();
+	expect(textNote({ ...unread, hacker_news: { ...post, link: null } })).toBe(
+		"titleOnly",
+	);
 	expect(note("pdf", 0)).toBe("pdf");
 	expect(note("fallback")).toBe("shortened");
 	expect(note("page")).toBeNull();

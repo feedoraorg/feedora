@@ -16,6 +16,7 @@ const markdownLabels = (): Labels => ({
 	openFile: t("player.openFile"),
 	openVideo: t("reader.media.openVideo"),
 	openAudio: t("reader.media.openAudio"),
+	page: (site) => t("reader.hackerNews.article", { site }),
 	image: t("reader.openImage"),
 	description: t("topic.description"),
 	showMore: t("showMore.label"),

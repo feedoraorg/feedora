@@ -526,7 +526,7 @@ function EndButtons({
 	MenuProps & { close: () => void; folded?: SummarizeProps | null }) {
 	const changeState = useChangeState();
 	const pick = usePick();
-	const changeText = useTextChange();
+	const { change: changeText } = useTextChange();
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const savedPage = savedPageOf(item, useSources().data);
 	const [isDeleting, setDeleting] = useState(false);

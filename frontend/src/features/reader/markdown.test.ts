@@ -14,6 +14,7 @@ const LABELS = {
 	openFile: "Open file",
 	openVideo: "Open video",
 	openAudio: "Open audio",
+	page: (site: string) => `Article from ${site}`,
 	image: "Open image",
 	description: "Description",
 	showMore: "Show more",
@@ -512,4 +513,29 @@ test("a video without a description, or an article that starts with one, has no 
 	expect(renderMarkdown(`${CARD}\n\nWords.`, VIDEO, LABELS)).not.toContain(
 		"data-description",
 	);
+});
+
+test("the link between a post's text and its page's is the page's label", () => {
+	const url = "https://en.example.com/wiki/Foo_(bar)?a=1&b=2";
+	const link =
+		"[Article · en.example.com](https://en.example.com/wiki/Foo_%28bar%29?a=1&b=2)";
+	const post = (markdown: string, players?: string) =>
+		renderMarkdown(markdown, url, LABELS, { players });
+	const both = post(`My post.\n\n${link}\n\nThe page.`, "feedora.example.com");
+	expect(both).toMatch(
+		/<p>My post\.<\/p>\s*<h3 data-text-label data-added data-unspoken><svg.*<span>Article from en\.example\.com<\/span><\/h3>\s*<p>The page\.<\/p>/,
+	);
+	// Its word translated.
+	expect(
+		post(link.replace("Article", "記事"), "feedora.example.com"),
+	).toContain("data-text-label");
+	// Other links to the page, links elsewhere, and an AI answer.
+	for (const other of [
+		`See ${link}`,
+		link.replace("Article · ", ""),
+		"[Article · example.com](https://example.com/)",
+	]) {
+		expect(post(other, "feedora.example.com")).not.toContain("data-text-label");
+	}
+	expect(post(link)).not.toContain("data-text-label");
 });

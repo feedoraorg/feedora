@@ -328,3 +328,137 @@ def test_refetch_of_a_free_page_clears_the_reason(run, post):
     item = run(httpx2.Response(200, headers=HTML, content=PAGE), body)
 
     assert item["page_blocked"] is None
+
+
+THREAD = "https://news.ycombinator.com/item?id=42"
+POST = "<p>I built this over a weekend, and would love your thoughts.</p>"
+POST_TEXT = "I built this over a weekend, and would love your thoughts."
+
+
+def add_hn_post(
+    db,
+    content=POST,
+    url=URL,
+    kind="hn",
+    content_from="feed",
+    text: str | None = POST_TEXT,
+    text_from="page",
+) -> int:
+    [source_id] = db.execute(
+        "INSERT INTO sources (kind, url, title, text_from, created_at)"
+        " VALUES (?, ?, ?, ?, ?) RETURNING id",
+        (kind, f"https://news.example.com/{kind}", kind, text_from, "2026-11-01"),
+    ).fetchone()
+    entry = Entry(
+        guid="42",
+        url=url,
+        title="A post",
+        author="ada",
+        content=content,
+        comments_url=THREAD,
+    )
+    item_id = store_entry(db, source_id, entry, NOW).item_id
+    db.execute(
+        "UPDATE items SET content_from = ? WHERE id = ?", (content_from, item_id)
+    )
+    set_texts(db, item_id, content_md_z=compress(text) if text else None)
+    return item_id
+
+
+def test_the_page_a_hacker_news_post_links_to_follows_its_text(run, post):
+    async def body(db, headers):
+        item_id = add_hn_post(db)
+        loaded = await post(headers, f"/api/items/{item_id}/refetch")
+        again = await post(headers, f"/api/items/{item_id}/refetch")
+        both = found(db, "weekend") and found(db, "fetched")
+        alone = await post(headers, f"/api/items/{item_id}/use-feed-text")
+        return loaded, again, both, alone
+
+    (status, loaded), (_, again), both, (_, alone) = run(
+        httpx2.Response(200, headers=HTML, content=PAGE), body
+    )
+
+    assert status == 200
+    # The page's repeated title is left out.
+    assert loaded["text"] == (
+        f"{POST_TEXT}\n\n[Article · blog.example.com]({URL})\n\n{PAGE_TEXT}"
+    )
+    assert loaded["content_from"] == "page"
+    assert loaded["hacker_news"] == {"author": "ada", "text": "both", "link": None}
+    assert again["text"] == loaded["text"]
+    assert both == [1]
+    assert alone["text"] == POST_TEXT
+    assert alone["hacker_news"] == {
+        "author": "ada",
+        "text": "post",
+        "link": "not_loaded",
+    }
+
+
+def test_a_link_only_story_s_page_is_read_again_alone(run, post):
+    async def body(db, headers):
+        # Another source brought the feed text since: it is no post's.
+        item_id = add_hn_post(db, content=None, content_from="page", text=OLD)
+        set_texts(db, item_id, feed_content_z=compress(FEED_TEXT))
+        return await post(headers, f"/api/items/{item_id}/refetch")
+
+    _, item = run(httpx2.Response(200, headers=HTML, content=PAGE), body)
+
+    assert item["text"] == PAGE_TEXT
+    assert item["hacker_news"] == {"author": "ada", "text": "page", "link": None}
+
+
+@pytest.mark.parametrize(
+    ("article", "expected"),
+    [
+        # An Ask HN post is its own page.
+        ({"url": THREAD}, ("ada", "post", None)),
+        ({"url": THREAD, "content": None, "content_from": "none", "text": None},
+         ("ada", None, None)),
+        ({"content": None, "content_from": "none", "text": None},
+         ("ada", None, "unreadable")),
+        ({"content": None, "content_from": "none", "text": None, "text_from": "feed"},
+         ("ada", None, "not_loaded")),
+        # Not extracted yet, a PDF, or a text removed after its period.
+        ({"content_from": None, "text": None}, ("ada", None, None)),
+        ({"content": None, "content_from": "pdf", "text": None}, ("ada", None, None)),
+        ({"text": None}, ("ada", None, None)),
+        # A blog's article, on Hacker News too.
+        ({"kind": "rss", "content_from": "page"}, (None, "page", None)),
+        ({"kind": "rss"}, (None, None, None)),
+        ({"kind": "pages", "content_from": "page"}, ("ada", "page", None)),
+    ],
+)  # fmt: skip
+def test_an_article_on_hacker_news_says_whose_text_it_has(
+    run, app, asgi_get, article, expected
+):
+    async def body(db, headers):
+        item_id = add_hn_post(db, **article)
+        reply = await asgi_get(app, f"/api/items/{item_id}", headers)
+        return json.loads(reply.body)["hacker_news"]
+
+    author, text, link = expected
+    assert run(None, body) == {"author": author, "text": text, "link": link}
+
+
+def test_a_text_two_feeds_may_have_brought_is_said_to_be_no_one_s(run, app, asgi_get):
+    async def body(db, headers):
+        item_id = add_hn_post(db)
+        [blog] = db.execute(
+            "INSERT INTO sources (kind, url, title, created_at) VALUES"
+            " ('rss', 'https://blog.example.com/feed', 'Blog', '2026-11-01')"
+            " RETURNING id"
+        ).fetchone()
+        store_entry(db, blog, Entry(guid="g1", url=URL, title="A post"), NOW)
+        reply = await asgi_get(app, f"/api/items/{item_id}", headers)
+        return json.loads(reply.body)["hacker_news"]
+
+    assert run(None, body) == {"author": "ada", "text": None, "link": None}
+
+
+def test_an_article_on_no_hacker_news_thread_says_nothing_of_it(run, app, asgi_get):
+    async def body(db, headers):
+        reply = await asgi_get(app, f"/api/items/{add_article(db)}", headers)
+        return json.loads(reply.body)["hacker_news"]
+
+    assert run(None, body) is None

@@ -56,10 +56,11 @@ import {
 	useAnnounceTranslation,
 	useShownItem,
 } from "./articleTranslation";
+import { LinkCard, TextLabel } from "./HackerNewsText";
 import { ChatDrawer, HighlightLayer, TranslateDialog } from "./lazyParts";
 import { MediaFile } from "./MediaFile";
 import styles from "./Reader.module.css";
-import { discussions, isWebUrl, type Note, textNote } from "./reader";
+import { discussions, isWebUrl, type Note, siteOf, textNote } from "./reader";
 import { useRevealCard } from "./revealCard";
 import { StoryList } from "./StoryList";
 import { SummaryTabs, useSummaryTab } from "./SummaryTabs";
@@ -214,6 +215,19 @@ export function Article({
 	};
 	const threads = discussions(item);
 	const note = textNote(item);
+	const post = item.hacker_news;
+	// Who posted a link alone; a post's label names its author.
+	const sharedBy =
+		post?.text === "post" || post?.text === "both" ? null : post?.author;
+	const linkCard = (
+		<LinkCard
+			item={item}
+			onLoaded={() => {
+				title.current?.focus({ preventScroll: true });
+				announce(t("reader.hackerNews.article", { site: siteOf(item.url) }));
+			}}
+		/>
+	);
 	const lang = item.lang ?? undefined;
 	const original = query.data ?? item;
 	// A translation, shown or being written, has its language's direction;
@@ -296,6 +310,11 @@ export function Article({
 								})}
 							</span>
 						)}
+						{sharedBy && (
+							<span dir="auto">
+								{t("reader.hackerNews.sharedBy", { author: sharedBy })}
+							</span>
+						)}
 						{threads.map((thread) => (
 							<Link
 								key={thread.site}
@@ -335,6 +354,7 @@ export function Article({
 							{t(`reader.note.${note}`)}
 						</Notice>
 					)}
+					{!item.text && linkCard}
 					<StoryList
 						itemId={item.id}
 						members={item.story}
@@ -359,6 +379,7 @@ export function Article({
 						timeZone={timeZone}
 					/>
 				</div>
+				<TextLabel item={item} />
 				{translate.run?.status === "streaming" &&
 				translate.target &&
 				translate.sources ? (
@@ -385,6 +406,7 @@ export function Article({
 						/>
 					)
 				)}
+				{item.text && linkCard}
 			</article>
 			{original.text && (
 				<Suspense>

@@ -9,6 +9,7 @@ from typing import Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from feedora.ai.hn_threads import thread
 from feedora.ai.language import output_language
 from feedora.ai.summaries import (
     ArticleSummary,
@@ -25,6 +26,7 @@ from feedora.core.settings import summary_detail
 from feedora.embeddings.vectors import Vectors
 from feedora.highlights.routes import Highlight, article_highlights
 from feedora.items.access import Blocked
+from feedora.items.hn_text import HackerNews, hacker_news
 from feedora.items.markdown import plain_text
 from feedora.items.storage import decompress
 from feedora.sources.registry import KINDS
@@ -97,6 +99,8 @@ class Item(BaseModel):
     # The text is its source's own words read from the feed (an email, a post,
     # a video's description): whole however short, so never "Shortened".
     own_text: bool
+    # Whose words the text is, for an article with a Hacker News thread.
+    hacker_news: HackerNews | None = None
     # The declared language as a primary subtag, such as "fr".
     lang: str | None
     # Its audio or video file, which the reader plays.
@@ -185,7 +189,7 @@ def find_item(
     # Once each, a feed can list one article under two entries: the first
     # entry's discussion that has one.
     sources = db.execute(
-        "SELECT s.id, coalesce(s.custom_title, s.title), s.kind,"
+        "SELECT s.id, coalesce(s.custom_title, s.title), s.kind, s.text_from,"
         " (SELECT c.comments_url FROM item_sources c WHERE c.item_id = a.item_id"
         "  AND c.source_id = s.id AND c.comments_url IS NOT NULL"
         "  ORDER BY c.first_seen_at, c.guid LIMIT 1),"
@@ -196,10 +200,14 @@ def find_item(
     )
     shown = []
     kinds = []
-    for source_id, source_title, kind, comments_url, _ in sources:
+    texts_from = []
+    for source_id, source_title, kind, text_from, comments_url, _ in sources:
         shown.append((source_id, source_title, discussion_link(comments_url, url)))
         kinds.append(kind)
+        texts_from.append(text_from)
     sender = author if "mail" in kinds else None
+    own_kind = bool(kinds) and kinds[0] in _OWN_TEXT
+    on_hacker_news = any(link and thread(link) for _, _, link in shown)
     return Item(
         id=item_id,
         title=title,
@@ -225,7 +233,18 @@ def find_item(
         text_removed=bool(text_removed),
         page_blocked=page_blocked,
         has_feed_text=bool(has_feed_text),
-        own_text=content_from == "feed" and bool(kinds) and kinds[0] in _OWN_TEXT,
+        own_text=content_from == "feed" and own_kind,
+        hacker_news=hacker_news(
+            url,
+            author,
+            text,
+            content_from,
+            kinds,
+            # As the extract loop decides it.
+            asks_page=texts_from[0] != "feed" and not (own_kind and has_feed_text),
+        )
+        if on_hacker_news
+        else None,
         lang=lang,
         media=ItemMedia(url=media_url, type=media_type, seconds=media_seconds)
         if media_url

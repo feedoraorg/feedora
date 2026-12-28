@@ -41,6 +41,11 @@ export function isWebUrl(url: string): boolean {
 	return /^https?:\/\//i.test(url);
 }
 
+/** The site of a web page's address, as labels name it. */
+export function siteOf(url: string): string {
+	return new URL(url).hostname.replace(/^www\./, "");
+}
+
 export type Note =
 	| "pending"
 	| "titleOnly"
@@ -61,9 +66,12 @@ export function textNote(
 		| "text_removed"
 		| "page_blocked"
 		| "own_text"
+		| "hacker_news"
 	>,
 ): Note | null {
 	const note = textKind(item);
+	// The card of the page it links to says it.
+	if (note === "titleOnly" && item.hacker_news?.link) return null;
 	// Use feed text keeps the page's reason, which no longer explains the text.
 	return note === "shortened" &&
 		item.page_blocked &&

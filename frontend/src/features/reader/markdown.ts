@@ -22,6 +22,8 @@ const APP_LINK = /^feedora:item\/([1-9]\d{0,18})$/;
 // audio player, and an `<audio>` or `<video>` element (architecture §7.4).
 const VIDEO = /^▶ Video\b/;
 const AUDIO = /^▶ Audio\b/;
+// The text of the link between a post's text and its page's: "Article · {site}".
+const PAGE = /^\S.* · \S+$/;
 const VIDEO_FILE = "▶ Video file";
 const AUDIO_FILE = "♪ Audio file";
 // A video file's size and poster, on its URL: `#feedora-media&width=…`.
@@ -103,6 +105,9 @@ const TRANSCRIPT_ICON = svg(
 );
 const DESCRIPTION_ICON = svg(
 	'<path d="M21 5H3"/><path d="M15 12H3"/><path d="M17 19H3"/>',
+);
+const PAGE_ICON = svg(
+	'<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
 );
 const AUDIO_ICON = svg(
 	'<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>',
@@ -191,6 +196,8 @@ export type Labels = {
 	/** A platform card's link to the video or audio on its site. */
 	openVideo: string;
 	openAudio: string;
+	/** The label of the page that follows a post's text, naming its site. */
+	page: (site: string) => string;
 	/** The name of a button that opens an image without alt text full size. */
 	image: string;
 	/** The name of a video's description. */
@@ -284,6 +291,15 @@ export function renderMarkdown(
 			// that is escaped already, a tag it can't parse included.
 			text(token) {
 				return Renderer.prototype.text.call(this, { ...token, escaped: false });
+			},
+
+			// The link between a post's text and its page's is the page's label
+			// (architecture §7.4), which highlights and Listen skip.
+			paragraph(token) {
+				const site = players === undefined ? null : ownPage(token, articleUrl);
+				return site === null
+					? Renderer.prototype.paragraph.call(this, token)
+					: `<h3 data-text-label data-added data-unspoken>${PAGE_ICON}<span>${escapeHtml(labels.page(site))}</span></h3>\n`;
 			},
 
 			link({ href, title, tokens }) {
@@ -402,6 +418,29 @@ export function renderMarkdown(
 		) +
 		(end < tokens.length ? transcript(tokens.slice(end), render, labels) : "")
 	);
+}
+
+/** The site of the article's page when a paragraph is the link that starts
+    the page's text: to the article's own address, its text ending with the
+    site, whatever the word before (a translation has its own). */
+function ownPage(
+	{ tokens }: Tokens.Paragraph,
+	articleUrl: string,
+): string | null {
+	const [link, ...others] = tokens;
+	if (link?.type !== "link" || others.length > 0) return null;
+	const { href, text } = link as Tokens.Link;
+	const url = safeUrl(href, articleUrl, IMAGE_PROTOCOLS);
+	// The address as a link target has these characters escaped.
+	const own = articleUrl.replace(
+		/[()<>\\`]/g,
+		(c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+	);
+	if (!url || url.href !== safeUrl(own, own, IMAGE_PROTOCOLS)?.href)
+		return null;
+	return PAGE.test(text) && !VIDEO.test(text) && !AUDIO.test(text)
+		? hostName(url)
+		: null;
 }
 
 /** A YouTube video's id, from any address of its page. */

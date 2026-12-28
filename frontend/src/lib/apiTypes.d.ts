@@ -273,6 +273,12 @@ export type Found = {
 	prompt_hash: string;
 };
 
+export type HackerNews = {
+	author: string | null;
+	text: "post" | "page" | "both" | null;
+	link: "not_loaded" | "unreadable" | null;
+};
+
 export type HiddenItem = {
 	id: number;
 	title: string;
@@ -345,6 +351,7 @@ export type Item = {
 	page_blocked: "paywall" | "challenge" | "region" | null;
 	has_feed_text: boolean;
 	own_text: boolean;
+	hacker_news?: HackerNews | null;
 	lang: string | null;
 	media: ItemMedia | null;
 	expected_seconds: number;

@@ -22,16 +22,18 @@ const ROUTES = {
 
 /** The ⋯ menu's text changes that the article offers: Use feed text when the
     feed carries a text the reader doesn't show yet, Re-fetch article when it
-    has a web page. */
+    has a web page other than the Hacker News post it shows. */
 export function textChanges(
-	item: Pick<Item, "has_feed_text" | "content_from">,
+	item: Pick<Item, "has_feed_text" | "content_from" | "hacker_news">,
 	isWeb: boolean,
 ): TextChange[] {
 	const changes: TextChange[] = [];
 	const showsFeedText =
 		item.content_from === "feed" || item.content_from === "fallback";
 	if (item.has_feed_text && !showsFeedText) changes.push("useFeedText");
-	if (isWeb) changes.push("refetch");
+	const post = item.hacker_news;
+	const isOwnPage = post?.text === "post" && !post.link;
+	if (isWeb && !isOwnPage) changes.push("refetch");
 	return changes;
 }
 
@@ -50,10 +52,11 @@ export function withNewText(loaded: Item | undefined, changed: Item): Item {
 }
 
 /** Replaces the article's text: the reader shows the new one when it comes,
-    and a toast says so when it doesn't, the old text staying. */
-export function useTextChange() {
+    and a toast says so when it doesn't, the old text staying. `onChanged`
+    follows a text that came. */
+export function useTextChange(onChanged?: () => void) {
 	const queryClient = useQueryClient();
-	const { mutate } = useMutation({
+	const { mutate, isPending } = useMutation({
 		mutationFn: ({ id, change }: { id: number; change: TextChange }) =>
 			api("post", ROUTES[change], { path: { item_id: id } }),
 		onSuccess: (changed) => {
@@ -74,6 +77,7 @@ export function useTextChange() {
 						})),
 					},
 			);
+			onChanged?.();
 		},
 		onError: (error, { change }) => {
 			if (isNetworkError(error)) return;
@@ -86,8 +90,9 @@ export function useTextChange() {
 			);
 		},
 	});
-	return useCallback(
+	const change = useCallback(
 		(id: number, change: TextChange) => mutate({ id, change }),
 		[mutate],
 	);
+	return { change, isPending };
 }

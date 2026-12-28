@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 """The reader's text changes: "Use feed text" and "Re-fetch article" replace an
-article's text, and only when the new one comes. The search row, length and
+article's text, and only when the new one comes. The page a Hacker News post
+links to is added after the post's own text instead. The search row, length and
 hash follow in the same write; nothing AI-made is made again."""
 
 import json
@@ -15,6 +16,7 @@ from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.embeddings.loop import EMBED_JOB
 from feedora.items.extraction import feed_text, fetch_page, page_as_browser
+from feedora.items.hn_text import post_and_page
 from feedora.items.reader import Item, find_item
 from feedora.items.texts import Text, write_text
 
@@ -28,13 +30,22 @@ async def refetch(
     session: SignedIn,
 ) -> Item:
     """Fetches the article's page again and keeps its text, whatever its
-    length. A page that fails, is a PDF or gives no text changes nothing."""
+    length. The page a Hacker News post with its own text links to follows that
+    text. A page that fails, is a PDF or gives no text changes nothing."""
     state = request.app.state
-    url, key, title, _, _ = _article(state.db.writer, item_id)
+    url, key, title, feed_z, discussions = _article(state.db.writer, item_id)
+    shown = find_item(
+        state.db.writer, state.embeddings.vectors, session.user_id, item_id
+    ).hacker_news
     as_browser = page_as_browser(state.db.writer, item_id, url)
     page = await fetch_page(state.fetcher, item_id, url, as_browser)
     if page is None or not page.markdown:
         raise Problem(502, "page_unavailable", "The page gave no text.")
+    markdown = page.markdown
+    if shown and (shown.text == "both" or (shown.text == "post" and shown.link)):
+        post = await feed_text(item_id, url, feed_z, discussions)
+        if post:
+            markdown = post_and_page(post, markdown, title, url)
     return _write(
         request,
         session,
@@ -43,7 +54,7 @@ async def refetch(
         title,
         Text(
             "page",
-            page.markdown,
+            markdown,
             page.lang,
             blocked=page.blocked,
             published_at=page.published_at,

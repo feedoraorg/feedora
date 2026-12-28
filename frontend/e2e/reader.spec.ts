@@ -1111,6 +1111,121 @@ test("Re-fetch article shows the new text, and a failure keeps the old one", asy
 	await expect(reader(page)).toContainText("Le texte relu.");
 });
 
+// A Show HN story with a write-up and a link, as its own source brought it.
+const POST: Partial<Item> = {
+	title: "Show HN: Ferry, folder copies that check themselves",
+	url: "https://github.com/example/ferry",
+	author: "ada",
+	lang: "en",
+	sources: [
+		{
+			id: 2,
+			title: "Hacker News: Best",
+			comments_url: "https://news.ycombinator.com/item?id=1",
+			comments_site: "Hacker News",
+		},
+	],
+	text: "I kept losing track of my backups.",
+	content_from: "feed",
+	has_feed_text: true,
+	own_text: true,
+	hacker_news: { author: "ada", text: "post", link: "not_loaded" },
+};
+
+test("a Hacker News post says so, and its page loads under it", async ({
+	page,
+}) => {
+	await serveItems(page, [item(1, POST)]);
+	let answer: "fail" | "ok" = "fail";
+	await page.route(/\/api\/items\/1\/refetch$/, (route) =>
+		answer === "ok"
+			? route.fulfill({
+					json: item(1, {
+						...POST,
+						text: `${POST.text}\n\n[Article · github.com](${POST.url})\n\nFerry copies a folder over SSH.`,
+						content_from: "page",
+						own_text: false,
+						hacker_news: { author: "ada", text: "both", link: null },
+					}),
+				})
+			: route.fulfill({
+					status: 502,
+					contentType: "application/problem+json",
+					json: { code: "page_unavailable", detail: "No text" },
+				}),
+	);
+	await page.goto("/item/1");
+	const article = reader(page);
+	const own = article.getByRole("heading", { name: "Hacker News post by ada" });
+	const loaded = article.getByRole("heading", {
+		name: "Article from github.com",
+	});
+	await expect(own).toBeVisible();
+	await expect(loaded).toHaveCount(0);
+	await expect(article).not.toContainText("Shared by");
+	await expect(article).toContainText("Links to github.com");
+	await expect(article).toContainText("The page isn't loaded");
+	await expectAccessibleInBothSchemes(page, {
+		include: '[aria-label="Article"]',
+	});
+
+	const load = article.getByRole("button", { name: "Load page" });
+	await load.click();
+	await expect(page.getByRole("alertdialog")).toContainText(
+		"Couldn't re-fetch the article",
+	);
+	await expect(load).toBeVisible();
+
+	answer = "ok";
+	await load.click();
+	await expect(loaded).toBeVisible();
+	await expect(own).toBeVisible();
+	await expect(article).toContainText("I kept losing track of my backups.");
+	await expect(article).toContainText("Ferry copies a folder over SSH.");
+	await expect(load).toHaveCount(0);
+	await expect(
+		article.getByRole("heading", { level: 2, name: /Ferry/ }),
+	).toBeFocused();
+	await expectAccessibleInBothSchemes(page, {
+		include: '[aria-label="Article"]',
+	});
+});
+
+test("a link-only Hacker News story names its page and who shared it", async ({
+	page,
+}) => {
+	const link = { ...POST, own_text: false, has_feed_text: false };
+	await serveItems(page, [
+		item(1, {
+			...link,
+			content_from: "page",
+			hacker_news: { author: "ada", text: "page", link: null },
+		}),
+		item(2, {
+			...link,
+			text: null,
+			expected_seconds: 0,
+			content_from: "none",
+			hacker_news: { author: "ada", text: null, link: "unreadable" },
+		}),
+	]);
+	await page.goto("/item/1");
+	const article = reader(page);
+	await expect(
+		article.getByRole("heading", { name: "Article from github.com" }),
+	).toBeVisible();
+	await expect(article).toContainText("Shared by ada");
+	await expect(article).not.toContainText("Links to");
+
+	await page.goto("/item/2");
+	await expect(article).toContainText("The page couldn't be read");
+	await expect(article).toContainText("Shared by ada");
+	await expect(article).not.toContainText("Title only");
+	await expect(article.getByRole("button", { name: "Load page" })).toHaveCount(
+		0,
+	);
+});
+
 test("Use feed text shows the feed's own text", async ({ page }) => {
 	await serveItems(page, [item(1, { read: true, has_feed_text: true })]);
 	await page.route(/\/api\/items\/1\/use-feed-text$/, (route) =>

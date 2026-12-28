@@ -25,6 +25,20 @@ describe("textChanges", () => {
 		).toEqual(["refetch"]);
 	});
 
+	it("doesn't re-fetch a Hacker News post that is its own page", () => {
+		const post = { has_feed_text: true, content_from: "feed" } as const;
+		const shown = { author: "ada", text: "post" } as const;
+		expect(
+			textChanges({ ...post, hacker_news: { ...shown, link: null } }, true),
+		).toEqual([]);
+		expect(
+			textChanges(
+				{ ...post, hacker_news: { ...shown, link: "not_loaded" } },
+				true,
+			),
+		).toEqual(["refetch"]);
+	});
+
 	it("re-fetches web pages only", () => {
 		expect(
 			textChanges({ has_feed_text: false, content_from: "pdf" }, false),

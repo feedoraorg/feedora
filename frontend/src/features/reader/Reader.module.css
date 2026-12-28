@@ -287,11 +287,62 @@
 	font-size: var(--text-sm);
 }
 
+/* Whose words the text under it is (HackerNewsText.tsx, and markdown.ts for
+   a page after a post): the app's line, not the article's. */
+.textLabel,
+.body [data-text-label] {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin-block: var(--space-6) var(--space-4);
+	padding-block-end: var(--space-2);
+	border-block-end: 1px solid var(--color-border);
+	font-size: var(--text-sm);
+	font-weight: var(--weight-semibold);
+	line-height: var(--leading-snug);
+	overflow-wrap: anywhere;
+	hyphens: manual;
+
+	& > :where(svg) {
+		inline-size: 16px;
+		block-size: 16px;
+		flex: none;
+		fill: none;
+		stroke: var(--color-icon);
+		stroke-width: 1.75;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+}
+
+.linkSite,
+.linkState {
+	display: block;
+}
+
+.linkSite {
+	font-weight: var(--weight-semibold);
+}
+
+.linkState {
+	color: var(--color-text-muted);
+}
+
+.linkActions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+
 /* The rendered Markdown: plain elements, set by markdown.ts. */
 .body {
 	margin-block-start: var(--space-6);
 	overflow-wrap: break-word;
 	hyphens: auto;
+
+	.textLabel + & {
+		margin-block-start: 0;
+	}
 
 	& > :first-child {
 		margin-block-start: 0;
