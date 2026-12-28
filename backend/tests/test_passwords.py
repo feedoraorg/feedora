@@ -19,28 +19,22 @@ R = PasswordRule
 @pytest.mark.parametrize(
     ("password", "username", "broken"),
     [
-        ("Feedora1", "reader", []),
-        ("Fe1" + "x" * (MAX_LENGTH - 3), "reader", []),
-        ("Feedor1", "reader", [R.LENGTH]),
-        ("Fe1" + "x" * (MAX_LENGTH - 2), "reader", [R.LENGTH]),
-        ("", "reader", [R.LENGTH, R.LOWERCASE, R.UPPERCASE, R.DIGIT]),
-        ("FEEDORA1", "reader", [R.LOWERCASE]),
-        ("feedora1", "reader", [R.UPPERCASE]),
-        ("Feedoraa", "reader", [R.DIGIT]),
-        # Letters and digits of any script count.
-        ("Éléphant٣", "reader", []),
-        ("ωMEGA2026", "reader", []),
-        ("ΩMEGA2026", "reader", [R.LOWERCASE]),
+        # 15 characters of any kind.
+        ("feedora at home", "reader", []),
+        ("x" * MAX_LENGTH, "reader", []),
+        ("feedora at hom", "reader", [R.LENGTH]),
+        ("Feedora1", "reader", [R.LENGTH]),
+        ("x" * (MAX_LENGTH + 1), "reader", [R.LENGTH]),
+        ("", "reader", [R.LENGTH]),
         # Not the username, ignoring case and the username's surrounding spaces.
-        ("Reader123", "rEADER123", [R.NOT_USERNAME]),
-        ("Reader123", "  reader123 ", [R.NOT_USERNAME]),
-        ("Straße12", "STRASSE12", [R.NOT_USERNAME]),
+        ("Reader of Papers", "rEADER OF pAPERS", [R.NOT_USERNAME]),
+        ("Reader of Papers", "  reader of papers ", [R.NOT_USERNAME]),
+        ("Straße nach Rom", "STRASSE NACH ROM", [R.NOT_USERNAME]),
         # Counted after NFKC: fullwidth letters become ASCII, the ligature two letters.
-        ("\uff32eader\uff11\uff12", "reader12", [R.NOT_USERNAME]),
-        ("ﬀAbcde1", "reader", []),
-        ("Abcde1", "reader", [R.LENGTH]),
+        ("\uff32eader of paper\uff11", "reader of paper1", [R.NOT_USERNAME]),
+        ("ﬀeedora at hom", "reader", []),
         # A string that NFKC lengthens past the limit.
-        ("Ab1" + "ﷺ" * 15, "reader", [R.LENGTH]),
+        ("ﷺ" * 15, "reader", [R.LENGTH]),
     ],
 )
 def test_password_rules(password, username, broken):

@@ -21,7 +21,7 @@ from feedora.core.problems import Problem
 
 ORIGIN = "https://feedora.example.com"
 # The password the sign_in fixture gives the account.
-PASSWORD = "Feedora1"
+PASSWORD = "feedora at home"
 OPEN_ROUTES = {"/api/auth/login", "/api/auth/setup"}
 
 
@@ -121,7 +121,7 @@ def test_login_sets_a_new_session_cookie(env, run, post, sign_in):
 @pytest.mark.parametrize(
     "body",
     [
-        _login(password="Feedora2"),
+        _login(password="feedora at work"),
         _login(username="Other"),
         _login(username=" "),
         _login(password=""),
@@ -649,7 +649,7 @@ def test_the_origin_includes_a_port_that_is_not_the_default(env, run, asgi_get):
 def reset_during_check(monkeypatch, env):
     """`feedora reset-password`, run beside the server, commits while the server
     checks a password. Returns the hash it sets."""
-    new_hash = hash_password("Reset2Feedora")
+    new_hash = hash_password("another long password")
     verify = passwords.verify_password
 
     def verify_then_reset(password, password_hash):

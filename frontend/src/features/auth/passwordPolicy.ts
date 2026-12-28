@@ -3,17 +3,11 @@
 // The server's rules (auth/passwords.py), checked while typing. The server
 // checks again and has the last word.
 
-export const PASSWORD_RULES = [
-	"length",
-	"lowercase",
-	"uppercase",
-	"digit",
-	"not_username",
-] as const;
+export const PASSWORD_RULES = ["length", "not_username"] as const;
 
 export type PasswordRule = (typeof PASSWORD_RULES)[number];
 
-const MIN_LENGTH = 8;
+const MIN_LENGTH = 15;
 const MAX_LENGTH = 256;
 
 /** The rules `password` breaks, none once it is accepted. Like the server, it
@@ -26,9 +20,6 @@ export function brokenRules(
 	const length = [...normalized].length;
 	const broken = new Set<PasswordRule>();
 	if (length < MIN_LENGTH || length > MAX_LENGTH) broken.add("length");
-	if (!/\p{Ll}/u.test(normalized)) broken.add("lowercase");
-	if (!/\p{Lu}/u.test(normalized)) broken.add("uppercase");
-	if (!/\p{Nd}/u.test(normalized)) broken.add("digit");
 	if (fold(normalized) === fold(username.trim().normalize("NFKC")))
 		broken.add("not_username");
 	return broken;

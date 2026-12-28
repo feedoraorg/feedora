@@ -15,7 +15,7 @@ async function serveReset(page: Page) {
 	await page.route("/api/reset", (route) => {
 		const body = route.request().postDataJSON();
 		sent.push(body);
-		return body.password === "Feedora1"
+		return body.password === "feedora at home"
 			? route.fulfill({ status: 204 })
 			: route.fulfill({
 					status: 403,
@@ -82,13 +82,16 @@ test("Reset Feedora needs the word and the password, then opens setup", async ({
 			json: { code: "setup_required", detail: "Create the account." },
 		}),
 	);
-	await dialog.getByLabel("Current password").fill("Feedora1");
+	await dialog.getByLabel("Current password").fill("feedora at home");
 	await reset.click();
 	await expect(page).toHaveURL("/setup");
 	await expect(
 		page.getByRole("button", { name: "Create the account" }),
 	).toBeVisible();
-	expect(sent).toEqual([{ password: "Wrong1aa" }, { password: "Feedora1" }]);
+	expect(sent).toEqual([
+		{ password: "Wrong1aa" },
+		{ password: "feedora at home" },
+	]);
 	// This device forgets what it kept, as on a first launch.
 	expect(
 		await page.evaluate(() => [

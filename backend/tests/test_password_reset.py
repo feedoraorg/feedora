@@ -12,8 +12,8 @@ from feedora.auth.sessions import create_session
 from feedora.core.config import load_config
 from feedora.core.db import FILE_NAME, start_database, transaction
 
-OLD_PASSWORD = "Feedora1"
-NEW_PASSWORD = "Reset2Feedora"
+OLD_PASSWORD = "feedora at home"
+NEW_PASSWORD = "another long password"
 
 
 @pytest.fixture
@@ -85,7 +85,7 @@ def test_a_password_breaking_the_rules_changes_nothing(config, server, capsys):
     assert password_hash(server) == before
     assert session_count(server) == 2
     err = capsys.readouterr().err
-    assert "8 to 256 characters, an uppercase letter, a digit" in err
+    assert "15 to 256 characters, to differ" in err
     assert "to differ from the username" in err
 
 

@@ -189,7 +189,7 @@ test("set up, add a feed, read its article, and it stays read", async ({
 	).toBeVisible();
 	await page.getByLabel("Setup code").fill(setupCode);
 	await page.getByLabel("Username").fill("Reader");
-	await page.getByLabel("Password").fill("Feedora1");
+	await page.getByLabel("Password").fill("feedora at home");
 	await page.getByRole("button", { name: "Create the account" }).click();
 
 	await expect(

@@ -29,7 +29,7 @@ from feedora.core.jobs import Pass
 from feedora.embeddings.vectors import Vectors
 from feedora.sources import layouts
 
-PASSWORD = "Feedora1"
+PASSWORD = "feedora at home"
 
 
 @pytest.fixture(autouse=True)

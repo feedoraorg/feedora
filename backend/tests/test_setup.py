@@ -88,7 +88,7 @@ def _logged_fields(caplog):
     return record.fields
 
 
-def _setup(username="  Reader ", password="Feedora1"):
+def _setup(username="  Reader ", password="feedora at home"):
     return lambda code: {"code": code, "username": username, "password": password}
 
 
@@ -114,7 +114,7 @@ def test_setup_creates_the_admin_and_signs_in(env, run):
     )
     # Stored as typed, without the surrounding spaces.
     assert (username, role) == ("Reader", "admin")
-    assert verify_password("Feedora1", password_hash)
+    assert verify_password("feedora at home", password_hash)
 
     cookie = reply.headers["set-cookie"]
     name, _, rest = cookie.partition("=")
@@ -183,7 +183,7 @@ def test_the_code_is_accepted_in_lowercase_and_with_spaces(run, variant):
 
 def test_a_wrong_code_is_refused_and_the_right_one_still_works(env, run):
     _, [wrong, right] = run(
-        {"code": "AAAA-AAAA-AAAA", "username": "Reader", "password": "Feedora1"},
+        {"code": "AAAA-AAAA-AAAA", "username": "Reader", "password": "feedora at home"},
         _setup(),
     )
     _problem(wrong, 403, "setup_code_wrong")
@@ -200,7 +200,7 @@ def test_a_second_setup_is_refused(env, run):
 def test_no_code_after_a_restart_once_the_account_exists(env, run):
     run(_setup())
     code, [reply] = run(
-        {"code": "AAAA-AAAA-AAAA", "username": "Other", "password": "Feedora1"}
+        {"code": "AAAA-AAAA-AAAA", "username": "Other", "password": "feedora at home"}
     )
     assert code is None
     _problem(reply, 409, "account_exists")
@@ -229,8 +229,7 @@ def test_a_password_breaking_the_rules_is_refused_with_each_rule(env, run):
     _, [reply] = run(_setup(username="Reader", password="reader"))
     _problem(reply, 422, "password_rejected")
     assert json.loads(reply.body)["detail"] == (
-        "The password needs 8 to 256 characters, an uppercase letter, a digit,"
-        " to differ from the username."
+        "The password needs 15 to 256 characters, to differ from the username."
     )
     assert _rows(env, "SELECT * FROM users") == []
 
@@ -247,7 +246,7 @@ def test_of_two_simultaneous_setups_only_one_creates_the_account(env, asgi_get):
         async with app.router.lifespan_context(app):
             # The code is the only one that matches: put a known one in its place.
             app.state.setup_code = SetupCode("2345-6789-ABCD")
-            body = {"code": "2345-6789-ABCD", "password": "Feedora1"}
+            body = {"code": "2345-6789-ABCD", "password": "feedora at home"}
             return await asyncio.gather(
                 _post(asgi_get, app, {**body, "username": "One"}),
                 _post(asgi_get, app, {**body, "username": "Two"}),

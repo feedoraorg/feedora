@@ -53,7 +53,7 @@ now = datetime.now(UTC)
 with transaction(db.writer):
     row = db.writer.execute("SELECT id FROM users").fetchone()
     user = row[0] if row else create_account(
-        db.writer, "Reader", hash_password("Feedora1"), "admin", now
+        db.writer, "Reader", hash_password("feedora at home"), "admin", now
     )
     if not db.writer.execute("SELECT 1 FROM sources").fetchone():
         # Paused, so the server doesn't fetch it: the stream, not the first

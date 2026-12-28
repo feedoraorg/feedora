@@ -14,8 +14,8 @@ from feedora.auth.passwords import hash_password
 from feedora.auth.sessions import COOKIE_NAME, create_session
 from feedora.core.db import FILE_NAME, db_time, transaction
 
-PASSWORD = "Feedora1"
-NEW_PASSWORD = "Reading2day"
+PASSWORD = "feedora at home"
+NEW_PASSWORD = "a new long password"
 
 
 async def send(app, asgi_get, headers, method, path, body=None):
@@ -234,12 +234,11 @@ def test_wrong_current_passwords_count_with_failed_sign_ins(run, app, asgi_get):
 @pytest.mark.parametrize(
     ("new", "current"),
     [
-        ("short1A", PASSWORD),
-        ("nouppercase1", PASSWORD),
+        ("Fourteen chars", PASSWORD),
         # The username, in another case.
-        ("rEADER12", PASSWORD),
+        ("rEADER OF pAPERS", PASSWORD),
         # The rules come first: a wrong current password isn't even checked.
-        ("lowercase1", "Wrong1aa"),
+        ("too short", "Wrong1aa"),
     ],
 )
 def test_a_new_password_must_follow_the_rules(run, app, asgi_get, new, current):
@@ -250,7 +249,7 @@ def test_a_new_password_must_follow_the_rules(run, app, asgi_get, new, current):
             headers,
             "PATCH",
             "/api/account",
-            {"username": "Reader12", "current_password": PASSWORD},
+            {"username": "Reader of Papers", "current_password": PASSWORD},
         )
         reply = await send(
             app,
@@ -292,7 +291,7 @@ def test_the_username_must_differ_from_the_password(run, app, asgi_get):
                 headers,
                 "PATCH",
                 "/api/account",
-                {"username": " feedora1 ", "current_password": PASSWORD},
+                {"username": " Feedora At Home ", "current_password": PASSWORD},
             )
         )
 
@@ -322,7 +321,7 @@ def test_changes_need_a_session_and_feedoras_own_origin(
     assert run(body) == expected
 
 
-RESET_HASH = hash_password("Reset2Feedora")
+RESET_HASH = hash_password("another long password")
 
 
 @pytest.fixture

@@ -141,7 +141,7 @@ test("signed out, sign-in comes back to the shared page", async ({ page }) => {
 		route.fulfill({ status: 204 }),
 	);
 	await page.getByLabel("Username").fill("Reader");
-	await page.getByLabel("Password").fill("Feedora1");
+	await page.getByLabel("Password").fill("feedora at home");
 	await page.getByLabel("Password").press("Enter");
 	await expect(page).toHaveURL(`/save?url=${encodeURIComponent(PAGE_URL)}`);
 	await expect(page.getByText(PAGE_URL)).toBeVisible();

@@ -15,7 +15,9 @@ from enum import StrEnum
 
 from feedora.auth.accounts import username_key
 
-MIN_LENGTH = 8
+# NIST SP 800-63B-4: 15 characters for a password used alone, and no rule on
+# their kinds.
+MIN_LENGTH = 15
 MAX_LENGTH = 256
 # One of OWASP's equivalent scrypt settings: 32 MiB of memory per hash. Stored in
 # each hash, so new settings apply to new passwords and old hashes still verify.
@@ -29,18 +31,12 @@ _PREFIX = "$scrypt$"
 
 class PasswordRule(StrEnum):
     LENGTH = "length"
-    LOWERCASE = "lowercase"
-    UPPERCASE = "uppercase"
-    DIGIT = "digit"
     NOT_USERNAME = "not_username"
 
 
 # For the English `detail` of a refusal; the frontend shows its own strings.
 RULE_TEXT = {
     PasswordRule.LENGTH: f"{MIN_LENGTH} to {MAX_LENGTH} characters",
-    PasswordRule.LOWERCASE: "a lowercase letter",
-    PasswordRule.UPPERCASE: "an uppercase letter",
-    PasswordRule.DIGIT: "a digit",
     PasswordRule.NOT_USERNAME: "to differ from the username",
 }
 
@@ -49,16 +45,9 @@ def broken_rules(password: str, username: str) -> list[PasswordRule]:
     """The rules `password` breaks, none if it is accepted. The one check for
     setup, password change and `feedora reset-password`."""
     password = _normalize(password)
-    categories = {unicodedata.category(c) for c in password}
     broken = []
     if not MIN_LENGTH <= len(password) <= MAX_LENGTH:
         broken.append(PasswordRule.LENGTH)
-    if "Ll" not in categories:
-        broken.append(PasswordRule.LOWERCASE)
-    if "Lu" not in categories:
-        broken.append(PasswordRule.UPPERCASE)
-    if "Nd" not in categories:
-        broken.append(PasswordRule.DIGIT)
     if password.casefold() == username_key(username):
         broken.append(PasswordRule.NOT_USERNAME)
     return broken

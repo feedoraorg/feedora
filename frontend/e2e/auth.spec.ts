@@ -64,10 +64,7 @@ test("a fresh install opens setup, which leads to the first sources", async ({
 
 	const rules = page.getByRole("listitem");
 	await expect(rules).toHaveText([
-		"8 characters or more (not yet)",
-		"A lowercase letter (not yet)",
-		"An uppercase letter (not yet)",
-		"A digit (not yet)",
+		"15 characters or more (not yet)",
 		"Different from the username (not yet)",
 	]);
 	await page.getByLabel("Setup code").fill("abcd-efgh-jkmn");
@@ -75,7 +72,6 @@ test("a fresh install opens setup, which leads to the first sources", async ({
 	const password = page.getByLabel("Password");
 	await password.fill("feedora");
 	await expect(rules.filter({ hasText: "(done)" })).toHaveText([
-		"A lowercase letter (done)",
 		"Different from the username (done)",
 	]);
 
@@ -87,7 +83,7 @@ test("a fresh install opens setup, which leads to the first sources", async ({
 	await expect(password).toHaveAttribute("aria-invalid", "true");
 	await expect(page.getByText("doesn't follow the rules yet")).toBeVisible();
 
-	await password.fill("Feedora1");
+	await password.fill("feedora at home");
 	await expect(rules.filter({ hasText: "(not yet)" })).toHaveCount(0);
 	await page.getByRole("button", { name: "Create the account" }).click();
 	await expect(page).toHaveURL("/");
@@ -102,7 +98,7 @@ test("a fresh install opens setup, which leads to the first sources", async ({
 		{
 			code: "abcd-efgh-jkmn",
 			username: "Reader",
-			password: "Feedora1",
+			password: "feedora at home",
 			time_zone: timeZone,
 		},
 	]);
@@ -119,7 +115,7 @@ test("a wrong setup code is shown", async ({ page }) => {
 	);
 	await page.getByLabel("Setup code").fill("nope");
 	await page.getByLabel("Username").fill("Reader");
-	await page.getByLabel("Password").fill("Feedora1");
+	await page.getByLabel("Password").fill("feedora at home");
 	await page.getByRole("button", { name: "Create the account" }).click();
 	await expect(page.getByRole("alert")).toHaveText(
 		"This setup code is wrong. The current one is in Feedora's log.",
@@ -143,11 +139,11 @@ test("signing in returns to the page that needed it", async ({ page }) => {
 	await serveStatus(page, {}, [SOURCE]);
 	const sent = await accept(page, "/api/auth/login");
 	await username.fill("Reader");
-	await password.fill("Feedora1");
+	await password.fill("feedora at home");
 	await password.press("Enter");
 	await expect(page).toHaveURL("/source/1");
 	await expect(page.getByRole("heading", { name: "Le Monde" })).toBeVisible();
-	expect(sent).toEqual([{ username: "Reader", password: "Feedora1" }]);
+	expect(sent).toEqual([{ username: "Reader", password: "feedora at home" }]);
 	// Sign-in was replaced: Back doesn't return to it.
 	await page.goBack();
 	await expect(page).not.toHaveURL(/\/login/);
@@ -202,7 +198,7 @@ test("sign-in on a fresh install opens setup", async ({ page }) => {
 		}),
 	);
 	await page.getByLabel("Username").fill("Reader");
-	await page.getByLabel("Password").fill("Feedora1");
+	await page.getByLabel("Password").fill("feedora at home");
 	await page.getByRole("button", { name: "Sign in" }).click();
 	await expect(page).toHaveURL("/setup");
 	await expect(page.getByLabel("Setup code")).toBeFocused();

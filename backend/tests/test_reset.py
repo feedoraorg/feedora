@@ -22,7 +22,7 @@ from feedora.core.problems import Problem
 from feedora.sources import routes as source_routes
 from feedora.system import reset
 
-PASSWORD = "Feedora1"
+PASSWORD = "feedora at home"
 # Text no new database holds, to look for in its files.
 MARK = "Distinctive source title 7f3a"
 

@@ -25,7 +25,7 @@ async function serveAccount(page: Page) {
 	await page.route("/api/account/password", (route) => {
 		const body = route.request().postDataJSON();
 		sent.push({ path: "/api/account/password", body });
-		return body.current_password === "Feedora1"
+		return body.current_password === "feedora at home"
 			? route.fulfill({ status: 204 })
 			: route.fulfill({
 					status: 403,
@@ -69,7 +69,7 @@ test("the password changes with the current one and the rules met", async ({
 	).toBeVisible();
 	expect(sent).toEqual([]);
 
-	await dialog.getByLabel("New password").fill("Reading2day");
+	await dialog.getByLabel("New password").fill("a new long password");
 	await expect(
 		dialog.getByRole("listitem").filter({ hasText: "(not yet)" }),
 	).toHaveCount(0);
@@ -85,15 +85,18 @@ test("the password changes with the current one and the rules met", async ({
 	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 	expect(results.violations).toEqual([]);
 
-	await dialog.getByLabel("Current password").fill("Feedora1");
+	await dialog.getByLabel("Current password").fill("feedora at home");
 	await dialog.getByRole("button", { name: "Change password" }).click();
 	await expect(dialog).toBeHidden();
 	await expect(
 		page.getByText("Password changed. Other devices are signed out."),
 	).toBeVisible();
 	expect(sent.map(({ body }) => body)).toEqual([
-		{ current_password: "Wrong1aa", new_password: "Reading2day" },
-		{ current_password: "Feedora1", new_password: "Reading2day" },
+		{ current_password: "Wrong1aa", new_password: "a new long password" },
+		{
+			current_password: "feedora at home",
+			new_password: "a new long password",
+		},
 	]);
 	// The page stays open: the server keeps this device signed in.
 	await expect(page).toHaveURL("/settings#account");
@@ -106,14 +109,14 @@ test("the username changes", async ({ page }) => {
 	const field = dialog.getByLabel("Username");
 	await expect(field).toHaveValue("Reader");
 	await field.fill("Kim ");
-	await dialog.getByLabel("Current password").fill("Feedora1");
+	await dialog.getByLabel("Current password").fill("feedora at home");
 	await dialog.getByLabel("Current password").press("Enter");
 	await expect(dialog).toBeHidden();
 	await expect(account).toContainText("You sign in as Kim.");
 	expect(sent).toEqual([
 		{
 			path: "/api/account",
-			body: { username: "Kim ", current_password: "Feedora1" },
+			body: { username: "Kim ", current_password: "feedora at home" },
 		},
 	]);
 });
