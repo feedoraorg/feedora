@@ -10,10 +10,10 @@ a filter hid it.
 
 A discussion thread's link, such as an HN item page, saves the thread's post
 rather than the site's page: the page it links to, or the post's own text (Ask
-HN), with the thread as the appearance's comments link, as a feed of the site
-would have brought it, and so does a link whose fetch lands on one (Reddit's
-share links). The discussion-site table (ai/thread_sites.py) gives the post, so a
-new site needs nothing here.
+HN, or a linked page that can't be read), with the thread as the appearance's
+comments link, as a feed of the site would have brought it, and so does a link
+whose fetch lands on one (Reddit's share links). The discussion-site table
+(ai/thread_sites.py) gives the post, so a new site needs nothing here.
 """
 
 import sqlite3
@@ -122,7 +122,14 @@ async def _save_thread(
         raise NoPost(f"{site.name} has no post at this address.")
     assert post.comments_url is not None
     if _links_away(post):
-        return await _save(db, reach.fetcher, post.url, post.comments_url, post.title)
+        try:
+            return await _save(
+                db, reach.fetcher, post.url, post.comments_url, post.title
+            )
+        except PageError:
+            # The post is known all the same: its title, its discussion and its
+            # own text, if any, at the page's address.
+            return _save_post(db, post)
     # The post is the article, at its thread's address.
     return _save_post(db, replace(post, url=post.comments_url))
 
@@ -192,8 +199,9 @@ async def _save_read(
 
 
 def _save_post(db: sqlite3.Connection, post: Entry) -> Saved:
-    """Saves a post that is its own article, such as an Ask HN question: its
-    text is the post's, converted as a feed's (fragment mode)."""
+    """Saves a post as its own article, such as an Ask HN question or one whose
+    page can't be read: its text is the post's, if any, converted as a feed's
+    (fragment mode)."""
     key = url_key(post.url)
     if saved := _attach(db, key, post.comments_url):
         _fill_text(db, saved.item_id, post)

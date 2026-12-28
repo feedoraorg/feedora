@@ -648,6 +648,42 @@ def test_a_thread_linking_to_a_thread_is_its_own_text(run, call):
     assert (again["item_id"], again["known"]) == (saved["item_id"], True)
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx2.Response(403),
+        httpx2.Response(200, headers={"Content-Type": "image/png"}, content=b"\x89PNG"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("text", "content_from"), [(None, "none"), ("<p>I built this.</p>", "feed")]
+)
+def test_a_thread_whose_page_can_t_be_read_is_saved_as_its_post(
+    run, call, answer, text, content_from
+):
+    site = Site({ITEM_API: hn_item(PAGE_URL, text), PAGE_URL: answer})
+
+    async def body(db, headers):
+        status, saved = await call(headers, "POST", "/api/pages", {"url": THREAD_URL})
+        assert status == 200, saved
+        _, again = await call(headers, "POST", "/api/pages", {"url": THREAD_URL})
+        assert (again["item_id"], again["known"]) == (saved["item_id"], True)
+        _, item = await call(headers, "GET", f"/api/items/{saved['item_id']}")
+        return item, discussions(db, saved["item_id"])
+
+    item, rows = run(site, body)
+    assert (item["url"], item["title"], item["author"]) == (
+        PAGE_URL,
+        "My YC app: Dropbox",
+        "dhouston",
+    )
+    assert (item["content_from"], item["text"]) == (
+        content_from,
+        "I built this." if text else None,
+    )
+    assert rows == [("pages", THREAD_URL)]
+
+
 def test_a_linked_page_without_a_title_takes_the_post_s(run, call):
     untitled = f"<!doctype html><html><body><p>{TEXT}</p></body></html>".encode()
     site = Site(
