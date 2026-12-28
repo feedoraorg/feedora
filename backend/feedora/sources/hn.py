@@ -175,15 +175,18 @@ class HackerNews:
     enabled = True
 
     def accepts(self, url: str) -> bool:
-        """The HN pages of `PAGES`, and any http(s) URL of its search, whose
-        unsupported forms `discover` refuses with the supported ones. Another
-        HN address, such as its own RSS feed, is any site's: the RSS kind
-        reads it."""
+        """Any http(s) URL of HN or of its search: `discover` refuses the
+        unsupported ones with the supported ones. HN's own RSS feeds and its
+        threads are left to the RSS kind, which reads the first and says what
+        the second are."""
         if not is_web(url):
             return False
         parts = urlsplit(url)
         host = (parts.hostname or "").lower()
-        return host == SEARCH or (host == SITE and _path(parts.path) in PAGES)
+        path = _path(parts.path)
+        return host == SEARCH or (
+            host == SITE and path != "/item" and not path.endswith("rss")
+        )
 
     async def discover(self, fetcher: Fetcher, url: str) -> Feed | list[FeedLink]:
         search = query(url)

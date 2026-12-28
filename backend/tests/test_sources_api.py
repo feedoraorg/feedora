@@ -311,6 +311,19 @@ def test_hacker_news_own_feed_is_read_as_rss(run, call):
     assert site.asked == [hn_rss]
 
 
+def test_a_hacker_news_page_feedora_does_not_read_is_refused(run, call):
+    site = Site({})
+
+    async def body(db, headers):
+        url = "https://news.ycombinator.com/jobs"
+        return await call(headers, "POST", "/api/sources/preview", {"url": url})
+
+    status, problem = run(site, body)
+    assert (status, problem["code"]) == (422, "unsupported_url")
+    assert "/newest, /show, /ask, /best" in problem["detail"]
+    assert site.asked == []
+
+
 def test_preview_shows_the_icon_a_feed_declares(run, call):
     icon = "<image><url>https://blog.example.com/icon.png</url></image>"
     site = Site(

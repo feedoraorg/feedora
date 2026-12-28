@@ -33,7 +33,7 @@ Videos come with their transcript when YouTube has captions. YouTube offers no o
 
 `news.ycombinator.com`, its `/newest`, `/show`, `/ask` and `/best` pages, and a search on `hn.algolia.com`, through Algolia's search. Each fetch brings up to 50 stories: the newest of `/newest`, `/show` and `/ask`, the top ones of the front page and of `/best`.
 
-A discussion is no source: save it as an article instead.
+A discussion is no source: save it as an article instead. Other Hacker News pages, such as `/jobs` or a user's page, are refused.
 
 ### Google News
 
