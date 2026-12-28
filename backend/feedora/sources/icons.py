@@ -36,7 +36,7 @@ from feedora.core.threads import on_parsing_thread
 from feedora.sources.kinds import FetchedKind, SourceError, SourceKind, is_web
 from feedora.sources.registry import BY_NAME, turned_off_sources
 from feedora.sources.rss import decode
-from feedora.sources.web import AS_BROWSER_SQL
+from feedora.sources.web import AS_BROWSER_SQL, WEB
 
 # The job's name, which Add and a new URL wake.
 ICON_JOB = "icons"
@@ -174,16 +174,19 @@ def preview_icon(kind: SourceKind, url: str) -> str | None:
 
 class _Tries:
     """The icons tried in one search, each once; one on the source's site is
-    asked as a browser for a source read as one."""
+    asked as a browser for a source read as one, and any with `anywhere`."""
 
-    def __init__(self, fetcher: Fetcher, url: str, as_browser: bool) -> None:
+    def __init__(
+        self, fetcher: Fetcher, url: str, as_browser: bool, anywhere: bool = False
+    ) -> None:
         self._fetcher = fetcher
         self._url = url
         self._as_browser = as_browser
+        self._anywhere = anywhere
         self._tried: set[str] = set()
 
     def browser(self, other: str) -> bool:
-        return self._as_browser and same_site(other, self._url)
+        return self._anywhere or (self._as_browser and same_site(other, self._url))
 
     def new(self, urls: list[str]) -> list[str]:
         return [url for url in urls if url not in self._tried]
@@ -203,7 +206,8 @@ async def find_icon(
     one. For a source read `as_browser`, what is on its site is asked as one."""
     if (home := platform(kind, url)) is not None:
         return await home_icon(fetcher, home, as_browser)
-    tries = _Tries(fetcher, url, as_browser)
+    # A page read without a feed may keep its icon on another host.
+    tries = _Tries(fetcher, url, as_browser, anywhere=kind.name == WEB.name)
     site_url = None
     try:
         polled = await kind.fetch(fetcher, url, None, as_browser)

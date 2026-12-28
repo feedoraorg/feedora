@@ -154,7 +154,7 @@ def test_an_analysis_proposes_what_its_rules_find_on_the_page(app, run, send, di
     assert (status, proposal["status"], proposal["error"]) == (200, "ready", None)
     assert proposal["url"] == URL
     result = proposal["result"]
-    assert (result["url"], result["as_browser"]) == (URL, False)
+    assert (result["url"], result["as_browser"]) == (URL, True)
     [feed] = result["feeds"]
     assert (feed["name"], feed["count"]) == ("Example News", 6)
     assert feed["rules"] == {k: v for k, v in GOOD.items() if k in RULES and v}

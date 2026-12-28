@@ -26,8 +26,10 @@ from feedora.core.problems import Problem
 from feedora.core.settings import article_pictures
 from feedora.core.threads import on_parsing_thread
 from feedora.items.pictures import shrink
+from feedora.items.storage import FIRST_SOURCE_SQL
 from feedora.items.urls import MAIL_SCHEME
 from feedora.sources.routes import ICON_POLICY
+from feedora.sources.web import AS_BROWSER_SQL
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -87,13 +89,26 @@ class PictureLoop:
             return Pass(backlog=backlog, next_check=0 if done else PAUSED_RECHECK)
         return Pass()
 
+    def _as_browser(self, item_id: int) -> bool:
+        """Whether the article came from a source whose site is asked as a
+        browser: its pictures are too, wherever the site keeps them."""
+        [as_browser] = self._db.execute(
+            f"SELECT coalesce((SELECT {AS_BROWSER_SQL} FROM sources s"
+            f" WHERE s.id = {FIRST_SOURCE_SQL}), 0) FROM items i WHERE i.id = ?",
+            (item_id,),
+        ).fetchone() or (0,)
+        return bool(as_browser)
+
     async def _get(self, item_id: int, url: str) -> bool:
         """One article's picture, whose failure is its own: it is stored as
         none rather than ending the pass, which would ask it forever. False
         when its host is left alone for now: it is asked at a later pass."""
         try:
             fetched = await self._state.fetcher.fetch(
-                url, Purpose.PICTURE, in_bulk=True
+                url,
+                Purpose.PICTURE,
+                as_browser=self._as_browser(item_id),
+                in_bulk=True,
             )
             picture = (
                 await on_parsing_thread(shrink, fetched.body) if fetched.ok else None

@@ -33,8 +33,8 @@ class SourceFetches(BaseModel):
     last_fetch_at: str | None
     # Its articles, hidden ones left out.
     articles: int
-    # Whether its site refuses Feedora's identity, so that its feed and pages
-    # are asked as a browser.
+    # Whether its site is asked as a browser: one that refuses Feedora's name,
+    # or one without a feed.
     as_browser: bool
 
 

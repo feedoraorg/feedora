@@ -293,6 +293,7 @@ class World:
         self.loop = PictureLoop(self.state, now=lambda: NOW)
         self.source = add_source(self.db)
         self.asked: list[str] = []
+        self.agents: list[str] = []
         self.answers: dict[str, httpx2.Response] = {}
 
     def article(self, n: int, picture: str | None, seen=NOW) -> int:
@@ -304,6 +305,7 @@ class World:
 
     def answer(self, request: httpx2.Request) -> httpx2.Response:
         self.asked.append(str(request.url))
+        self.agents.append(request.headers["user-agent"].split("/")[0])
         return self.answers.get(str(request.url), httpx2.Response(404))
 
     def run(self):
@@ -364,6 +366,19 @@ def test_the_loop_keeps_each_picture_shrunk_and_a_failure_as_none(tmp_path):
         "https://c.example.com/3.jpg",
     ]
     assert (done.backlog, done.next_check, again.next_check) == (0, None, None)
+
+
+@pytest.mark.parametrize(("kind", "agent"), [("web", "Mozilla"), ("rss", "Feedora")])
+def test_the_pictures_of_a_page_without_a_feed_are_asked_as_a_browser(
+    tmp_path, kind, agent
+):
+    world = World(tmp_path)
+    world.db.execute("UPDATE sources SET kind = ?", (kind,))
+    world.article(1, "https://cdn.example.net/1.jpg")
+
+    world.run()
+
+    assert world.agents == [agent]
 
 
 def test_a_host_left_alone_keeps_its_pictures_waiting(tmp_path, monkeypatch):

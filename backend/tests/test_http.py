@@ -498,6 +498,41 @@ def test_a_fetch_as_a_browser_sends_its_identity_and_the_given_headers():
     assert (fetched.status, fetched.as_browser) == (200, True)
 
 
+@pytest.mark.parametrize(
+    ("url", "agent"),
+    [
+        ("https://x.com/name", "Mozilla"),
+        ("https://www.facebook.com/plugins/page.php", "Mozilla"),
+        ("https://old.reddit.com/r/name", "Mozilla"),
+        ("https://REDDIT.com./r/name", "Mozilla"),
+        ("https://pbs.twimg.com/a.jpg", "Mozilla"),
+        ("https://netflix.com/", "Feedora"),
+        ("https://reddit.com.example.org/", "Feedora"),
+    ],
+)
+def test_a_site_that_offers_no_feed_never_sees_feedoras_name(url, agent):
+    seen = []
+
+    fetched = fetch(browsers_only(seen), url)
+
+    assert [a.split("/")[0] for a in seen] == [agent]
+    assert fetched.as_browser is (agent == "Mozilla")
+
+
+def test_a_redirect_to_such_a_site_is_followed_as_a_browser():
+    seen = {}
+
+    def handler(request):
+        seen[request.url.host] = request.headers["user-agent"].split("/")[0]
+        if request.url.host == "x.com":
+            return httpx2.Response(200, text="post")
+        return httpx2.Response(302, headers={"Location": "https://x.com/name"})
+
+    fetch(handler, "https://news.example.com/a", Purpose.PAGE)
+
+    assert seen == {"news.example.com": "Feedora", "x.com": "Mozilla"}
+
+
 def test_a_refused_fetch_is_tried_once_more_as_a_browser():
     seen = []
 

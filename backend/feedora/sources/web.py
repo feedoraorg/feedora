@@ -23,7 +23,6 @@ from feedora.browser.pages import Check, read_page
 from feedora.browser.webdriver import Browser
 from feedora.core.db import db_time
 from feedora.core.http import (
-    REFUSED,
     Fetched,
     Fetcher,
     FetchError,
@@ -93,7 +92,7 @@ class Web:
     ) -> Polled:
         """The page alone, which names no site or icon of its own: its
         articles are read by `poll`, with the source's rules."""
-        fetched = await _get(fetcher, url, headers, as_browser)
+        fetched = await _get(fetcher, url, headers)
         return Polled(fetched, None, moved_to=fetched.moved_to)
 
     def source_key(self, url: str) -> str:
@@ -108,10 +107,10 @@ WEB = Web()
 # Whether the source `s` is read through the signed-in browser.
 VIA_BROWSER_SQL = "s.id IN (SELECT source_id FROM source_rules WHERE via_browser)"
 # Whether the source `s` has its site asked as a browser when Feedora fetches
-# from it itself (an icon, Re-fetch article): one that refuses feed readers,
-# or one read through the signed-in browser, whose site never sees Feedora's
-# own identity (architecture §7.6).
-AS_BROWSER_SQL = f"(s.as_browser OR {VIA_BROWSER_SQL})"
+# from it itself (an icon, a picture, an article's page): one that refuses feed
+# readers, or a page read without a feed, whose site never sees Feedora's name
+# (architecture §7.3).
+AS_BROWSER_SQL = "(s.as_browser OR s.kind = 'web')"
 
 
 @dataclass(frozen=True)
@@ -131,11 +130,10 @@ async def poll(
     found: Rules,
     known: Known,
     headers: Mapping[str, str] | None = None,
-    as_browser: bool = False,
 ) -> Polled:
     """One fetch of a `web` source. Raises FetchError when no response came,
     NotAFeed when the page can't be read with the rules."""
-    fetched = await _get(fetcher, url, headers, as_browser)
+    fetched = await _get(fetcher, url, headers)
     # A source keeps its address, wherever the page moved: the rules were
     # written for it, and a move may lead to a page without any article.
     if not fetched.ok:
@@ -154,7 +152,7 @@ async def poll(
             break
         seen.add(more)
         try:
-            page = await _get(fetcher, _signed(more, url), None, fetched.as_browser)
+            page = await _get(fetcher, _signed(more, url), None)
             # A redirect off the site ends the list as a link off it does.
             if not page.ok or not same_site(page.url, fetched.url):
                 break
@@ -270,11 +268,10 @@ def _signed(link: str, url: str) -> str:
 
 
 async def _get(
-    fetcher: Fetcher, url: str, headers: Mapping[str, str] | None, as_browser: bool
+    fetcher: Fetcher, url: str, headers: Mapping[str, str] | None
 ) -> Fetched:
-    return await fetcher.fetch(
-        url, Purpose.PAGE, headers, as_browser=as_browser, or_browser=REFUSED
-    )
+    """A page read without a feed, which never sees Feedora's name (§7.3)."""
+    return await fetcher.fetch(url, Purpose.PAGE, headers, as_browser=True)
 
 
 async def _listing(fetched: Fetched, found: Rules, url: str) -> Listing:

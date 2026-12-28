@@ -13,7 +13,7 @@ Nothing needs to be set. These environment variables are optional: add the ones 
 | `FEEDORA_ALLOW_HTTP` | unset | `1` allows signing in over plain HTTP, on a [home network without HTTPS](reverse-proxy.md#without-https-on-your-home-network) |
 | `FEEDORA_SECRET_KEY` | unset: Feedora generates `/data/secret.key` | Encrypts the AI provider keys and mail folder passwords stored in the database. If set, at least 32 characters, such as the output of `openssl rand -base64 32` |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | unset | An outbound proxy for all of Feedora's requests, an `http://` or `https://` address. SOCKS proxies aren't supported |
-| `FEEDORA_FALLBACK_USER_AGENT` | a current Chrome on Windows | The browser User-Agent used for the sites that refuse feed readers; `none` to never use one |
+| `FEEDORA_FALLBACK_USER_AGENT` | a current Chrome on Windows | The browser User-Agent used for sites without a feed and for those that refuse feed readers; `none` to never use one |
 | `FEEDORA_BROWSER_URL` | `http://feedora-browser:4444` | The WebDriver address of the signed-in browser ([Signed-in browser](signed-in-browser.md)) |
 | `TZ` | unset: the Time zone setting | The IANA time zone for schedules and dates, such as `America/New_York`. Feedora takes your browser's when you create the account, and you can change it in Settings › Appearance & language. `TZ` overrides that setting. The signed-in browser runs in the same zone |
 | `FEEDORA_EMBEDDING_MODEL` | unset: the built-in model | The folder of [another embedding model](embedding-model.md#use-another-model) |
@@ -27,8 +27,10 @@ To keep it out of `/data`, copy the file's content into `FEEDORA_SECRET_KEY`. Th
 
 If the key changes or is lost, Feedora can no longer read what it encrypted. The System page says so, and you enter each provider's key and each mail folder's address again.
 
-## Sites that refuse feed readers
+## The name sites see
 
-Feedora tells every site its name, `Feedora/<version>`. Some sites refuse every client that isn't a browser (they answer 403). When a feed does, Feedora asks once more with a browser's User-Agent. If that works, it keeps reading that source this way: its feed, and its articles on the same site, never another site. The System page says which sources are read as a browser.
+Feedora tells the sites whose feeds it reads its name, `Feedora/<version>`. A page without a feed, X, Facebook and Reddit are asked with a browser's User-Agent instead. Every site still sees your server's IP address.
 
-`FEEDORA_FALLBACK_USER_AGENT` sets another User-Agent. With `none`, Feedora always uses its own name, and those sites can't be added.
+Some sites refuse every client that isn't a browser (they answer 403). When a feed does, Feedora asks once more with a browser's User-Agent. If that works, it keeps reading that source this way: its feed, and its articles on the same site, never another site. The System page says which sources are read as a browser.
+
+`FEEDORA_FALLBACK_USER_AGENT` sets another User-Agent. With `none`, Feedora always uses its own name, and sites that refuse it can't be added.

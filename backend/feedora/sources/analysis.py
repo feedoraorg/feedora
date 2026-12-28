@@ -35,7 +35,6 @@ from feedora.browser.sign_in import LIMIT as SIGN_IN_LIMIT
 from feedora.browser.webdriver import Availability, BrowserError
 from feedora.core.db import db_time
 from feedora.core.http import (
-    REFUSED,
     Fetched,
     Fetcher,
     FetchError,
@@ -252,7 +251,7 @@ def _model(used: Sequence[Usage], setting: ModelSetting) -> str:
 async def _page(fetcher: Fetcher, url: str) -> Fetched:
     """The page, as a saved page is fetched. Raises Problem."""
     try:
-        fetched = await fetcher.fetch(url, Purpose.PAGE, or_browser=REFUSED, retry=True)
+        fetched = await fetcher.fetch(url, Purpose.PAGE, as_browser=True, retry=True)
     except UnsupportedContentType as error:
         raise _not_a_page() from error
     except FetchError as error:

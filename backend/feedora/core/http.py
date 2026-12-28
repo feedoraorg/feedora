@@ -8,12 +8,12 @@ honors `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. robots.txt is not consulted:
 politeness comes from the honest User-Agent, conditional requests, the per-host
 limit and server hints.
 
-Some sites refuse every client that is no browser, feed readers included, by
-its User-Agent alone. A fetch may ask for one more try as a browser when the
-site refuses Feedora (`or_browser`), or be made as a browser at once
-(`as_browser`), for a source known to need it. Feedora's own identity stays the
-first one every site sees. `FEEDORA_FALLBACK_USER_AGENT` changes the browser's
-User-Agent or turns this off.
+Feedora names itself to a site that offers a feed or an API. A page read
+without one is asked as a browser (`as_browser`), and so is every address on
+BROWSER_SITES, after a redirect too. Some sites refuse every client that is no
+browser, by its User-Agent alone: a feed's fetch may ask for one more try as a
+browser then (`or_browser`). `FEEDORA_FALLBACK_USER_AGENT` changes the
+browser's User-Agent or turns this off.
 
 Requests to one host start at least HOST_INTERVAL apart, whatever they are for.
 The loops' own page fetches (`in_bulk`) also leave a host alone once it has
@@ -74,6 +74,21 @@ BROWSER_HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
 }
+# The sites always asked as a browser, subdomains included: they offer no feed.
+# With them, the hosts of their short links, pictures and videos.
+BROWSER_SITES = (
+    "x.com",
+    "twitter.com",
+    "t.co",
+    "twimg.com",
+    "facebook.com",
+    "fb.com",
+    "fbcdn.net",
+    "reddit.com",
+    "redd.it",
+    "redditmedia.com",
+    "redditstatic.com",
+)
 # The answer of a site that refuses Feedora's identity.
 REFUSED = frozenset({403})
 # The same for a site never read before, where a 429 can't be a rate reached.
@@ -383,7 +398,7 @@ class Fetcher:
         browser = self._browser_headers(headers)
         if browser is None:
             return await self._fetch_once(url, purpose, headers)
-        if as_browser:
+        if as_browser or _of_browser_site(url):
             fetched = await self._fetch_once(url, purpose, browser)
             return replace(fetched, as_browser=True)
         fetched = await self._fetch_once(url, purpose, headers)
@@ -445,6 +460,8 @@ class Fetcher:
                 if stays and _origin(response.next_request) != _origin(request):
                     raise FetchError("Redirected to another site")
                 request = response.next_request
+                if _of_browser_site(str(request.url)):
+                    request.headers.update(self._browser_headers(None) or {})
                 cookies.set_cookie_header(request)
                 permanent = permanent and response.status_code in (301, 308)
                 if permanent:
@@ -452,6 +469,11 @@ class Fetcher:
             finally:
                 await response.aclose()
         raise FetchError(f"More than {MAX_REDIRECTS} redirects")
+
+
+def _of_browser_site(url: str) -> bool:
+    host = _host_of(url).rstrip(".")
+    return any(host == site or host.endswith("." + site) for site in BROWSER_SITES)
 
 
 def _origin(request: httpx2.Request) -> tuple[str, str, int | None]:

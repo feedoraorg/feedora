@@ -186,8 +186,7 @@ async def fetch_page(
 
 def page_as_browser(db: sqlite3.Connection, item_id: int, url: str) -> bool:
     """Whether the article's page is asked as a browser: the first source that
-    brought it is read as one, or through the signed-in browser, and the page
-    is on that source's site."""
+    brought it is read as one, and the page is on that source's site."""
     row = db.execute(
         f"SELECT s.url, {AS_BROWSER_SQL} FROM items i"
         f" JOIN sources s ON s.id = {FIRST_SOURCE_SQL} WHERE i.id = ?",

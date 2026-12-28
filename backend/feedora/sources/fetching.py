@@ -330,7 +330,6 @@ class FetchLoop:
             web.stored_rules(self._db, source.id),
             web.known_of(self._db, source.id),
             headers,
-            as_browser,
         )
 
     def _signed_in_seen(self, source: _Due) -> bool:

@@ -65,6 +65,10 @@ FEED_TYPES = (
     # Not `application/json`: WordPress declares its REST API so.
     "application/feed+json",
 )
+# An address that names a feed, such as `/feed/`, `/rss.xml` or `?format=rss`.
+_FEED_ADDRESS = re.compile(
+    r"\b(?:feeds?|rss2?|atom|rdf)\b|\.(?:xml|json)\b", re.ASCII | re.IGNORECASE
+)
 JSON_TYPE = "application/feed+json"
 # How a JSON Feed's `version` starts (1.0 and 1.1).
 JSON_FEED = "https://jsonfeed.org/version/"
@@ -118,8 +122,12 @@ class Rss:
         if google_news.is_page(url):
             # Its site's guessed paths would lead to the home page's feed.
             raise NoFeedFound(f"No feed found at {mask_url(url)}")
+        # Until a feed is found, the site may have none: it is asked as a
+        # browser, unless the address itself names a feed. A feed found is
+        # then fetched by name, and as a browser only once it refuses that.
+        named = _FEED_ADDRESS.search(url) is not None
         try:
-            fetched = await _get(fetcher, url)
+            fetched = await _get(fetcher, url, as_browser=not named)
         except SourceRefused:
             # A site may guard its pages, as Cloudflare's challenge does, and
             # still serve its feed to readers.
@@ -128,7 +136,7 @@ class Rss:
             raise
         found = await on_parsing_thread(_read, fetched, url)
         if isinstance(found, Feed):
-            return replace(found, as_browser=fetched.as_browser)
+            return replace(found, as_browser=fetched.as_browser and named)
         if len(found) > 1:
             return found
         if found:
@@ -184,24 +192,29 @@ class Rss:
                 return None
         first = () if known.every else known.urls
         for guess in dict.fromkeys([*first, *_guesses(url)]):
-            if guess != skip and (feed := await self._feed_or_none(fetcher, guess)):
+            if guess != skip and (
+                feed := await self._feed_or_none(fetcher, guess, guess not in first)
+            ):
                 return feed
         return None
 
-    async def _feed_or_none(self, fetcher: Fetcher, url: str) -> Feed | None:
+    async def _feed_or_none(
+        self, fetcher: Fetcher, url: str, guessed: bool = False
+    ) -> Feed | None:
         """The feed at `url`, None for anything else but a 429 (SourceBusy)."""
         try:
-            return await self.feed_at(fetcher, url)
+            return await self.feed_at(fetcher, url, guessed)
         except SourceBusy:
             raise
         except (SourceUnreachable, NotAFeed):
             return None
 
-    async def feed_at(self, fetcher: Fetcher, url: str) -> Feed:
-        """The feed at `url`. Raises NotAFeed for anything else."""
-        fetched = await _get(fetcher, url)
+    async def feed_at(self, fetcher: Fetcher, url: str, guessed: bool = False) -> Feed:
+        """The feed at `url`. Raises NotAFeed for anything else. A `guessed`
+        address, which most sites don't have, is asked as a browser."""
+        fetched = await _get(fetcher, url, as_browser=guessed)
         feed = await on_parsing_thread(_parse_or_raise, fetched, url)
-        return replace(feed, as_browser=fetched.as_browser)
+        return replace(feed, as_browser=fetched.as_browser and not guessed)
 
     async def fetch(
         self,
@@ -243,10 +256,13 @@ def _guesses(url: str) -> list[str]:
     return list(dict.fromkeys([*under, *(urljoin(url, p) for p in GUESSED_PATHS)]))
 
 
-async def _get(fetcher: Fetcher, url: str) -> Fetched:
-    """A pasted URL's answer, asked as a browser when the site refuses Feedora."""
+async def _get(fetcher: Fetcher, url: str, as_browser: bool = False) -> Fetched:
+    """A pasted URL's answer, asked as a browser when the site refuses Feedora,
+    or at once with `as_browser`."""
     try:
-        fetched = await fetcher.fetch(url, Purpose.FEED, or_browser=REFUSED_AT_FIRST)
+        fetched = await fetcher.fetch(
+            url, Purpose.FEED, as_browser=as_browser, or_browser=REFUSED_AT_FIRST
+        )
     except FetchError as error:
         raise SourceUnreachable(f"Could not fetch {mask_url(url)}: {error}") from error
     if fetched.status in REFUSED:

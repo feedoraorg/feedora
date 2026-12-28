@@ -799,7 +799,34 @@ def test_a_guarded_page_leads_to_the_feed_its_site_serves():
 
     assert isinstance(feed, Feed)
     assert (feed.url, feed.as_browser) == (feed_url, False)
-    assert site.asked == [home, home, feed_url]
+    assert site.asked == [home, feed_url]
+
+
+def test_a_site_without_a_feed_never_sees_feedoras_name():
+    home = "https://news.example.com/latest"
+    site = Site({home: httpx2.Response(200, headers=HTML, content=page(""))})
+
+    with pytest.raises(NoFeedFound):
+        discover(site, home)
+
+    assert len(site.asked) > 1
+    assert all(h["user-agent"].startswith("Mozilla/") for h in site.headers)
+
+
+def test_a_page_leads_to_its_feed_which_is_asked_by_name():
+    home, feed_url = "https://blog.example.com/", "https://blog.example.com/posts"
+    head = f'<link rel="alternate" type="application/rss+xml" href="{feed_url}">'
+    answers = {
+        home: httpx2.Response(200, headers=HTML, content=page(head)),
+        feed_url: httpx2.Response(200, headers=XML, content=feed_file("rss.xml")),
+    }
+    site = Site(answers)
+
+    feed = discover(site, home)
+
+    assert isinstance(feed, Feed) and feed.as_browser is False
+    agents = [h["user-agent"].split("/")[0] for h in site.headers]
+    assert agents == ["Mozilla", "Feedora"]
 
 
 def test_a_guarded_page_whose_site_serves_no_feed_allows_no_feed_reader():
