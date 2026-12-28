@@ -290,14 +290,11 @@ class FetchLoop:
     async def _poll(self, source: _Due, headers: dict[str, str]) -> Polled:
         fetcher, as_browser = self._state.fetcher, bool(source.as_browser)
         if source.kind != web.NAME:
-            kind, fixes = BY_NAME[source.kind], self._state.site_fixes
-            url = source.url
+            kind, url = BY_NAME[source.kind], source.url
             if source.password_enc is not None:
                 url = full_address(url, source.password_enc, self._state.secrets)
             try:
-                return await fixes.read(
-                    lambda: kind.fetch(fetcher, url, headers, as_browser)
-                )
+                return await kind.fetch(fetcher, url, headers, as_browser)
             except NeedsBrowser as error:
                 browser, browse = self._state.browser, error.browse
                 if not source.via_browser or browser.availability is not (
@@ -305,7 +302,7 @@ class FetchLoop:
                 ):
                     raise
             try:
-                feed = await fixes.read(lambda: browse(browser, self._db, None))
+                feed = await browse(browser, self._db, None)
             except BrowserError as error:
                 raise SourceUnreachable(str(error)) from error
             return Polled(shown_page(source.url, b""), feed, needs_browser=True)

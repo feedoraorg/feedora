@@ -14,7 +14,6 @@ from feedora.sources import web
 from feedora.sources.fetching import FetchLoop
 from feedora.sources.registry import BY_NAME, KINDS, kind_for
 from feedora.sources.rules import Rules
-from feedora.sources.site_fixes import SiteFixes
 from feedora.sources.web import Origin, store_web_source
 
 HTML = {"Content-Type": "text/html; charset=utf-8"}
@@ -28,7 +27,6 @@ def world(tmp_path):
     db = start_database(tmp_path)
     state = State()
     state.db = db
-    state.site_fixes = SiteFixes(state)
     clock, jitter = Clock(), Jitter()
     loop = FetchLoop(state, lambda: INTERVAL, now=clock, rng=jitter)
     yield World(db.writer, state, clock, jitter, loop)

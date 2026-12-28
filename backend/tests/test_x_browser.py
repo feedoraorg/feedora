@@ -21,9 +21,6 @@ from feedora.sources import check_sites, routes
 from feedora.sources.check_sites import Probe
 from feedora.sources.fetching import FetchLoop, schedule_now
 from feedora.sources.kinds import NeedsBrowser, PageChanged
-from feedora.sources.layouts import SHIPPED
-from feedora.sources.site_fixes import URL as FIXES_URL
-from feedora.sources.site_fixes import SiteFixes
 from feedora.sources.x import X_KIND, _results, read_answered
 from tests.test_browser import FakeDriver
 from tests.test_fetching import INTERVAL, NOW, Clock, Jitter, add_source, items, source
@@ -39,7 +36,7 @@ API = "https://api.x.com/graphql/aB1-_/"
 
 def answers(page: str) -> list[str]:
     """The documents of `page` as X's scripts are answered them."""
-    return [json.dumps(document) for document in _results(SHIPPED.x[0], page)]
+    return [json.dumps(document) for document in _results(page)]
 
 
 def network(page: str) -> list[list[tuple[str, str, str | None]]]:
@@ -68,7 +65,6 @@ class World:
         self.woken = 0
         self.state = State()
         self.state.db = self.db
-        self.state.site_fixes = SiteFixes(self.state)
         self.clock = Clock()
         self.loop = FetchLoop(
             self.state,
@@ -137,19 +133,17 @@ def posts(world: World) -> list[str]:
 # The page and its answers
 
 
-def test_an_empty_page_needs_the_browser_and_asks_for_no_site_fix(world):
+def test_an_empty_page_needs_the_browser(world):
     async def run() -> None:
         async with asyncio.timeout(5):
             fetcher = Fetcher(transport=httpx2.MockTransport(world.site))
             world.state.fetcher = fetcher
             for read in (X_KIND.discover, X_KIND.fetch):
                 with pytest.raises(NeedsBrowser, match="X is read through"):
-                    await world.state.site_fixes.read(lambda: read(fetcher, PAGE))  # noqa: B023
+                    await read(fetcher, PAGE)
             await fetcher.aclose()
 
     asyncio.run(run())
-
-    assert FIXES_URL not in world.asked
 
 
 def test_the_answers_give_what_the_page_gave():
@@ -273,7 +267,6 @@ def test_a_page_that_gets_no_answer_is_no_change_of_x(world):
     world.run("fetch", "browser")
 
     assert "didn't answer" in source(world.writer, source_id)["last_error"]
-    assert FIXES_URL not in world.asked
 
 
 def test_an_account_that_is_gone_fails_its_fetch(world):

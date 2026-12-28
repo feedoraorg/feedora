@@ -80,7 +80,7 @@ class NotAFeed(SourceError):
 
 
 class PageChanged(NotAFeed):
-    """A site changed its page: no layout finds the page's data (§7.7)."""
+    """A site changed its page: its data isn't where it was (§7.7)."""
 
 
 # What reads a source through the browser, given the writer its session is

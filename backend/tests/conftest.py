@@ -28,7 +28,6 @@ from feedora.core.config import load_config
 from feedora.core.db import FILE_NAME, start_database, transaction
 from feedora.core.jobs import Pass
 from feedora.embeddings.vectors import Vectors
-from feedora.sources import layouts
 
 PASSWORD = "feedora at home"
 
@@ -60,13 +59,6 @@ def reddit_off(monkeypatch):
         for site in thread_sites.SITES
     )
     monkeypatch.setattr(thread_sites, "SITES", off)
-
-
-@pytest.fixture(autouse=True)
-def no_downloaded_layouts():
-    """What a test downloaded isn't used by the next one."""
-    yield
-    layouts.use_downloaded(None)
 
 
 def _is_loopback(address) -> bool:

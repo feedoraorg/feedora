@@ -15,7 +15,6 @@ from feedora.sources.kinds import (
     SourceRefused,
     UnsupportedUrl,
 )
-from feedora.sources.layouts import SHIPPED
 from feedora.sources.registry import kind_for
 from feedora.sources.x import X_KIND, post_text, profile_page, read_page
 from tests.test_rss import BrowsersOnly, Site, run
@@ -404,7 +403,7 @@ def test_links_are_expanded_and_other_tco_links_dropped():
         url_entities=[{"url": "https://t.co/aaa", "expanded_url": "https://e.com/a"}],
     )
 
-    assert post_text(SHIPPED.x[0], post) == "Look 🚀 https://e.com/a\nmore"
+    assert post_text(post) == "Look 🚀 https://e.com/a\nmore"
 
 
 def test_javascript_escapes_in_the_page_are_read():
@@ -435,7 +434,7 @@ def test_a_long_post_is_read_whole():
         }
     )
 
-    assert post_text(SHIPPED.x[0], post) == "The whole text https://e.com/n"
+    assert post_text(post) == "The whole text https://e.com/n"
 
 
 def test_a_post_without_text_is_named_after_its_author():

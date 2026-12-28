@@ -125,7 +125,6 @@ class Purpose(Enum):
     PAGE = "page"
     ICON = "icon"
     PICTURE = "picture"
-    LAYOUTS = "layouts"
 
 
 BODY_CAPS = {
@@ -133,10 +132,7 @@ BODY_CAPS = {
     Purpose.PAGE: 5 * MB,
     Purpose.ICON: 100 * 1024,
     Purpose.PICTURE: 5 * MB,
-    Purpose.LAYOUTS: 64_000,
 }
-# What is asked of one site alone: a redirect that leaves it, or HTTPS, fails.
-ONE_SITE = frozenset({Purpose.LAYOUTS})
 
 
 class FetchError(Exception):
@@ -432,18 +428,16 @@ class Fetcher:
     async def _fetch(
         self, url: str, purpose: Purpose, headers: Mapping[str, str] | None
     ) -> Fetched:
-        stays = purpose in ONE_SITE
-        async with self._following(url, headers, stays) as (response, moved_to):
+        async with self._following(url, headers) as (response, moved_to):
             fetched = await _read(response, purpose)
             return replace(fetched, moved_to=moved_to)
 
     @asynccontextmanager
     async def _following(
-        self, url: str, headers: Mapping[str, str] | None, stays: bool = False
+        self, url: str, headers: Mapping[str, str] | None
     ) -> AsyncGenerator[tuple[httpx2.Response, str | None]]:
         """The answer at the end of `url`'s redirects, its body not read yet,
-        and where the permanent redirects at the start of the chain led. With
-        `stays`, a redirect to another origin fails."""
+        and where the permanent redirects at the start of the chain led."""
         request = self._client.build_request("GET", url, headers=headers)
         moved_to, permanent = None, True
         # The cookies set along this fetch's redirects, sent back within it: a
@@ -457,8 +451,6 @@ class Fetcher:
                     yield response, moved_to
                     return
                 cookies.extract_cookies(response)
-                if stays and _origin(response.next_request) != _origin(request):
-                    raise FetchError("Redirected to another site")
                 request = response.next_request
                 if _of_browser_site(str(request.url)):
                     request.headers.update(self._browser_headers(None) or {})
@@ -474,10 +466,6 @@ class Fetcher:
 def _of_browser_site(url: str) -> bool:
     host = _host_of(url).rstrip(".")
     return any(host == site or host.endswith("." + site) for site in BROWSER_SITES)
-
-
-def _origin(request: httpx2.Request) -> tuple[str, str, int | None]:
-    return request.url.scheme, request.url.host, request.url.port
 
 
 def _host_of(url: str) -> str:

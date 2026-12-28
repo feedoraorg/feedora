@@ -7,9 +7,9 @@ timeline. Facebook renders it with its data inline: the last scripts pass
 ServerJS a JSON object, `s.handle({…})`, whose `require` list holds the props of
 the component `PagePluginV2.react`: the Page and its 5 newest posts, its pinned
 post left out. Nothing of the page runs, no browser and no Facebook account is
-involved. It is Facebook's own, undocumented data: where its values are is in
-`layouts.json`, one layout per shape Facebook serves, and a plugin no layout
-reads fails the fetch instead of giving an empty source.
+involved. It is Facebook's own, undocumented data: the constants below say
+where its values are, and a plugin they don't fit fails the fetch instead of
+giving an empty source.
 
 The plugin gives no post's id or link, and an item needs an address of its
 own: a post's link is the Page's address with `?feedora_post=<time>`, which
@@ -45,14 +45,9 @@ from feedora.sources.kinds import (
     UnsupportedUrl,
     web_address,
 )
-from feedora.sources.layouts import (
-    MAX_FOUND,
-    FacebookLayout,
-    facebook_layouts,
-    first_that_reads,
-)
 from feedora.sources.rss import MAX_TITLE, decode, untitled
 from feedora.sources.sites import (
+    MAX_FOUND,
     fetch_page,
     has_at,
     https,
@@ -139,6 +134,26 @@ _OWN_LINK = re.compile(
     r'<div class="_li"><div><a href="(https://www\.facebook\.com/[A-Za-z0-9][A-Za-z0-9.]*)[?"]'
 )
 _LEGACY_URL = re.compile(r"https://www\.facebook\.com/([0-9]{1,20})(?:[?/]|$)")
+
+# What precedes each JSON object the page's scripts pass ServerJS.
+_CALL = "s.handle("
+# The component whose props hold the Page, and the key of each value in them.
+_COMPONENT = "PagePluginV2.react"
+_PAGE_ID = "pageID"
+_PAGE_NAME = "pageName"
+_PAGE_URL = "pageURL"
+_POSTS = "timelinePosts"
+# In a post, and in the one it shares.
+_CREATED = "createdTime"
+_TEXT = "message"
+_SHARED = "attachedStory"
+_ATTACHMENT = "attachmentType"
+_PHOTO = "photoURL"
+_ALBUM = "albumPhotoURLs"
+_ALBUM_COUNT = "albumPhotoCount"
+_VIDEO_DURATION = "videoDurationMs"
+_LINK_TITLE = "linkTitle"
+_LINK_DOMAIN = "linkDomain"
 
 
 class Facebook:
@@ -255,40 +270,36 @@ def _read(fetched: Fetched) -> Feed | str:
 
 def read_plugin(page: str) -> Feed | str:
     """The Page and posts of a Page Plugin, or why it gives none. Raises
-    PageChanged when no layout reads it."""
-    return first_that_reads(facebook_layouts(), lambda layout: _read_with(layout, page))
-
-
-def _read_with(layout: FacebookLayout, page: str) -> Feed | str:
-    props = _props(layout, page)
+    PageChanged when its data isn't where Facebook puts it."""
+    props = _props(page)
     if props is None:
         if f'"{_LEGACY}"' in page:
             return "This Facebook profile shows no posts to visitors"
         if _EMPTY in page:
             return NO_PAGE
         raise PageChanged(f"{CHANGED}: no Page found in it")
-    page_id = json_at(props, *layout.id)
-    name = json_at(props, *layout.name)
-    posts = json_at(props, *layout.posts)
+    page_id = json_at(props, _PAGE_ID)
+    name = json_at(props, _PAGE_NAME)
+    posts = json_at(props, _POSTS)
     if not isinstance(page_id, str) or not _ID.fullmatch(page_id):
         raise PageChanged(f"{CHANGED}: the Page has no id")
     if not isinstance(posts, list):
         raise PageChanged(f"{CHANGED}: no posts found in it")
     name = name if isinstance(name, str) and name else "Facebook Page"
-    legacy = _LEGACY_URL.match(string(json_at(props, *layout.address)))
+    legacy = _LEGACY_URL.match(string(json_at(props, _PAGE_URL)))
     url = f"{SITE}/{legacy[1]}" if legacy else f"{SITE}/profile.php?id={page_id}"
     own = _OWN_LINK.search(page)
     # A Page without a name links its `profile.php?id=…`: its id address is it.
     site = own[1] if own and not own[1].endswith(".php") else url
-    if posts and all(time_at(post, *layout.created) is None for post in posts):
+    if posts and all(time_at(post, _CREATED) is None for post in posts):
         raise PageChanged(f"{CHANGED}: its posts can't be read")
     # The key is there without a text too.
-    if posts and not any(has_at(post, *layout.text) for post in posts):
+    if posts and not any(has_at(post, _TEXT) for post in posts):
         raise PageChanged(f"{CHANGED}: its posts have no text")
     entries = tuple(
         entry
         for post in posts
-        if (entry := _entry(layout, post, page_id, name, site)) is not None
+        if (entry := _entry(post, page_id, name, site)) is not None
     )
     return Feed(
         url=url,
@@ -298,15 +309,15 @@ def _read_with(layout: FacebookLayout, page: str) -> Feed | str:
     )
 
 
-def _props(layout: FacebookLayout, page: str) -> dict[str, Any] | None:
-    """The props of the layout's component in the plugin, else None."""
-    for payload in _payloads(page, layout.data):
+def _props(page: str) -> dict[str, Any] | None:
+    """The props of the Page's component in the plugin, else None."""
+    for payload in _payloads(page):
         for entry in _at_list(payload.get("require")):
             if (
                 isinstance(entry, list)
                 and len(entry) > 3
                 and isinstance(entry[2], list)
-                and entry[2][:1] == [layout.component]
+                and entry[2][:1] == [_COMPONENT]
                 and isinstance(entry[3], list)
                 and entry[3]
                 and isinstance(entry[3][0], dict)
@@ -316,15 +327,15 @@ def _props(layout: FacebookLayout, page: str) -> dict[str, Any] | None:
     return None
 
 
-def _payloads(page: str, call: str) -> Iterator[dict[str, Any]]:
-    """Each object the page passes ServerJS, by the text of its `call`."""
+def _payloads(page: str) -> Iterator[dict[str, Any]]:
+    """Each object the page passes ServerJS."""
     decoder = json.JSONDecoder()
     start = 0
     for _ in range(MAX_FOUND):
-        found = page.find(call, start)
+        found = page.find(_CALL, start)
         if found < 0:
             return
-        start = found + len(call)
+        start = found + len(_CALL)
         try:
             payload, start = decoder.raw_decode(page, start)
         except ValueError:
@@ -337,24 +348,22 @@ def _at_list(value: Any) -> list[Any]:
     return value if isinstance(value, list) else []
 
 
-def _entry(
-    layout: FacebookLayout, post: Any, page_id: str, name: str, site: str
-) -> Entry | None:
-    published = time_at(post, *layout.created)
+def _entry(post: Any, page_id: str, name: str, site: str) -> Entry | None:
+    published = time_at(post, _CREATED)
     if published is None:
         return None
     created = int(published.timestamp())
-    text = string(json_at(post, *layout.text)).strip()
-    shared = json_at(post, *layout.shared)
+    text = string(json_at(post, _TEXT)).strip()
+    shared = json_at(post, _SHARED)
     shared = shared if isinstance(shared, dict) else None
     link = f"{site}{'&' if '?' in site else '?'}feedora_post={created}"
-    content = _html(layout, post, text, shared, link)
+    content = _html(post, text, shared, link)
     if not content:
         return None
     title = (
         text
-        or string(json_at(shared, *layout.text)).strip()
-        or string(json_at(post, *layout.link_title)).strip()
+        or string(json_at(shared, _TEXT)).strip()
+        or string(json_at(post, _LINK_TITLE)).strip()
     )
     return Entry(
         guid=f"facebook:{page_id}:{created}",
@@ -367,7 +376,6 @@ def _entry(
 
 
 def _html(
-    layout: FacebookLayout,
     post: dict[str, Any],
     text: str,
     shared: dict[str, Any] | None,
@@ -376,13 +384,13 @@ def _html(
     """A post's text as paragraphs with links, then what it attaches: its
     photos, a video's picture, a link card, the post it shares."""
     parts = [description_html(text)] if text else []
-    kind = json_at(post, *layout.attachment)
-    photo = https(json_at(post, *layout.photo))
+    kind = json_at(post, _ATTACHMENT)
+    photo = https(json_at(post, _PHOTO))
     if kind == "album":
-        album = _at_list(json_at(post, *layout.album))
+        album = _at_list(json_at(post, _ALBUM))
         photos = [p for p in map(https, album) if p]
         parts.extend(_img(p) for p in photos or [photo] if p)
-        count = json_at(post, *layout.album_count)
+        count = json_at(post, _ALBUM_COUNT)
         if isinstance(count, int) and count > len(photos):
             parts.append(f'<p><a href="{html.escape(link)}">{count} photos</a></p>')
     elif kind in ("photo", "link_share", "video") and photo:
@@ -390,21 +398,17 @@ def _html(
     if kind == "video":
         parts.append(
             f'<p><a href="{html.escape(link)}">'
-            f"{_duration(json_at(post, *layout.video_duration))}</a></p>"
+            f"{_duration(json_at(post, _VIDEO_DURATION))}</a></p>"
         )
-    title = string(json_at(post, *layout.link_title))
-    domain = string(json_at(post, *layout.link_domain))
+    title = string(json_at(post, _LINK_TITLE))
+    domain = string(json_at(post, _LINK_DOMAIN))
     if kind == "link_share" and (title or domain):
         lines = [f"<strong>{html.escape(title)}</strong>"] if title else []
         lines += [html.escape(domain)] if domain else []
         parts.append(f"<p>{'<br>'.join(lines)}</p>")
     if shared is not None:
-        inner = (
-            [description_html(m)]
-            if (m := string(json_at(shared, *layout.text)))
-            else []
-        )
-        if picture := https(json_at(shared, *layout.photo)):
+        inner = [description_html(m)] if (m := string(json_at(shared, _TEXT))) else []
+        if picture := https(json_at(shared, _PHOTO)):
             inner.append(_img(picture))
         if inner:
             author = html.escape(string(shared.get("actorName")) or "Shared post")

@@ -13,7 +13,6 @@ import hashlib
 import logging
 import sqlite3
 from datetime import UTC, datetime
-from functools import partial
 from typing import Any, Literal, LiteralString, NamedTuple
 
 from fastapi import APIRouter, Request, Response
@@ -528,9 +527,7 @@ async def discover(
         # Before fetching: a source already added needs no fetch to be refused.
         _refuse_existing(db, kind, url, source_id)
         try:
-            found = await request.app.state.site_fixes.read(
-                partial(kind.discover, request.app.state.fetcher, url)
-            )
+            found = await kind.discover(request.app.state.fetcher, url)
         except NeedsBrowser as error:
             found = await _browsed(request.app.state, error)
         if isinstance(found, Feed):
@@ -557,9 +554,8 @@ async def _browsed(state: State, needed: NeedsBrowser) -> Feed:
     Problem or SourceError."""
     if state.browser.availability is not Availability.READY:
         raise Problem(503, "site_needs_browser", str(needed)) from needed
-    browse = partial(needed.browse, state.browser, state.db.writer, BROWSER_WAIT)
     try:
-        return await state.site_fixes.read(browse)
+        return await needed.browse(state.browser, state.db.writer, BROWSER_WAIT)
     except BrowserError as error:
         if error.code == "busy":
             raise Problem(

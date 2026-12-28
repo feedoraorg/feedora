@@ -27,6 +27,9 @@ from feedora.sources.kinds import (
 # 2004, when the oldest of these sites opened, and 2100.
 _FIRST_POST = 1_072_915_200
 _LAST_POST = 4_102_444_800
+# How many times what precedes a page's data is looked for in it: many times
+# what a page holds, few enough that a text found everywhere costs nothing.
+MAX_FOUND = 1000
 
 
 def on_hosts(url: str, hosts: Collection[str]) -> bool:

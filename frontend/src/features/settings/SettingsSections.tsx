@@ -190,18 +190,6 @@ export function SectionContent({
 							/>
 						)}
 					</Row>
-					<Row
-						label={t("settings.siteFixes")}
-						help={t("settings.siteFixesHelp")}
-					>
-						{(labels) => (
-							<Switch
-								{...labels}
-								isSelected={settings.site_fixes}
-								onChange={(site_fixes) => onChange({ site_fixes })}
-							/>
-						)}
-					</Row>
 				</Group>
 				<Group
 					title={t("filters.title")}

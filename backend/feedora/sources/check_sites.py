@@ -29,22 +29,18 @@ from feedora.core.config import Config
 from feedora.core.db import start_database
 from feedora.core.http import Fetched, Fetcher, FetchError, Purpose
 from feedora.core.problems import Problem
-from feedora.sources import layouts
 from feedora.sources.kinds import (
     Feed,
     FeedLink,
     NeedsBrowser,
     NoFeedFound,
     NotAFeed,
-    PageChanged,
     SourceError,
     SourceKind,
     SourceRefused,
     SourceUnreachable,
 )
-from feedora.sources.layouts import parse_layouts
 from feedora.sources.registry import BY_NAME, kind_for
-from feedora.sources.site_fixes import download
 from feedora.sources.supported import SITES
 from feedora.sources.youtube import YOUTUBE
 from feedora.sources.youtube_transcripts import transcript
@@ -152,7 +148,7 @@ async def check(probe: Probe, reach: Reach) -> Checked:
             kind = kind_for(probe.address)
             if kind.name != probe.kind:
                 return Checked(probe, "failed", f"read as {kind.name} now")
-            found, how = await _discover(kind, reach, probe.address)
+            found, how = await _preview(kind, reach, probe.address)
             if isinstance(found, list):
                 return Checked(probe, "ok", f"{len(found)} feeds to pick from")
             if not found.entries:
@@ -177,33 +173,11 @@ async def check(probe: Probe, reach: Reach) -> Checked:
         return Checked(probe, "failed", f"{type(error).__name__}: {error}")
 
 
-async def _discover(
-    kind: SourceKind, reach: Reach, address: str
-) -> tuple[Feed | list[FeedLink], str]:
-    """The kind's Preview, through the browser for a page that comes empty,
-    once more with the layouts feedora.org has when the shipped ones don't
-    read the page, and a word for the report then."""
-    fetcher = reach.fetcher
-    try:
-        return await _preview(kind, reach, address)
-    except PageChanged:
-        try:
-            layouts.use_downloaded(parse_layouts(await download(fetcher)))
-        except (FetchError, ValueError):
-            pass
-        else:
-            try:
-                found, how = await _preview(kind, reach, address)
-                return found, f"{how}, with a site fix"
-            finally:
-                # The next site is read by what this version has first.
-                layouts.use_downloaded(None)
-        raise
-
-
 async def _preview(
     kind: SourceKind, reach: Reach, address: str
 ) -> tuple[Feed | list[FeedLink], str]:
+    """The kind's Preview, through the browser for a page that comes empty,
+    and a word for the report then."""
     try:
         return await kind.discover(reach.fetcher, address), ""
     except NeedsBrowser as error:

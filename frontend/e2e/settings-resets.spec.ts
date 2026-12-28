@@ -112,10 +112,10 @@ test("Reset all settings resets the account's, then this device's choices", asyn
 	const dialog = page.getByRole("alertdialog", { name: "Reset all settings?" });
 	// A privacy choice isn't turned back on behind your back.
 	await expect(dialog).toHaveAccessibleDescription(
-		/These stay: the time zone, Fix sites automatically, Keep article text and Keep audio files, Use reading activity for recommendations,/,
+		/These stay: the time zone, Keep article text and Keep audio files, Use reading activity for recommendations,/,
 	);
 	await expect(group).toContainText(
-		"The time zone, Fix sites automatically, Keep article text, Keep audio" +
+		"The time zone, Keep article text, Keep audio" +
 			" files and Use reading" +
 			" activity stay.",
 	);
