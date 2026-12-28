@@ -2,7 +2,7 @@
 
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AddSourceButton } from "../features/sources/AddSourceButton";
 import {
 	NewTopicButton,
@@ -14,9 +14,14 @@ import { DisabledInDemo, WorksInDemo } from "./InDemo";
 const demo = vi.hoisted(() => ({ IS_DEMO: true }));
 vi.mock("../lib/demo", () => demo);
 
-beforeEach(() => {
-	demo.IS_DEMO = true;
-});
+// InDemo reads the build's mode itself, the buttons read IS_DEMO.
+function setDemo(isDemo: boolean) {
+	demo.IS_DEMO = isDemo;
+	vi.stubEnv("MODE", isDemo ? "demo" : "production");
+}
+
+beforeEach(() => setDemo(true));
+afterEach(() => vi.unstubAllEnvs());
 
 const button = (label: string) => createElement(Button, null, label);
 const disabled = (node: ReactNode) =>
@@ -40,7 +45,7 @@ test("a control that works in the demo keeps its own state", () => {
 });
 
 test("Feedora itself greys nothing out and says nothing", () => {
-	demo.IS_DEMO = false;
+	setDemo(false);
 	const node = DisabledInDemo({ note: "Why", children: button("Fetch now") });
 	expect(disabled(node)).toBe(false);
 	expect(renderToStaticMarkup(node)).not.toContain("Why");
@@ -53,6 +58,6 @@ test("the buttons that add sources and topics are greyed out in the demo only", 
 		disabled(createElement(SuggestTopicsButton, { count: 2 })),
 	];
 	expect(greyed()).toEqual([true, true, true]);
-	demo.IS_DEMO = false;
+	setDemo(false);
 	expect(greyed()).toEqual([false, false, false]);
 });
