@@ -63,7 +63,8 @@ jobs:
           # The app runs as user 1000, which a runner's user may not be: a
           # container changes the data's owner, with no sudo needed.
           docker run --rm -v "$RUNNER_TEMP/data:/data" alpine chown -R 1000:1000 /data
-          docker run -d --name "$CONTAINER" -p 127.0.0.1:18080:8080 -v "$RUNNER_TEMP/data:/data" \
+          # The runner keeps old images: `edge` moves, so always take the newest.
+          docker run -d --pull always --name "$CONTAINER" -p 127.0.0.1:18080:8080 -v "$RUNNER_TEMP/data:/data" \
             -e FEEDORA_PUBLIC_URL=http://127.0.0.1:18080 "ghcr.io/feedoraorg/feedora:${TAG#v}"
           for _ in $(seq 60); do
             curl -fsS -o /dev/null http://127.0.0.1:18080/ && exit 0
