@@ -293,6 +293,46 @@ test("? and the sidebar link open the shortcuts, ? closes them", async ({
 	await expect(help).toBeHidden();
 });
 
+test("the switch in the list turns single-key shortcuts off on this device", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, KEYS);
+	await serveItems(page);
+	await page.goto("/");
+	await expect(list(page).getByRole("link")).toHaveCount(3);
+	await page.keyboard.press("?");
+	const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+	const single = help.getByRole("switch", { name: "Single-key shortcuts" });
+	await expect(single).toBeChecked();
+	await help.getByText("Single-key shortcuts", { exact: true }).click();
+	await expect(single).not.toBeChecked();
+	await settled(page);
+	await page.screenshot({ path: test.info().outputPath("shortcuts-off.png") });
+	// `?` closes the list no more; Escape does.
+	await page.keyboard.press("?");
+	await expect(help).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(help).toBeHidden();
+
+	await page.reload();
+	await expect(list(page).getByRole("link")).toHaveCount(3);
+	await page.keyboard.press("?");
+	await page.keyboard.press("/");
+	await expect(
+		page.getByRole("searchbox", { name: "Search articles" }),
+	).not.toBeFocused();
+	await expect(help).toBeHidden();
+
+	// The sidebar's link still opens the list, to turn them on again.
+	await page.getByRole("button", { name: "Keyboard shortcuts" }).click();
+	await help.getByText("Single-key shortcuts", { exact: true }).click();
+	await page.keyboard.press("?");
+	await expect(help).toBeHidden();
+	await page.keyboard.press("?");
+	await expect(help).toBeVisible();
+});
+
 test("/ puts the focus in the search box, also from the drawer", async ({
 	page,
 	isMobile,

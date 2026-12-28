@@ -892,6 +892,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "Atajos de teclado",
+	"shortcuts.singleKey": "Atajos de una sola tecla",
+	"shortcuts.singleKeyHelp": "Desactívalos si dictas texto o pulsas teclas sin querer. Intro y Esc siguen funcionando. Se elige en este dispositivo.",
 	"shortcuts.or": "o",
 	"shortcuts.group.navigation": "Navegación",
 	"shortcuts.group.article": "Artículo",

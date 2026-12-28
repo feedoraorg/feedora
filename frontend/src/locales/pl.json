@@ -976,6 +976,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "Skróty klawiszowe",
+	"shortcuts.singleKey": "Skróty jednoklawiszowe",
+	"shortcuts.singleKeyHelp": "Wyłącz je, jeśli dyktujesz tekst lub przypadkowo naciskasz klawisze. Enter i Esc nadal działają. Wybierane na tym urządzeniu.",
 	"shortcuts.or": "lub",
 	"shortcuts.group.navigation": "Nawigacja",
 	"shortcuts.group.article": "Artykuł",

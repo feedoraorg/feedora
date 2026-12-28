@@ -892,6 +892,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "Scorciatoie da tastiera",
+	"shortcuts.singleKey": "Scorciatoie a tasto singolo",
+	"shortcuts.singleKeyHelp": "Disattivale se detti il testo o premi tasti per sbaglio. Invio ed Esc continuano a funzionare. Scelto su questo dispositivo.",
 	"shortcuts.or": "o",
 	"shortcuts.group.navigation": "Navigazione",
 	"shortcuts.group.article": "Articolo",

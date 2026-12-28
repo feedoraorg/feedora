@@ -892,6 +892,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "Sneltoetsen",
+	"shortcuts.singleKey": "Sneltoetsen met één toets",
+	"shortcuts.singleKeyHelp": "Zet ze uit als je tekst dicteert of per ongeluk toetsen indrukt. Enter en Esc blijven werken. Gekozen op dit apparaat.",
 	"shortcuts.or": "of",
 	"shortcuts.group.navigation": "Navigatie",
 	"shortcuts.group.article": "Artikel",

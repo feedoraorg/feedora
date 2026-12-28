@@ -69,6 +69,30 @@ export const SHORTCUTS = {
 
 export type ShortcutId = keyof typeof SHORTCUTS;
 
+const OFF_KEY = "feedora.shortcuts";
+// What was chosen when the browser blocks storage.
+let isOn = true;
+
+/** Whether the single-key shortcuts run on this device: a person who
+    dictates or presses keys by accident can turn them off (WCAG 2.1.4). */
+export function areShortcutsOn(): boolean {
+	try {
+		return localStorage.getItem(OFF_KEY) !== "off";
+	} catch {
+		return isOn;
+	}
+}
+
+export function setShortcutsOn(on: boolean): void {
+	isOn = on;
+	try {
+		if (on) localStorage.removeItem(OFF_KEY);
+		else localStorage.setItem(OFF_KEY, "off");
+	} catch {
+		// Kept until the page closes.
+	}
+}
+
 const IDS = Object.keys(SHORTCUTS) as ShortcutId[];
 
 // What a keyboard of another alphabet types, such as Cyrillic or Arabic, or
@@ -87,15 +111,15 @@ function typedKey({ key, code, shiftKey }: KeyboardEvent): string {
 	return shiftKey ? key.toUpperCase() : key.toLowerCase();
 }
 
-/** The shortcut a key press runs, if any. Enter on a link or button is that
-    control's own. */
+/** The shortcut a key press runs, if any: Enter alone once they are turned
+    off. Enter on a link or button is that control's own. */
 export function shortcutOf(event: KeyboardEvent): ShortcutId | null {
 	if (!isShortcutPress(event)) return null;
 	const key = typedKey(event);
 	if (key === "Enter") {
 		const target = event.target as Partial<Element> | null;
 		if (target?.closest?.("a, button, [role], [tabindex]")) return null;
-	}
+	} else if (!areShortcutsOn()) return null;
 	return (
 		IDS.find((id) => {
 			const shortcut: Shortcut = SHORTCUTS[id];

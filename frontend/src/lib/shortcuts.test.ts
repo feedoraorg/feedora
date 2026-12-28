@@ -3,9 +3,11 @@
 import { expect, test } from "vitest";
 import { hasMessage } from "./i18n";
 import {
+	areShortcutsOn,
 	keyName,
 	SHORTCUTS,
 	type ShortcutId,
+	setShortcutsOn,
 	shortcutGroups,
 	shortcutHint,
 	shortcutOf,
@@ -127,4 +129,14 @@ test("the help groups the shortcuts in the table's order", () => {
 	]);
 	const ids: ShortcutId[] = groups.flatMap(([, ids]) => ids);
 	expect(ids).toEqual(Object.keys(SHORTCUTS));
+});
+
+test("turned off, only Enter still runs", () => {
+	setShortcutsOn(false);
+	expect(areShortcutsOn()).toBe(false);
+	expect(shortcutOf(press("j"))).toBe(null);
+	expect(shortcutOf(press("?", { shiftKey: true }))).toBe(null);
+	expect(shortcutOf(press("Enter"))).toBe("open");
+	setShortcutsOn(true);
+	expect(shortcutOf(press("j"))).toBe("next");
 });

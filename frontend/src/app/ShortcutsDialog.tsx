@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { Fragment, useEffect } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { t } from "../lib/i18n";
-import { keyName, SHORTCUTS, shortcutGroups } from "../lib/shortcuts";
+import {
+	areShortcutsOn,
+	keyName,
+	SHORTCUTS,
+	setShortcutsOn,
+	shortcutGroups,
+} from "../lib/shortcuts";
 import { Button } from "../ui/Button";
 import { Dialog, DialogActions } from "../ui/Dialog";
+import { Switch } from "../ui/Switch";
 import styles from "./ShortcutsDialog.module.css";
 
 const GROUPS = shortcutGroups();
@@ -14,8 +21,9 @@ export type ShortcutsDialogProps = {
 	onOpenChange: (isOpen: boolean) => void;
 };
 
-/** The keyboard shortcuts by group, from the shortcut table. Escape, `?` or
-    a click outside closes it. */
+/** The keyboard shortcuts by group, from the shortcut table, and the switch
+    that turns them off on this device. Escape, `?` or a click outside closes
+    it. */
 export function ShortcutsDialog({
 	isOpen,
 	onOpenChange,
@@ -27,6 +35,7 @@ export function ShortcutsDialog({
 			const { key, ctrlKey, altKey, metaKey, repeat, isComposing } = event;
 			if (
 				key !== "?" ||
+				!areShortcutsOn() ||
 				ctrlKey ||
 				altKey ||
 				metaKey ||
@@ -51,6 +60,7 @@ export function ShortcutsDialog({
 		>
 			{(close) => (
 				<>
+					<SingleKeySwitch />
 					<div className={styles.groups}>
 						{GROUPS.map(([group, ids]) => (
 							<section key={group}>
@@ -81,5 +91,26 @@ export function ShortcutsDialog({
 				</>
 			)}
 		</Dialog>
+	);
+}
+
+function SingleKeySwitch() {
+	const [isOn, setOn] = useState(areShortcutsOn);
+	return (
+		<div>
+			<Switch
+				isSelected={isOn}
+				onChange={(on) => {
+					setShortcutsOn(on);
+					setOn(on);
+				}}
+				aria-describedby="single-key-help"
+			>
+				{t("shortcuts.singleKey")}
+			</Switch>
+			<p id="single-key-help" className={styles.help}>
+				{t("shortcuts.singleKeyHelp")}
+			</p>
+		</div>
 	);
 }

@@ -850,6 +850,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first}{next}",
 	"shortcuts.title": "キーボードショートカット",
+	"shortcuts.singleKey": "1 つのキーのショートカット",
+	"shortcuts.singleKeyHelp": "音声入力を使う場合や、誤ってキーを押すことがある場合はオフにしてください。Enter と Esc は引き続き使えます。このデバイスで選択します。",
 	"shortcuts.or": "または",
 	"shortcuts.group.navigation": "移動",
 	"shortcuts.group.article": "記事",

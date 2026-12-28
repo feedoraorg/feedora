@@ -851,6 +851,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first}{next}",
 	"shortcuts.title": "键盘快捷键",
+	"shortcuts.singleKey": "单键快捷键",
+	"shortcuts.singleKeyHelp": "如果你用语音输入文字，或容易误按按键，请将其关闭。Enter 和 Esc 仍然有效。在此设备上设置。",
 	"shortcuts.or": "或",
 	"shortcuts.group.navigation": "导航",
 	"shortcuts.group.article": "文章",

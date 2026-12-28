@@ -976,6 +976,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "Сочетания клавиш",
+	"shortcuts.singleKey": "Сочетания из одной клавиши",
+	"shortcuts.singleKeyHelp": "Отключите их, если диктуете текст или случайно нажимаете клавиши. Enter и Esc продолжат работать. Выбирается на этом устройстве.",
 	"shortcuts.or": "или",
 	"shortcuts.group.navigation": "Навигация",
 	"shortcuts.group.article": "Статья",

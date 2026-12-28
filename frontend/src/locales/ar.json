@@ -1060,6 +1060,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "اختصارات لوحة المفاتيح",
+	"shortcuts.singleKey": "اختصارات المفتاح الواحد",
+	"shortcuts.singleKeyHelp": "أوقفها إذا كنت تملي النص أو تضغط المفاتيح دون قصد. يظل Enter وEsc يعملان. يُختار على هذا الجهاز.",
 	"shortcuts.or": "أو",
 	"shortcuts.group.navigation": "التنقل",
 	"shortcuts.group.article": "المقال",

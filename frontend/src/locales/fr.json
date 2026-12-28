@@ -892,6 +892,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "Raccourcis clavier",
+	"shortcuts.singleKey": "Raccourcis à une touche",
+	"shortcuts.singleKeyHelp": "Désactivez-les si vous dictez du texte ou appuyez sur des touches par erreur. Entrée et Échap fonctionnent toujours. Choisi sur cet appareil.",
 	"shortcuts.or": "ou",
 	"shortcuts.group.navigation": "Navigation",
 	"shortcuts.group.article": "Article",

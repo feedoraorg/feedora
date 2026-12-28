@@ -892,6 +892,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "Atalhos de teclado",
+	"shortcuts.singleKey": "Atalhos de uma tecla",
+	"shortcuts.singleKeyHelp": "Desative se você dita texto ou aperta teclas sem querer. Enter e Esc continuam funcionando. Escolhido neste dispositivo.",
 	"shortcuts.or": "ou",
 	"shortcuts.group.navigation": "Navegação",
 	"shortcuts.group.article": "Artigo",

@@ -892,6 +892,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "Kortkommandon",
+	"shortcuts.singleKey": "Kortkommandon med en tangent",
+	"shortcuts.singleKeyHelp": "Stäng av dem om du dikterar text eller trycker på tangenter av misstag. Retur och Esc fungerar fortfarande. Väljs på den här enheten.",
 	"shortcuts.or": "eller",
 	"shortcuts.group.navigation": "Navigering",
 	"shortcuts.group.article": "Artikel",

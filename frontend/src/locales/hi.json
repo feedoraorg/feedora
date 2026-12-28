@@ -892,6 +892,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "कीबोर्ड शॉर्टकट",
+	"shortcuts.singleKey": "एक कुंजी वाले शॉर्टकट",
+	"shortcuts.singleKeyHelp": "अगर आप बोलकर लिखते हैं या गलती से कुंजियाँ दब जाती हैं, तो इन्हें बंद करें। Enter और Esc काम करते रहेंगे। इस डिवाइस पर चुना जाता है।",
 	"shortcuts.or": "या",
 	"shortcuts.group.navigation": "नेविगेशन",
 	"shortcuts.group.article": "लेख",

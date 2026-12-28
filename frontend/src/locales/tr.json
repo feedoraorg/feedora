@@ -892,6 +892,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "Klavye kısayolları",
+	"shortcuts.singleKey": "Tek tuşlu kısayollar",
+	"shortcuts.singleKeyHelp": "Metni dikte ediyorsanız veya tuşlara yanlışlıkla basıyorsanız kapatın. Enter ve Esc çalışmaya devam eder. Bu cihazda seçilir.",
 	"shortcuts.or": "veya",
 	"shortcuts.group.navigation": "Gezinme",
 	"shortcuts.group.article": "Makale",

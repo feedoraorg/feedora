@@ -850,6 +850,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "Pintasan keyboard",
+	"shortcuts.singleKey": "Pintasan satu tombol",
+	"shortcuts.singleKeyHelp": "Matikan jika Anda mendikte teks atau tidak sengaja menekan tombol. Enter dan Esc tetap berfungsi. Dipilih di perangkat ini.",
 	"shortcuts.or": "atau",
 	"shortcuts.group.navigation": "Navigasi",
 	"shortcuts.group.article": "Artikel",

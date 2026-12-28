@@ -936,6 +936,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "Klávesové zkratky",
+	"shortcuts.singleKey": "Jednoklávesové zkratky",
+	"shortcuts.singleKeyHelp": "Vypněte je, pokud text diktujete nebo mačkáte klávesy omylem. Enter a Esc fungují dál. Volí se na tomto zařízení.",
 	"shortcuts.or": "nebo",
 	"shortcuts.group.navigation": "Navigace",
 	"shortcuts.group.article": "Článek",

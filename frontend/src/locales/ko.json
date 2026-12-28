@@ -850,6 +850,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "키보드 단축키",
+	"shortcuts.singleKey": "한 글자 단축키",
+	"shortcuts.singleKeyHelp": "음성으로 입력하거나 실수로 키를 누르는 경우 끄세요. Enter와 Esc는 계속 작동합니다. 이 기기에서 선택합니다.",
 	"shortcuts.or": "또는",
 	"shortcuts.group.navigation": "이동",
 	"shortcuts.group.article": "기사",

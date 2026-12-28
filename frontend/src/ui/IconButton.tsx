@@ -11,7 +11,11 @@ import {
 	TooltipTrigger,
 } from "react-aria-components";
 import { t } from "../lib/i18n";
-import { type ShortcutId, shortcutHint } from "../lib/shortcuts";
+import {
+	areShortcutsOn,
+	type ShortcutId,
+	shortcutHint,
+} from "../lib/shortcuts";
 import styles from "./IconButton.module.css";
 
 type IconProps = {
@@ -35,12 +39,20 @@ function WithTooltip({
 		<TooltipTrigger delay={600}>
 			{children}
 			<Tooltip className={styles.tooltip} offset={6}>
-				{shortcut
-					? t("keys.hint", { label, key: shortcutHint(shortcut) })
-					: label}
+				<TooltipText label={label} shortcut={shortcut} />
 			</Tooltip>
 		</TooltipTrigger>
 	);
+}
+
+/** Rendered when the tooltip opens, so it names the key only while it works. */
+function TooltipText({
+	label,
+	shortcut,
+}: Pick<IconProps, "label" | "shortcut">) {
+	return shortcut && areShortcutsOn()
+		? t("keys.hint", { label, key: shortcutHint(shortcut) })
+		: label;
 }
 
 export type IconButtonProps = Omit<

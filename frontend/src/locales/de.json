@@ -892,6 +892,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "Tastenkürzel",
+	"shortcuts.singleKey": "Tastenkürzel mit nur einer Taste",
+	"shortcuts.singleKeyHelp": "Schalte sie aus, wenn du Text diktierst oder versehentlich Tasten drückst. Eingabe und Esc funktionieren weiter. Auf diesem Gerät gewählt.",
 	"shortcuts.or": "oder",
 	"shortcuts.group.navigation": "Navigation",
 	"shortcuts.group.article": "Artikel",

@@ -850,6 +850,8 @@
 	"keys.hint": "{label} · {key}",
 	"sentences.join": "{first} {next}",
 	"shortcuts.title": "Phím tắt",
+	"shortcuts.singleKey": "Phím tắt một phím",
+	"shortcuts.singleKeyHelp": "Tắt nếu bạn đọc chính tả hoặc hay nhấn nhầm phím. Enter và Esc vẫn hoạt động. Được chọn trên thiết bị này.",
 	"shortcuts.or": "hoặc",
 	"shortcuts.group.navigation": "Điều hướng",
 	"shortcuts.group.article": "Bài viết",
