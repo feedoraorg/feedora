@@ -29,7 +29,7 @@ DEFAULTS = {
     "summary_detail": "short",
     "automatic_summaries_per_day": 50,
     "topic_suggestions_auto": False,
-    "article_pictures": False,
+    "article_pictures": True,
     "site_fixes": True,
     "time_zone": None,
     "automatic_language": None,
@@ -324,7 +324,7 @@ def test_reset_all_settings_keeps_the_time_zone_retention_and_internal_keys(
             "time_zone": "Europe/Paris",
             "summary_detail": "long",
             "automatic_summaries_per_day": 10,
-            "article_pictures": True,
+            "article_pictures": False,
             "site_fixes": False,
             "interface_language": "fr",
             "region": "FR",
@@ -377,7 +377,7 @@ def test_reset_all_settings_keeps_the_time_zone_retention_and_internal_keys(
         (None, "site_fixes", "false"),
         (None, "time_zone", '"Europe/Paris"'),
     ]
-    assert sorted(woken) == ["auto-summary", "fetch"]
+    assert sorted(woken) == ["auto-summary", "fetch", "pictures"]
 
 
 def test_reset_all_settings_keeps_reading_activity_off(run, app, asgi_get):

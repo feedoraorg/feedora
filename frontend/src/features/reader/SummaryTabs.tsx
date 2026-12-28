@@ -11,7 +11,6 @@ import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { SparklesIcon } from "../../ui/icons/icons";
 import { type TabItem, Tabs } from "../../ui/Tabs";
-import { useStoredValue } from "../list/filter";
 import type { ListenTarget } from "../listen/start";
 import {
 	SetupLinks,
@@ -24,41 +23,10 @@ import styles from "./Reader.module.css";
 
 export type SummaryTab = "summary" | "discussion";
 
-const TAB_KEY = "feedora.summaryTab";
-// Before the tabs: the extras row's open chip, and before it the summary
-// card's fold.
-const EXTRAS_KEY = "feedora.extras";
-const OLD_KEYS = [EXTRAS_KEY, "feedora.summary.collapsed"];
-
-function storedTab(): string {
-	try {
-		return (
-			localStorage.getItem(TAB_KEY) ??
-			(localStorage.getItem(EXTRAS_KEY) === "discussion"
-				? "discussion"
-				: "summary")
-		);
-	} catch {
-		return "summary";
-	}
-}
-
-/** The tab chosen last on this device (Summary at first), and the one
-    chosen on this article, which the summaries written don't override. */
+/** The tab chosen on this article: null, its first one, until then. */
 export function useSummaryTab() {
-	const [stored, setStored] = useStoredValue(TAB_KEY, storedTab);
-	const [picked, setPicked] = useState<SummaryTab | null>(null);
-	return {
-		last: (stored === "discussion" ? "discussion" : "summary") as SummaryTab,
-		picked,
-		pick: (tab: SummaryTab) => {
-			setPicked(tab);
-			setStored(tab);
-			try {
-				for (const key of OLD_KEYS) localStorage.removeItem(key);
-			} catch {}
-		},
-	};
+	const [picked, pick] = useState<SummaryTab | null>(null);
+	return { picked, pick };
 }
 
 type Summarize = ReturnType<typeof useSummarize>;
@@ -69,6 +37,7 @@ type Summarize = ReturnType<typeof useSummarize>;
     actions fit one line on a phone. A written summary shows whole, with
     its Listen and Regenerate at the row's end; a tab with nothing yet
     offers Summarize on its own row, under the article's estimate.
+    An article opens on its first tab, whichever was chosen on another.
     Selecting a tab never calls a model. */
 export function SummaryTabs({
 	item,
@@ -125,13 +94,7 @@ export function SummaryTabs({
 	}
 	const [first] = tabs;
 	if (!first) return null;
-	const ids = tabs.map((each) => each.id);
-	let selected = tab.picked ?? tab.last;
-	if (!ids.includes(selected)) selected = first.id;
-	// Unless chosen here, the tab with a summary rather than an empty one.
-	if (!tab.picked && !has[selected]) {
-		selected = ids.find((id) => has[id]) ?? selected;
-	}
+	const selected = tabs.find(({ id }) => id === tab.picked)?.id ?? first.id;
 	const site =
 		item.sources.find((source) => source.comments_site)?.comments_site ??
 		undefined;

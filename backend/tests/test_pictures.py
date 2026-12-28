@@ -299,8 +299,8 @@ class World:
         entry = Entry(f"g{n}", f"https://example.com/{n}", f"A{n}", picture=picture)
         return store_entry(self.db, self.source, entry, seen).item_id
 
-    def turn_on(self) -> None:
-        save_settings(self.db, 1, SettingsChange(article_pictures=True))
+    def turn_off(self) -> None:
+        save_settings(self.db, 1, SettingsChange(article_pictures=False))
 
     def answer(self, request: httpx2.Request) -> httpx2.Response:
         self.asked.append(str(request.url))
@@ -322,6 +322,7 @@ class World:
 
 def test_the_loop_does_nothing_while_article_pictures_is_off(tmp_path):
     world = World(tmp_path)
+    world.turn_off()
     world.article(1, "https://i.example.com/1.jpg")
 
     done = world.run()
@@ -333,7 +334,6 @@ def test_the_loop_does_nothing_while_article_pictures_is_off(tmp_path):
 
 def test_the_loop_keeps_each_picture_shrunk_and_a_failure_as_none(tmp_path):
     world = World(tmp_path)
-    world.turn_on()
     good = world.article(1, "https://a.example.com/1.jpg")
     missing = world.article(2, "https://b.example.com/2.jpg")
     small = world.article(3, "https://c.example.com/3.jpg")
@@ -368,7 +368,6 @@ def test_the_loop_keeps_each_picture_shrunk_and_a_failure_as_none(tmp_path):
 
 def test_a_host_left_alone_keeps_its_pictures_waiting(tmp_path, monkeypatch):
     world = World(tmp_path)
-    world.turn_on()
     world.article(1, "https://paused.example.com/1.jpg")
 
     async def left_alone(self, url, purpose, **options):
@@ -405,7 +404,6 @@ def test_an_animated_or_turned_picture_gives_its_first_frame_upright():
 
 def test_a_hidden_article_gets_no_picture(tmp_path):
     world = World(tmp_path)
-    world.turn_on()
     hidden = world.article(1, "https://a.example.com/1.jpg")
     hide(world.db, hidden)
 
@@ -416,7 +414,6 @@ def test_a_hidden_article_gets_no_picture(tmp_path):
 
 def test_an_emails_picture_is_never_fetched_in_the_background(tmp_path):
     world = World(tmp_path)
-    world.turn_on()
     email = Entry("g1", "mid:1@news.example.com", "Issue 1")
     item_id = store_entry(world.db, world.source, email, NOW).item_id
     text = Text("feed", "![Cover](https://a.example.com/you.jpg)")
@@ -433,7 +430,6 @@ def test_the_loop_takes_the_last_7_days_newest_first_a_few_of_a_host_at_once(
     tmp_path,
 ):
     world = World(tmp_path)
-    world.turn_on()
     old = world.article(0, "https://old.example.com/0.jpg", NOW - timedelta(days=8))
     many = [
         world.article(n, f"https://one.example.com/{n}.jpg", NOW + timedelta(minutes=n))

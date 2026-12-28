@@ -279,9 +279,7 @@ test("Summarize discussion streams into its panel, beside the article's", async 
 	expect(asked()).toBe(1);
 });
 
-test("the tab chosen last opens next, unless only the other has a summary", async ({
-	page,
-}) => {
+test("an article always opens on its Article tab", async ({ page }) => {
 	await serve(page, {
 		...ITEM,
 		summary: SUMMARY,
@@ -290,18 +288,19 @@ test("the tab chosen last opens next, unless only the other has a summary", asyn
 	await page.goto("/item/1");
 	await expect(summaryCard(page).getByText(SUMMARY.tldr)).toBeVisible();
 	await discussionTab(page).click();
-	await page.reload();
-	await expect(discussionTab(page)).toHaveAttribute("aria-selected", "true");
 	await expect(discussionPart(page).getByRole("listitem")).toHaveCount(3);
 
-	// Discussion chosen last, but only the article is summarized here.
-	await page.unrouteAll({ behavior: "ignoreErrors" });
-	await serve(page, { ...ITEM, summary: SUMMARY });
+	// The tab chosen before is not kept.
+	const article = reader(page).getByRole("tab", { name: "Article" });
 	await page.reload();
-	await expect(
-		reader(page).getByRole("tab", { name: "Article" }),
-	).toHaveAttribute("aria-selected", "true");
+	await expect(article).toHaveAttribute("aria-selected", "true");
 	await expect(summaryCard(page).getByText(SUMMARY.tldr)).toBeVisible();
+
+	// Nor does a discussion summary alone select its tab.
+	await page.unrouteAll({ behavior: "ignoreErrors" });
+	await serve(page, { ...ITEM, discussion_summary: DISCUSSION });
+	await page.reload();
+	await expect(article).toHaveAttribute("aria-selected", "true");
 });
 
 test("Summarize selects the Summary tab and writes the article's", async ({
@@ -318,7 +317,7 @@ test("Summarize selects the Summary tab and writes the article's", async ({
 		}),
 	);
 	await page.goto("/item/1");
-	// Only the discussion is summarized: its tab opens.
+	await discussionTab(page).click();
 	await expect(discussionTab(page)).toHaveAttribute("aria-selected", "true");
 	await page
 		.getByRole("toolbar", { name: "Article actions" })

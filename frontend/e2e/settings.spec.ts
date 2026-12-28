@@ -290,21 +290,23 @@ test("a section's name, its groups' names and their rows read in three steps", a
 	await expect(card).not.toHaveCSS("border-top-color", red);
 });
 
-test("Article pictures is one switch for the account", async ({ page }) => {
+test("Article pictures is one switch for the account, on by default", async ({
+	page,
+}) => {
 	await page.setViewportSize(DESKTOP);
 	const changes = await open(page, "/settings#appearance");
 	const pictures = page.getByRole("switch", { name: "Article pictures" });
-	await expect(pictures).not.toBeChecked();
-	await pictures.press("Space");
 	await expect(pictures).toBeChecked();
+	await pictures.press("Space");
+	await expect(pictures).not.toBeChecked();
 	await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-	await expect.poll(() => changes).toEqual([{ article_pictures: true }]);
+	await expect.poll(() => changes).toEqual([{ article_pictures: false }]);
 
 	// A stored choice shows as it is.
 	await open(page, "/settings#appearance", {
-		settings: { article_pictures: true },
+		settings: { article_pictures: false },
 	});
-	await expect(pictures).toBeChecked();
+	await expect(pictures).not.toBeChecked();
 });
 
 test("Fix sites automatically is on until it is switched off", async ({
@@ -659,7 +661,7 @@ test("a change the server refuses is undone and reported", async ({ page }) => {
 	await expect(page.getByRole("alertdialog")).toContainText(
 		"Couldn't save the setting.",
 	);
-	await expect(pictures).not.toBeChecked();
+	await expect(pictures).toBeChecked();
 });
 
 test("a change made offline is undone at once, and never sent", async ({
@@ -668,14 +670,14 @@ test("a change made offline is undone at once, and never sent", async ({
 	await page.setViewportSize(DESKTOP);
 	const changes = await open(page, "/settings#appearance");
 	const pictures = page.getByRole("switch", { name: "Article pictures" });
-	await expect(pictures).not.toBeChecked();
+	await expect(pictures).toBeChecked();
 	await goOffline(page);
 	await pictures.press("Space");
 	await expect(page.getByText("Can't reach Feedora")).toBeVisible();
-	await expect(pictures).not.toBeChecked();
+	await expect(pictures).toBeChecked();
 
 	await goOnline(page);
-	await expect(pictures).not.toBeChecked();
+	await expect(pictures).toBeChecked();
 	expect(changes).toEqual([]);
 });
 
@@ -713,6 +715,6 @@ test("a refused change leaves a later one in place", async ({ page }) => {
 	await expect(page.getByRole("alertdialog")).toContainText(
 		"Couldn't save the setting.",
 	);
-	await expect(pictures).not.toBeChecked();
+	await expect(pictures).toBeChecked();
 	await expect(format).toContainText("24-hour");
 });

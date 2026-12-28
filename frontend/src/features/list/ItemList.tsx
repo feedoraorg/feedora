@@ -209,9 +209,10 @@ export function Rows({
 	const canLoadMore = hasNextPage && !query.isFetchNextPageError && !isFetching;
 	const now = useMinuteClock();
 	const [isCompact] = useCompactRows();
-	// Article pictures: in comfortable rows only.
+	// Article pictures: in comfortable rows only. On until the settings load, as
+	// by default, so that rows don't grow then.
 	const showsPictures =
-		useSettings().data?.article_pictures === true && !isCompact;
+		useSettings().data?.article_pictures !== false && !isCompact;
 	const onSwipe = useSwipeActions();
 	const end = useRef<HTMLDivElement>(null);
 	const rows = useRef<HTMLOListElement>(null);

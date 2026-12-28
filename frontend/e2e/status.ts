@@ -80,7 +80,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	summary_detail: "short",
 	automatic_summaries_per_day: 50,
 	topic_suggestions_auto: false,
-	article_pictures: false,
+	article_pictures: true,
 	site_fixes: true,
 	time_zone: null,
 	// The language Automatic chooses in the tests' en-US browser.

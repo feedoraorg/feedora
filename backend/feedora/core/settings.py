@@ -175,7 +175,7 @@ class Settings(BaseModel):
     topic_suggestions_auto: bool = False
     # A picture in each Comfortable list row that has one (items/pictures.py);
     # the server downloads them, so it is the whole instance's.
-    article_pictures: bool = False
+    article_pictures: bool = True
     # When X or Facebook changes its page, its new layout is downloaded from
     # feedora.org (sources/site_fixes.py).
     site_fixes: bool = True
@@ -390,6 +390,7 @@ async def reset_settings(request: Request, session: SignedIn) -> Settings:
     state = request.app.state
     db = state.db.writer
     interval = fetch_interval(db)
+    had_pictures = article_pictures(db)
     keys = sorted(frozenset(Settings.model_fields) - KEPT_BY_RESET)
     now = datetime.now(UTC)
     with transaction(db):
@@ -402,6 +403,8 @@ async def reset_settings(request: Request, session: SignedIn) -> Settings:
     after = read_settings(db, session.user_id)
     if fetch_interval(db) != interval:
         state.jobs.wake(FETCH_JOB)
+    if article_pictures(db) and not had_pictures:
+        state.jobs.wake(PICTURE_JOB)
     # The daily limit and the output language may have changed.
     state.jobs.wake(AUTO_SUMMARY_JOB)
     log.info("Settings reset to their defaults")

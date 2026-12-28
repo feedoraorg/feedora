@@ -207,9 +207,6 @@ test("Article pictures show at the end of comfortable rows that have one", async
 	await serveList(page, () =>
 		itemPage([row(1, { picture }), row(2), row(3, { picture: null })]),
 	);
-	await page.route("/api/settings", (route) =>
-		route.fulfill({ json: { ...DEFAULT_SETTINGS, article_pictures: true } }),
-	);
 	const asked: string[] = [];
 	await page.route("/api/items/*/picture*", (route) => {
 		asked.push(new URL(route.request().url()).pathname);
@@ -279,6 +276,9 @@ test("with nothing open, the list fills the content area, a long title running t
 test("without Article pictures, no row shows one", async ({ page }) => {
 	await serveList(page, () =>
 		itemPage([row(1, { picture: "/api/items/1/picture?v=1" })]),
+	);
+	await page.route("/api/settings", (route) =>
+		route.fulfill({ json: { ...DEFAULT_SETTINGS, article_pictures: false } }),
 	);
 	const settingsLoaded = page.waitForResponse("**/api/settings");
 	await page.goto("/");
