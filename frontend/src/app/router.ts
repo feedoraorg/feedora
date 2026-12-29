@@ -58,7 +58,8 @@ export function parseRoute(url: string): Route {
 	const [, base = "", item] =
 		pathname.match(/^(.*?)(?:\/item\/(\d+))?\/?$/) ?? [];
 	const [, view = "", id] = base.match(/^\/([a-z]+)(?:\/(\d+))?$/) ?? [];
-	if ([id, item].some((n) => n && !Number.isSafeInteger(Number(n))))
+	// Ids start at 1.
+	if ([id, item].some((n) => n && !(Number.isSafeInteger(Number(n)) && +n)))
 		return { view: "notFound" };
 	const itemId = item ? Number(item) : null;
 	if (base === "") return { view: "stream", itemId };

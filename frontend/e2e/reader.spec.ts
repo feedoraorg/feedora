@@ -331,6 +331,88 @@ test("Skip to the article takes the keyboard past the sidebar and the list", asy
 	else await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
+test("an article that can't be reached is asked for again ever more slowly, with Back and Try again meanwhile", async ({
+	page,
+}) => {
+	await page.clock.install();
+	await serveItems(page, [item(1)]);
+	let isUp = false;
+	let asked = 0;
+	// This route alone fails: the status answers.
+	await page.route("/api/items/1", (route) => {
+		if (route.request().method() !== "GET") return route.fallback();
+		asked++;
+		return isUp ? route.fallback() : route.abort("failed");
+	});
+	await page.goto("/item/1");
+	const article = reader(page);
+	const failure = article.getByRole("alert");
+	await expect(failure).toContainText("can't be reached");
+	expect(asked).toBe(2);
+	await page.clock.runFor(1_000);
+	expect(asked).toBe(2);
+	await page.clock.runFor(1_000);
+	await expect.poll(() => asked).toBe(3);
+	await page.clock.runFor(2_000);
+	expect(asked).toBe(3);
+
+	isUp = true;
+	const again = article.getByRole("button", { name: "Try again" });
+	await again.focus();
+	await page.keyboard.press("Enter");
+	// The button goes: its focus is on the article's title.
+	await expect(
+		article.getByRole("heading", { name: /Le noyau Linux/ }),
+	).toBeFocused();
+	await expect(failure).toHaveCount(0);
+	expect(asked).toBe(4);
+	await page.clock.runFor(120_000);
+	expect(asked).toBe(4);
+});
+
+test("Back and Escape leave an article that is gone or still loading", async ({
+	page,
+}) => {
+	await serveItems(page, [item(1)]);
+	await page.route("/api/items/1", () => {
+		// Never answered.
+	});
+	const list = page.getByRole("region", { name: "Articles" });
+	const back = reader(page).getByRole("button", { name: "Back to the list" });
+	const gone = reader(page).getByRole("heading", {
+		name: "This no longer exists.",
+	});
+	await page.goto("/item/88888");
+	await expect(gone).toBeVisible();
+	await expect(
+		reader(page).getByRole("button", { name: "Try again" }),
+	).toHaveCount(0);
+	await expectAccessibleInBothSchemes(page, {
+		include: '[aria-label="Article"]',
+	});
+	await page.getByRole("button", { name: "Skip to the article" }).focus();
+	await page.keyboard.press("Enter");
+	await expect(gone).toBeFocused();
+	await back.click();
+	await expect(page).toHaveURL("/");
+	await expect(list).toBeVisible();
+
+	await page.goto("/item/1");
+	await expect(back).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(page).toHaveURL("/");
+});
+
+test("the browser tab names the open article, then the list again", async ({
+	page,
+}) => {
+	await serveItems(page, [item(1, { title: "Linux 6.18" })]);
+	await page.goto("/item/1");
+	await expect(page).toHaveTitle("Linux 6.18 · Feedora");
+	await page.keyboard.press("Escape");
+	await expect(page).toHaveTitle("Stream · Feedora");
+});
+
 test("opening an article marks it read, and its row stays dimmed", async ({
 	page,
 	isMobile,

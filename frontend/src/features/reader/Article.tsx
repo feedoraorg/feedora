@@ -20,7 +20,6 @@ import { listOf, t } from "../../lib/i18n";
 import { PHONE, useMediaQuery } from "../../lib/media";
 import { useShortcut } from "../../lib/shortcuts";
 import { formatDate, readingMinutes } from "../../lib/time";
-import { Bar } from "../../ui/Bar";
 import { LinkButton } from "../../ui/Button";
 import { Notice } from "../../ui/Card";
 import {
@@ -36,7 +35,6 @@ import { useSettings } from "../settings/useSettings";
 import { SourceIcon } from "../sources/SourceIcon";
 import { sourceName, withSender } from "../sources/sources";
 import { useSources } from "../sources/useSources";
-import { isNetworkError } from "../status/status";
 import { outputTag } from "../summary/summary";
 import { useSummarize } from "../summary/useSummarize";
 import { ArticleTopics } from "../topics/ArticleTopics";
@@ -44,6 +42,7 @@ import { TranslationLine } from "../translation/TranslationLine";
 import { shownTranslation, writingDirection } from "../translation/translation";
 import { useTranslate } from "../translation/useTranslate";
 import { ArticleBody } from "./ArticleBody";
+import { ArticlePlaceholder } from "./ArticlePlaceholder";
 import {
 	ArticleToolbar,
 	PhoneBottomBar,
@@ -197,17 +196,26 @@ export function Article({
 	const onWhy = () => setAskingWhy(true);
 	useShortcut("why", item && !isAskingWhy ? onWhy : null);
 
+	// The focus the placeholder had, on Back or Try again, goes to the title.
+	const waitedFocus = useRef(false);
+	const isLoaded = item !== undefined;
+	useEffect(() => {
+		if (!isLoaded || !waitedFocus.current) return;
+		waitedFocus.current = false;
+		if (document.activeElement === document.body)
+			title.current?.focus({ preventScroll: true });
+	}, [isLoaded]);
+
 	if (!item) {
-		// A lost connection shows its banner and loads the article once back.
-		return query.isError && !isNetworkError(query.error) ? (
-			<div className={styles.content}>
-				<Notice role="alert" icon={<AlertIcon />}>
-					{query.error.message}
-				</Notice>
-			</div>
-		) : (
-			// The toolbar's place, so that nothing moves once the article loads.
-			<Bar />
+		return (
+			<ArticlePlaceholder
+				query={query}
+				route={route}
+				focus={focus}
+				onFocus={() => {
+					waitedFocus.current = true;
+				}}
+			/>
 		);
 	}
 	const [first, ...others] = item.sources;

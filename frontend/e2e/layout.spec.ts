@@ -507,6 +507,31 @@ test("the first Tab stop skips the sidebar to the page's content", async ({
 	).toHaveCount(0);
 });
 
+test("the address of a view that no longer exists has a title, which Skip to the content reaches", async ({
+	page,
+}) => {
+	await serveStatus(page);
+	await page.route(
+		(url) => url.pathname === "/api/items",
+		(route) =>
+			route.fulfill({
+				status: 404,
+				contentType: "application/problem+json",
+				json: { code: "not_found", detail: "Not found" },
+			}),
+	);
+	for (const path of ["/source/99", "/topic/99", "/saved/99", "/trending/99"]) {
+		await page.goto(path);
+		await expect(page).toHaveTitle("Page not found · Feedora");
+		await expect(page.getByText("This no longer exists.")).toBeVisible();
+	}
+	await page.getByRole("button", { name: "Skip to the content" }).focus();
+	await page.keyboard.press("Enter");
+	await expect(
+		page.getByRole("heading", { level: 1, name: "Page not found" }),
+	).toBeFocused();
+});
+
 test("a view picked in the drawer opens once the drawer is gone", async ({
 	page,
 }) => {

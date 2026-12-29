@@ -100,6 +100,8 @@ describe("parseRoute", () => {
 		"/sign-in/item/5",
 		"/source/99999999999999999999",
 		"/item/99999999999999999999",
+		"/item/0",
+		"/source/0",
 	])("%s is not found", (url) => {
 		expect(parseRoute(url)).toEqual({ view: "notFound" });
 	});

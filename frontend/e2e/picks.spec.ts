@@ -447,6 +447,76 @@ test("Cancel, Back and Escape in Pick articles… put the picks back as they wer
 	}
 });
 
+test("Pick articles… says when the picks can't be loaded, and tries again", async ({
+	page,
+}) => {
+	await serve(page);
+	let isUp = false;
+	await page.route("/api/picks", (route) =>
+		isUp || route.request().method() !== "GET"
+			? route.fallback()
+			: route.fulfill({
+					status: 503,
+					contentType: "application/problem+json",
+					json: { code: "internal", detail: "Down" },
+				}),
+	);
+	await page.goto("/digests/pick");
+	const again = page.getByRole("button", { name: "Try again" });
+	const box = page.getByRole("checkbox", { name: "Article 1" });
+	await expect(again).toBeVisible();
+	await expect(box).toBeDisabled();
+	// Nothing was ticked: Cancel leaves.
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await expect(page.getByRole("dialog", { name: "New digest" })).toBeVisible();
+
+	await page.goto("/digests/pick");
+	await expect(again).toBeVisible();
+	isUp = true;
+	await again.click();
+	await expect(box).toBeEnabled();
+	await expect(again).toHaveCount(0);
+});
+
+test("Pick articles… offers Try again when the next page can't be loaded, keeping the ticks", async ({
+	page,
+}) => {
+	const items = await serve(page);
+	let isUp = false;
+	await page.route(
+		(url) => url.pathname === "/api/items",
+		(route) => {
+			const cursor = new URL(route.request().url()).searchParams.get("cursor");
+			if (cursor && !isUp)
+				return route.fulfill({
+					status: 404,
+					contentType: "application/problem+json",
+					json: { code: "not_found", detail: "Not found" },
+				});
+			const shown = cursor ? items[1] : items[0];
+			return route.fulfill({
+				json: {
+					items: [row(shown)],
+					next_cursor: cursor ? null : "2",
+					newest: "n",
+				},
+			});
+		},
+	);
+	await page.goto("/digests/pick");
+	const first = page.getByRole("checkbox", { name: "Article 1" });
+	await expect(first).toBeEnabled();
+	await page.getByText("Article 1").click();
+	await expect(first).toBeChecked();
+	const again = page.getByRole("button", { name: "Try again" });
+	await expect(again).toBeVisible();
+	isUp = true;
+	await again.click();
+	await expect(page.getByRole("checkbox", { name: "Article 2" })).toBeVisible();
+	await expect(first).toBeChecked();
+	await expect(again).toHaveCount(0);
+});
+
 test("Picked's ⋯ opens Pick articles…, and Escape cancels into New digest", async ({
 	page,
 	isMobile,

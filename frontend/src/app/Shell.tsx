@@ -36,6 +36,7 @@ import { StatusBanners } from "../features/status/StatusBanners";
 import { useStatus } from "../features/status/useStatus";
 import { useTopics } from "../features/topics/topics";
 import { useTrend } from "../features/trends/trends";
+import { ApiError } from "../lib/api";
 import { IS_DEMO } from "../lib/demo";
 import { t } from "../lib/i18n";
 import { whenIdle } from "../lib/idle";
@@ -189,12 +190,16 @@ function Panes({ route }: { route: Route }) {
 		"itemId" in route && "itemId" in shown && listUrl(shown) !== listUrl(route)
 			? shown
 			: route;
-	const sources = useSources().data;
+	const sourcesQuery = useSources();
+	const sources = sourcesQuery.data;
 	// A digest being written shows in the reader pane, on a phone too.
 	const [isWriting, setWriting] = useState(false);
-	const savedSearches = useSavedSearches().data;
-	const topics = useTopics().data;
-	const categories = useCategories().data;
+	const savedQuery = useSavedSearches();
+	const savedSearches = savedQuery.data;
+	const topicsQuery = useTopics();
+	const topics = topicsQuery.data;
+	const categoriesQuery = useCategories();
+	const categories = categoriesQuery.data;
 	const statusQuery = useStatus();
 	const status = statusQuery.data;
 	const isSimilar = paneRoute.view === "similar";
@@ -204,9 +209,10 @@ function Panes({ route }: { route: Route }) {
 		staleTime: Infinity,
 	}).data?.title;
 	const isTrend = paneRoute.view === "trend";
-	const trendName = useTrend(isTrend ? paneRoute.id : 0, {
+	const trendQuery = useTrend(isTrend ? paneRoute.id : 0, {
 		enabled: isTrend,
-	}).data?.name;
+	});
+	const trendName = trendQuery.data?.name;
 	// The first launch, decided once the sources first load: with none, the
 	// stream is "Add your first sources" until the user starts reading or
 	// opens another view once there is a source.
@@ -221,7 +227,7 @@ function Panes({ route }: { route: Route }) {
 		isFirstLaunch === true &&
 		paneRoute.view === "stream" &&
 		paneRoute.itemId === null;
-	const name = welcome
+	const knownName = welcome
 		? t("firstSources.title")
 		: viewName(
 				paneRoute,
@@ -232,7 +238,25 @@ function Panes({ route }: { route: Route }) {
 				categories,
 				trendName,
 			);
-	useDocumentTitle(documentTitle(name, unreadCount(paneRoute, status)));
+	// Without a name once what names it has loaded, the view is gone. One just
+	// added is still being loaded.
+	const named = {
+		source: sourcesQuery,
+		saved: savedQuery,
+		topic: topicsQuery,
+		category: categoriesQuery,
+		trend: trendQuery,
+	};
+	const naming =
+		knownName === null && paneRoute.view in named
+			? named[paneRoute.view as keyof typeof named]
+			: null;
+	const isGone =
+		naming !== null &&
+		!naming.isFetching &&
+		(naming.isSuccess ||
+			(naming.error instanceof ApiError && naming.error.status === 404));
+	const name = isGone ? t("view.notFound") : knownName;
 	const sidebar = useSidebar(routeUrl(route));
 	// Back closes the drawer, as phone apps do (product.md, Back).
 	useBackWhileOpen(sidebar.isDrawerOpen, () => sidebar.setDrawerOpen(false));
@@ -500,6 +524,11 @@ function Panes({ route }: { route: Route }) {
 			className={styles.shell}
 			data-sidebar={sidebar.isCollapsed || isFocused ? "collapsed" : "shown"}
 		>
+			<PageTitle
+				name={name}
+				count={unreadCount(paneRoute, status)}
+				itemId={"itemId" in route ? route.itemId : null}
+			/>
 			<SkipLink onPress={() => focusFirst("main h1", ARTICLE_TITLE)}>
 				{t("skip.content")}
 			</SkipLink>
@@ -574,6 +603,23 @@ function paneArea(
 			</div>
 		</main>
 	);
+}
+
+/** The browser tab's title: the open article's once the reader has loaded
+    it, else the view's. A component of its own, so that a change of the
+    article doesn't render the whole shell. */
+function PageTitle({
+	name,
+	count,
+	itemId,
+}: {
+	name: string | null;
+	count: number;
+	itemId: number | null;
+}) {
+	const article = useItem(itemId ?? 0, { enabled: false }).data?.title;
+	useDocumentTitle(documentTitle(article ?? name, count));
+	return null;
 }
 
 function useDocumentTitle(title: string) {

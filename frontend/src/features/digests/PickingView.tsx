@@ -10,13 +10,15 @@ import { useLocale } from "react-aria-components";
 import type { ListView } from "../../app/boot";
 import { isMarkView } from "../../app/boot";
 import { onRequestError } from "../../app/queryClient";
-import { api } from "../../lib/api";
+import { ApiError, api } from "../../lib/api";
 import type { Picks } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useEscape, useShortcut } from "../../lib/shortcuts";
 import { timeAgo } from "../../lib/time";
 import { Button } from "../../ui/Button";
+import { Notice } from "../../ui/Card";
 import { Checkbox } from "../../ui/Checkbox";
+import { AlertIcon } from "../../ui/icons/icons";
 import { SearchField } from "../../ui/SearchField";
 import { type OptionGroup, Select } from "../../ui/Select";
 import { useListChoice } from "../list/filter";
@@ -75,18 +77,25 @@ export function PickingView({
 	// unticked since: Cancel's to put back.
 	const [found, setFound] = useState<Picks | null>(null);
 	const ticked = useRef(new Set<number>());
+	// Why the picks couldn't be loaded, until Try again asks once more.
+	const [loadError, setLoadError] = useState<string | null>(null);
 	useEffect(() => {
+		if (found || loadError !== null) return;
 		let isGone = false;
 		api("get", "/api/picks").then(
 			(picks) => isGone || setFound(picks),
-			() => {
-				// No Cancel: Done keeps the ticks, as before.
+			(error) => {
+				if (isGone) return;
+				onRequestError(error);
+				setLoadError(
+					error instanceof ApiError ? error.message : t("error.unknown"),
+				);
 			},
 		);
 		return () => {
 			isGone = true;
 		};
-	}, []);
+	}, [found, loadError]);
 	const [isCancelling, setCancelling] = useState(false);
 	// Left by Done or Cancel: anything else, such as Back, cancels.
 	const isLeft = useRef(false);
@@ -109,7 +118,13 @@ export function PickingView({
 		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 	};
 	const cancel = async () => {
-		if (!found || isCancelling) return;
+		if (isCancelling) return;
+		// Nothing could be ticked yet: nothing to put back.
+		if (!found) {
+			isLeft.current = true;
+			onCancel();
+			return;
+		}
 		setCancelling(true);
 		try {
 			await putBack(found);
@@ -177,7 +192,7 @@ export function PickingView({
 		<>
 			{header(
 				<div className={styles.actions}>
-					<Button isDisabled={!found || isCancelling} onPress={cancel}>
+					<Button isDisabled={isCancelling} onPress={cancel}>
 						{t("pick.cancel")}
 					</Button>
 					<Button variant="primary" isDisabled={isCancelling} onPress={done}>
@@ -229,6 +244,19 @@ export function PickingView({
 						)}
 					</div>
 				)}
+				{loadError !== null && (
+					<Notice
+						role="alert"
+						icon={<AlertIcon />}
+						action={
+							<Button onPress={() => setLoadError(null)}>
+								{t("list.retry")}
+							</Button>
+						}
+					>
+						{loadError}
+					</Notice>
+				)}
 				{data && items.length === 0 && !hasNextPage ? (
 					<p className={styles.empty}>
 						{t(isSearching ? "search.none" : "list.noArticles")}
@@ -264,7 +292,13 @@ export function PickingView({
 						))}
 					</ol>
 				)}
-				<div ref={end} />
+				<div ref={end}>
+					{query.isFetchNextPageError && !isFetching && (
+						<Button onPress={() => void fetchNextPage()}>
+							{t("list.retry")}
+						</Button>
+					)}
+				</div>
 			</div>
 		</>
 	);

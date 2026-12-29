@@ -156,6 +156,11 @@
 	}
 }
 
+/* Why the article can't be shown: a heading, looking as the notice's text. */
+.failure {
+	font: inherit;
+}
+
 /* The article is padded inside its measure, which the padding widens. */
 .content,
 .article {
