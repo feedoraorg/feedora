@@ -14,7 +14,8 @@ const FIRST_FETCH_POLL = 2000;
 const FIRST_FETCH_WATCH = 120_000;
 
 /** Whether the view waits for a source's first fetch, which brings its first
-    articles: Add stores none (architecture §7). A source view waits for its
+    articles: Add stores a feed's own, but none of another kind nor of an
+    OPML import (architecture §7). A source view waits for its
     source; Stream only until a first source is fetched, as later ones show
     in it through "N new" (a site's bot check can hold one back for hours).
     Saved pages is never fetched, and a paused or gone source never will be. */

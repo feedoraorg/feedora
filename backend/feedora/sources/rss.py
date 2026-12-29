@@ -136,7 +136,7 @@ class Rss:
             raise
         found = await on_parsing_thread(_read, fetched, url)
         if isinstance(found, Feed):
-            return replace(found, as_browser=fetched.as_browser and named)
+            return _answered(found, fetched, fetched.as_browser and named)
         if len(found) > 1:
             return found
         if found:
@@ -214,7 +214,7 @@ class Rss:
         address, which most sites don't have, is asked as a browser."""
         fetched = await _get(fetcher, url, as_browser=guessed)
         feed = await on_parsing_thread(_parse_or_raise, fetched, url)
-        return replace(feed, as_browser=fetched.as_browser and not guessed)
+        return _answered(feed, fetched, fetched.as_browser and not guessed)
 
     async def fetch(
         self,
@@ -238,6 +238,13 @@ class Rss:
         the same feed with other credentials or tracking parameters."""
         with web_address(url):
             return url_key(url)
+
+
+def _answered(feed: Feed, fetched: Fetched, as_browser: bool) -> Feed:
+    """The feed with the answer it came in; `as_browser`: whether its site
+    refuses Feedora's name."""
+    answer = replace(fetched, body=b"", as_browser=as_browser)
+    return replace(feed, as_browser=as_browser, answer=answer)
 
 
 RSS = Rss()

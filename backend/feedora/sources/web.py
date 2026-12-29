@@ -461,7 +461,7 @@ def replace_rules(
     now = db_time(datetime.now(UTC))
     db.execute(
         "UPDATE sources SET url = ?, source_key = ?, as_browser = ?, etag = NULL,"
-        " last_modified = NULL, next_fetch_at = ?, error_count = 0,"
+        " last_modified = NULL, next_fetch_at = ?, not_before = NULL, error_count = 0,"
         " error_since = NULL, last_error = NULL, icon = NULL, icon_type = NULL,"
         " icon_fetched_at = NULL,"
         " text_from = CASE WHEN ? THEN 'feed' ELSE text_from END,"

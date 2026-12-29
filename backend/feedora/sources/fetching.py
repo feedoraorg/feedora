@@ -5,11 +5,13 @@ stored as articles.
 
 A source is due at its `next_fetch_at`. After a fetch that got an answer, the
 next one comes one interval later, ±10%, and never before the server's
-`Cache-Control: max-age` or `Retry-After` allows. Requests are conditional, so an
-unchanged feed costs a 304. A failure backs off: the interval doubles with each
-failure in a row, up to one try every 12 hours. Server hints are bounded by the
-same 12 hours, so no answer can stop a source. A permanent redirect (301, 308)
-rewrites the source's URL; a 410 marks it gone, which ends its polling.
+`Cache-Control: max-age` or `Retry-After` allows (`not_before`). Requests are
+conditional, so an unchanged feed costs a 304. A failure backs off: the interval
+doubles with each failure in a row, up to one try every 12 hours. Server hints
+are bounded by the same 12 hours, so no answer can stop a source. A permanent
+redirect (301, 308) rewrites the source's URL; a 410 marks it gone, which ends
+its polling, unless a temporary redirect led to it. Add stores what its own
+answer gave as a first fetch would (`added`).
 
 A source whose site refuses Feedora's identity and answers a browser's is
 marked `as_browser`, at Add or at the fetch that finds it out: its feed is then
@@ -22,7 +24,8 @@ site's page comes empty (`needs_browser`, X in §7.2), which that loop asks for
 plainly first, and gives back once it holds its data again.
 
 Refresh all and Fetch now make sources due at once, except those fetched in the
-last 2 minutes; one read through the browser comes an hour after its last
+last 2 minutes and those whose site answered 429 or 503 with a `Retry-After`,
+until that time; one read through the browser comes an hour after its last
 fetch at the earliest, and after its site's pause. At startup, the overdue
 sources are spread over the first 5 minutes rather than all fetched together.
 """
@@ -49,6 +52,7 @@ from feedora.filters.rules import source_filters
 from feedora.items.storage import oldest_first, store_entries
 from feedora.sources import web
 from feedora.sources.kinds import (
+    Feed,
     FetchedKind,
     NeedsBrowser,
     Polled,
@@ -90,6 +94,10 @@ _OF_LOOP = (
     " FROM sources s LEFT JOIN source_rules r ON r.source_id = s.id"
     f" WHERE status = 'active' AND {_VIA_BROWSER} = ?{_TURNED_ON}"
 )
+
+
+# What a fetch reads of a source: the fields of `_Due` but the last.
+_COLUMNS = "id, kind, url, etag, last_modified, error_count, as_browser, password_enc"
 
 
 @dataclass(frozen=True)
@@ -188,9 +196,7 @@ class FetchLoop:
 
     def _due(self, via_browser: bool, limit: int) -> list[_Due]:
         rows = self._db.execute(
-            "SELECT id, kind, url, etag, last_modified, error_count, as_browser,"
-            " password_enc,"
-            f" {_VIA_BROWSER}{_OF_LOOP}"
+            f"SELECT {_COLUMNS}, {_VIA_BROWSER}{_OF_LOOP}"
             " AND next_fetch_at <= ? ORDER BY next_fetch_at, id LIMIT ?",
             (via_browser, turned_off_sources(self._db), db_time(self._now()), limit),
         ).fetchall()
@@ -211,13 +217,13 @@ class FetchLoop:
         now = self._now()
         rows = self._db.execute(
             f"SELECT id, last_fetch_at, next_fetch_at, {_VIA_BROWSER},"
-            " r.paused_until"
+            " r.paused_until, s.not_before"
             " FROM sources s LEFT JOIN source_rules r ON r.source_id = s.id"
             " WHERE status = 'active' AND error_count = 0"
             " AND last_fetch_at IS NOT NULL AND next_fetch_at IS NOT NULL"
         ).fetchall()
         with transaction(self._db):
-            for source_id, last_at, next_at, via_browser, paused_until in rows:
+            for source_id, last_at, next_at, via_browser, *floors in rows:
                 old, new = before, after
                 if via_browser:
                     # The floor holds whatever the interval.
@@ -232,9 +238,11 @@ class FetchLoop:
                 if via_browser:
                     delay = max(delay, self._browser_floor())
                 at = max(last + delay, now)
-                if paused_until is not None:
-                    # A changed interval never ends a site's pause.
-                    at = max(at, datetime.fromisoformat(paused_until))
+                for floor in floors:
+                    # A changed interval never ends a site's pause, nor the
+                    # time its server set.
+                    if floor is not None:
+                        at = max(at, datetime.fromisoformat(floor))
                 self._db.execute(
                     "UPDATE sources SET next_fetch_at = ? WHERE id = ?",
                     (db_time(at), source_id),
@@ -248,6 +256,25 @@ class FetchLoop:
         if next_at is None:
             return None
         return seconds_until(datetime.fromisoformat(next_at), self._now())
+
+    def added(self, source_id: int, feed: Feed) -> None:
+        """Stores what the answer checked by Add gave for a new source, as its
+        first fetch would. A feed that keeps no answer, or a failure to store
+        it, leaves the source due at once."""
+        if feed.answer is None:
+            return
+        [row] = self._db.execute(
+            f"SELECT {_COLUMNS}, 0 FROM sources WHERE id = ?", (source_id,)
+        ).fetchall()
+        polled = Polled(feed.answer, feed, moved_to=feed.answer.moved_to)
+        try:
+            self._answered(_Due(*row), polled)
+        except Exception as error:
+            log.error(
+                "First articles not stored",
+                exc_info=error,
+                extra={"fields": {"source": source_id}},
+            )
 
     async def _fetch(self, source: _Due) -> None:
         """One source's fetch, whose failure is the source's own: it is recorded
@@ -402,7 +429,7 @@ class FetchLoop:
                         }
                     },
                 )
-        if status == 410:
+        if status == 410 and not fetched.temporary:
             self._failed(source, polled, f"Gone: the feed answered {status}")
             return
         if not answered or (status != 304 and polled.feed is None):
@@ -439,19 +466,21 @@ class FetchLoop:
                     (polled.signed_in, source.id),
                 )
         headers = fetched.headers
-        etag, last_modified = source.etag, source.last_modified
-        if status != 304:
-            etag = _validator(headers.get("ETag"))
-            last_modified = _validator(headers.get("Last-Modified"))
+        etag = _validator(headers.get("ETag"))
+        last_modified = _validator(headers.get("Last-Modified"))
+        if status == 304:
+            etag = etag or source.etag
+            last_modified = last_modified or source.last_modified
         self._db.execute(
             "UPDATE sources SET etag = ?, last_modified = ?, last_fetch_at = ?,"
-            " next_fetch_at = ?, error_count = 0, error_since = NULL,"
+            " next_fetch_at = ?, not_before = ?, error_count = 0, error_since = NULL,"
             " last_error = NULL, needs_browser = ? WHERE id = ?",
             (
                 etag,
                 last_modified,
                 db_time(now),
                 self._next_fetch(source, self._interval(), polled, now),
+                _not_before(polled, now),
                 polled.needs_browser,
                 source.id,
             ),
@@ -469,10 +498,17 @@ class FetchLoop:
         if source.via_browser:
             interval = max(interval, BROWSER_FLOOR)
         backoff = interval * 2 ** min(errors - 1, 16)
-        gone = polled is not None and polled.fetched.status == 410
+        # A 410 behind a temporary redirect is not the feed's own.
+        gone = (
+            polled is not None
+            and polled.fetched.status == 410
+            and not polled.fetched.temporary
+        )
+        refused = polled is not None and polled.fetched.status in (429, 503)
         self._db.execute(
             "UPDATE sources SET status = CASE WHEN ? THEN 'gone' ELSE status END,"
             " last_fetch_at = ?, next_fetch_at = CASE WHEN ? THEN NULL ELSE ? END,"
+            " not_before = ?,"
             " error_count = ?, error_since = coalesce(error_since, ?),"
             " last_error = ? WHERE id = ?",
             (
@@ -480,6 +516,7 @@ class FetchLoop:
                 db_time(now),
                 gone,
                 self._next_fetch(source, backoff, polled, now),
+                _not_before(polled, now) if refused else None,
                 errors,
                 db_time(now),
                 error,
@@ -604,15 +641,20 @@ def schedule_now(
     db: sqlite3.Connection, now: datetime, source_id: int | None = None
 ) -> int:
     """Make the active sources due at once, or the one given, except those fetched
-    in the last 2 minutes. Saved pages is never fetched. A source read through
+    in the last 2 minutes. Saved pages is never fetched. One whose site refused
+    the last fetch and said until when is due then. A source read through
     the browser comes an hour after its last fetch at the earliest, and after
     its site's pause. Returns how many were moved earlier; the caller wakes
     the loop."""
+    # Without an error, `not_before` is a max-age, which the user may pass over.
+    allowed = (
+        "CASE WHEN error_count THEN max(:now, coalesce(not_before, '')) ELSE :now END"
+    )
     cursor = db.execute(
-        "UPDATE sources SET next_fetch_at = :now WHERE status = 'active'"
+        f"UPDATE sources SET next_fetch_at = {allowed} WHERE status = 'active'"
         " AND kind != 'pages' AND (:id IS NULL OR id = :id)"
         " AND (last_fetch_at IS NULL OR last_fetch_at <= :recent)"
-        " AND (next_fetch_at IS NULL OR next_fetch_at > :now)"
+        f" AND (next_fetch_at IS NULL OR next_fetch_at > {allowed})"
         " AND NOT needs_browser"
         " AND id NOT IN (SELECT source_id FROM source_rules WHERE via_browser)",
         {"now": db_time(now), "recent": db_time(now - RECENT), "id": source_id},
@@ -632,6 +674,12 @@ def schedule_now(
         {"now": db_time(now), "id": source_id},
     )
     return cursor.rowcount + browser.rowcount
+
+
+def _not_before(polled: Polled | None, now: datetime) -> str | None:
+    """The earliest next fetch its server allows, None when it asked nothing."""
+    delay = min(_server_delay(polled, now), MAX_DELAY)
+    return db_time(now + delay) if delay else None
 
 
 def _server_delay(polled: Polled | None, now: datetime) -> timedelta:

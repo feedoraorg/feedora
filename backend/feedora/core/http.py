@@ -177,6 +177,9 @@ class Fetched:
     (302, 303, 307) ends the part that counts."""
     as_browser: bool = False
     """Whether the answer was given to the browser identity."""
+    temporary: bool = False
+    """Whether a temporary redirect led to it: it speaks for another address
+    than the one asked for."""
 
     @property
     def ok(self) -> bool:
@@ -287,7 +290,7 @@ class Fetcher:
             try:
                 async with (
                     asyncio.timeout(deadline),
-                    self._following(url, None) as (response, _),
+                    self._following(url, None) as (response, *_),
                 ):
                     return await _save(response, path, cap)
             except TimeoutError as error:
@@ -428,16 +431,19 @@ class Fetcher:
     async def _fetch(
         self, url: str, purpose: Purpose, headers: Mapping[str, str] | None
     ) -> Fetched:
-        async with self._following(url, headers) as (response, moved_to):
+        async with self._following(url, headers) as (response, moved_to, temporary):
             fetched = await _read(response, purpose)
-            return replace(fetched, moved_to=moved_to)
+            return replace(fetched, moved_to=moved_to, temporary=temporary)
 
     @asynccontextmanager
     async def _following(
         self, url: str, headers: Mapping[str, str] | None
-    ) -> AsyncGenerator[tuple[httpx2.Response, str | None]]:
+    ) -> AsyncGenerator[tuple[httpx2.Response, str | None, bool]]:
         """The answer at the end of `url`'s redirects, its body not read yet,
-        and where the permanent redirects at the start of the chain led."""
+        where the permanent redirects at the start of the chain led, and
+        whether a temporary one followed. A permanent one is followed without
+        the validators: they are the old address's, and the new one may give
+        the same ones to another content, which a 304 would then hide."""
         request = self._client.build_request("GET", url, headers=headers)
         moved_to, permanent = None, True
         # The cookies set along this fetch's redirects, sent back within it: a
@@ -448,7 +454,7 @@ class Fetcher:
             response = await self._client.send(request, stream=True)
             try:
                 if response.next_request is None:
-                    yield response, moved_to
+                    yield response, moved_to, not permanent
                     return
                 cookies.extract_cookies(response)
                 request = response.next_request
@@ -458,6 +464,8 @@ class Fetcher:
                 permanent = permanent and response.status_code in (301, 308)
                 if permanent:
                     moved_to = str(request.url)
+                    for validator in ("If-None-Match", "If-Modified-Since"):
+                        request.headers.pop(validator, None)
             finally:
                 await response.aclose()
         raise FetchError(f"More than {MAX_REDIRECTS} redirects")
@@ -503,6 +511,8 @@ async def _read(response: httpx2.Response, purpose: Purpose) -> Fetched:
     )
     if not response.is_success:
         return fetched
+    if response.status_code == 206 and not _is_whole(response.headers):
+        raise FetchError("The site sent only a part of what was asked")
     if purpose is Purpose.PAGE:
         media_type = _media_type(response.headers)
         if media_type == "application/pdf":
@@ -529,6 +539,15 @@ async def _read(response: httpx2.Response, purpose: Purpose) -> Fetched:
             break
         chunks.append(chunk)
     return replace(fetched, body=b"".join(chunks))
+
+
+def _is_whole(headers: httpx2.Headers) -> bool:
+    """Whether a 206, which Feedora never asks for, holds the whole body all
+    the same."""
+    sent = re.fullmatch(
+        r"bytes 0-([0-9]{1,18})/([0-9]{1,18})", headers.get("Content-Range", "").strip()
+    )
+    return sent is not None and int(sent[1]) + 1 == int(sent[2])
 
 
 async def _save(response: httpx2.Response, path: Path, cap: int) -> str:

@@ -634,7 +634,7 @@ def test_another_hn_page_is_another_source(run, call):
 # Adding
 
 
-def test_add_stores_the_source_for_the_fetch_loop(run, call):
+def test_add_stores_the_source_with_what_its_feed_gave(run, call):
     site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
 
     async def body(db, headers):
@@ -653,11 +653,11 @@ def test_add_stores_the_source_for_the_fetch_loop(run, call):
         "custom_title": None,
         "text_from": "page",
         "status": "active",
-        "unread": 0,
+        "unread": 2,
         "error_since": None,
         "last_error": None,
-        "last_new_at": None,
-        "fetched": False,
+        "last_new_at": source["last_new_at"],
+        "fetched": True,
         "icon_url": None,
         "rules": None,
         "text_choice": True,
@@ -668,8 +668,48 @@ def test_add_stores_the_source_for_the_fetch_loop(run, call):
     }
     [(kind, url, title, next_fetch_at)] = stored
     assert (kind, url, title) == ("rss", FEED_URL, "Le Journal d'exemple")
-    # Due at once: the fetch loop imports the articles.
-    assert next_fetch_at >= before.replace("+00:00", "Z")
+    # An interval later: Add's answer held the articles.
+    assert next_fetch_at > before.replace("+00:00", "Z")
+
+
+def test_a_site_that_refuses_the_request_after_add_leaves_no_empty_source(run, call):
+    feed_headers = {**XML, "ETag": '"1"', "Cache-Control": "max-age=36000"}
+
+    class Busy(Site):
+        def __call__(self, request):
+            answer = super().__call__(request)
+            # Preview's and Add's own reads pass, no other.
+            return answer if len(self.feeds_asked) <= 2 else httpx2.Response(429)
+
+    site = Busy(
+        {FEED_URL: httpx2.Response(200, headers=feed_headers, content=RSS_FEED)}
+    )
+
+    async def body(db, headers):
+        await call(headers, "POST", "/api/sources/preview", {"url": FEED_URL})
+        await call(headers, "POST", "/api/sources", {"url": FEED_URL})
+        await until(lambda: icon_searched(db))
+        stored = db.execute(
+            "SELECT etag, error_count, not_before = next_fetch_at FROM sources"
+        ).fetchone()
+        return item_count(db), stored
+
+    # The wait the feed asks is longer than the interval.
+    assert run(site, body) == (2, ('"1"', 0, 1))
+
+
+def test_a_filter_hides_what_add_stores(run, call):
+    site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        db.execute(
+            "INSERT INTO filter_rules (kind, params_json) VALUES ('domain', ?)",
+            ('{"domains": ["blog.example.com"]}',),
+        )
+        await call(headers, "POST", "/api/sources", {"url": FEED_URL})
+        return db.execute("SELECT count(*), count(hidden_at) FROM items").fetchone()
+
+    assert run(site, body) == (2, 2)
 
 
 def test_add_from_a_page_stores_its_feed(run, call):
@@ -939,7 +979,7 @@ def icon_searched(db) -> bool:
     ).fetchone()[0]
 
 
-def test_the_fetch_loop_imports_a_new_source_at_once(run, call):
+def test_a_new_source_is_read_by_add_and_the_icon_search_alone(run, call):
     site = Site({FEED_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
 
     async def body(db, headers):
@@ -950,8 +990,7 @@ def test_the_fetch_loop_imports_a_new_source_at_once(run, call):
     last_fetch_at, error_count = run(site, body)
     assert last_fetch_at is not None
     assert error_count == 0
-    # Add's own fetch, then the loop's and the icon search's.
-    assert site.feeds_asked == [FEED_URL, FEED_URL, FEED_URL]
+    assert site.feeds_asked == [FEED_URL, FEED_URL]
 
 
 def test_new_articles_are_extracted(run, call):

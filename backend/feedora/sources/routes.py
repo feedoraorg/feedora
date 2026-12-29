@@ -258,6 +258,8 @@ async def add(
     # No await since `discover` checked the feed is no source yet, so no other
     # request can add it in between.
     source_id = store_source(db, request.app.state.secrets, kind, feed)
+    # Its articles are in this answer: the site may refuse the next request.
+    request.app.state.fetching.added(source_id, feed)
     request.app.state.fetch_job.wake()
     request.app.state.icon_job.wake()
     [source] = load_sources(db, session.user_id, source_id)
@@ -380,7 +382,7 @@ def _move(
     db.execute(
         "UPDATE sources SET kind = ?, url = ?, password_enc = ?, source_key = ?,"
         " status = ?, etag = NULL,"
-        " last_modified = NULL, next_fetch_at = ?, error_count = 0,"
+        " last_modified = NULL, next_fetch_at = ?, not_before = NULL, error_count = 0,"
         " error_since = NULL, last_error = NULL, icon = NULL,"
         " icon_type = NULL, icon_fetched_at = NULL, as_browser = ?"
         " WHERE id = ?",

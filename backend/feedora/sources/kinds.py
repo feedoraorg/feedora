@@ -37,6 +37,9 @@ class Feed:
     by_arrival: bool = False
     """Whether it ranks what others posted earlier, such as a front page: its
     new articles are listed at their arrival, not their date (§6)."""
+    answer: Fetched | None = None
+    """The answer it was read from, without its body, for a kind whose Add
+    stores what it gave."""
 
 
 @dataclass(frozen=True)

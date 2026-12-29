@@ -309,6 +309,21 @@ def test_a_shorter_interval_applies_at_once(world):
     assert source(world.db, hinted)["next_fetch_at"] == later(20 * hours)
 
 
+def test_a_shorter_interval_keeps_a_max_age_as_long_as_the_old_one(world):
+    interval_world(world, 30)
+    source_id = add_source(world.db)
+    headers = {**XML, "Cache-Control": "max-age=1800"}
+    site = Site({FEED_URL: [httpx2.Response(200, headers=headers, content=POSTS)]})
+    world.run(site)
+
+    world.clock.now += timedelta(minutes=16)
+    set_interval(world, 15)
+    world.run(site)
+
+    assert len(site.requests) == 1
+    assert source(world.db, source_id)["next_fetch_at"] == later(INTERVAL)
+
+
 def test_a_longer_interval_applies_at_once(world):
     interval_world(world, 30)
     minutes = timedelta(minutes=1)
@@ -732,6 +747,87 @@ def test_a_410_marks_the_source_gone_and_ends_its_polling(world):
     assert done.next_check is None
 
 
+@pytest.mark.parametrize("chain", [(302,), (307,), (301, 302)])
+def test_a_410_behind_a_temporary_redirect_is_an_error_like_another(world, chain):
+    source_id = add_source(world.db)
+    hops = [FEED_URL, *(f"https://cdn.example.com/{n}" for n in range(len(chain)))]
+    answers: dict = {
+        url: [redirect(status, to)]
+        for url, to, status in zip(hops, hops[1:], chain, strict=False)
+    }
+    answers[hops[-1]] = [httpx2.Response(410)]
+    answers[FEED_URL].append(httpx2.Response(200, headers=XML, content=POSTS))
+    site = Site(answers)
+
+    world.run(site)
+    stored = source(world.db, source_id)
+    assert (stored["status"], stored["error_count"]) == ("active", 1)
+
+    world.clock.now += timedelta(days=1)
+    world.run(site)
+    assert len(items(world.db)) == 2
+
+
+def test_a_moved_feed_is_first_read_without_the_old_addresss_validators(world):
+    source_id = add_source(world.db, etag='"1"', last_modified="Mon, 02 Nov 2026")
+    moved = "https://new.example.com/feed"
+    headers = {**XML, "ETag": '"1"'}
+    site = Site(
+        {
+            FEED_URL: [redirect(301, moved)],
+            moved: [
+                httpx2.Response(200, headers=headers, content=POSTS),
+                httpx2.Response(304),
+            ],
+        }
+    )
+
+    world.run(site)
+    world.clock.now += INTERVAL
+    world.run(site)
+
+    assert len(items(world.db)) == 2
+    asked = [r.headers.get("If-None-Match") for r in site.requests]
+    assert asked == ['"1"', None, '"1"']
+    assert "If-Modified-Since" not in site.requests[1].headers
+    assert source(world.db, source_id)["url"] == moved
+
+
+def test_a_temporary_redirect_keeps_the_validators(world):
+    add_source(world.db, etag='"1"')
+    cdn = "https://cdn.example.com/feed"
+    site = Site({FEED_URL: [redirect(302, cdn)], cdn: [httpx2.Response(304)]})
+
+    world.run(site)
+
+    assert site.requests[1].headers["If-None-Match"] == '"1"'
+
+
+def test_a_304_gives_its_new_validator_and_keeps_the_other(world):
+    source_id = add_source(world.db, etag='"1"', last_modified="Mon")
+    answer = httpx2.Response(304, headers={"ETag": 'W/"2"'})
+
+    world.run(Site({FEED_URL: [answer]}))
+
+    stored = source(world.db, source_id)
+    assert (stored["etag"], stored["last_modified"]) == ('W/"2"', "Mon")
+
+
+@pytest.mark.parametrize(
+    ("sent", "whole"),
+    [("bytes 0-99/5000", False), ("bytes 0-99/100", True), ("", False)],
+)
+def test_a_part_of_a_feed_is_no_answer(world, sent, whole):
+    source_id = add_source(world.db, etag='"1"')
+    headers = {**XML, "ETag": '"part"', "Content-Range": sent}
+
+    world.run(Site({FEED_URL: [httpx2.Response(206, headers=headers, content=POSTS)]}))
+
+    stored = source(world.db, source_id)
+    assert stored["error_count"] == (0 if whole else 1)
+    assert stored["etag"] == ('"part"' if whole else '"1"')
+
+
 # Fetch now and Refresh all
 
 
@@ -756,6 +852,39 @@ def test_schedule_now_skips_sources_fetched_in_the_last_two_minutes(world):
         never: db_time(NOW),
         paused: db_time(later_due),
     }
+
+
+def test_a_site_that_asked_to_wait_is_not_asked_before(world):
+    source_id = add_source(world.db)
+    busy = httpx2.Response(429, headers={"Retry-After": "7200"})
+    site = Site({FEED_URL: [busy, httpx2.Response(200, headers=XML, content=POSTS)]})
+    world.run(site)
+
+    # Refresh all, three minutes later.
+    world.clock.now += timedelta(minutes=3)
+    schedule_now(world.db, world.clock.now)
+    world.run(site)
+    assert len(site.requests) == 1
+    assert source(world.db, source_id)["next_fetch_at"] == later(timedelta(hours=2))
+
+    world.clock.now = NOW + timedelta(hours=2)
+    world.run(site)
+    assert len(items(world.db)) == 2
+    # The wait is over with the answer.
+    assert world.db.execute("SELECT not_before FROM sources").fetchone() == (None,)
+
+
+def test_a_refresh_passes_over_a_max_age(world):
+    add_source(world.db)
+    headers = {**XML, "Cache-Control": "max-age=7200"}
+    site = Site({FEED_URL: [httpx2.Response(200, headers=headers, content=POSTS)]})
+    world.run(site)
+
+    world.clock.now += timedelta(minutes=3)
+    assert schedule_now(world.db, world.clock.now) == 1
+    world.run(site)
+
+    assert len(site.requests) == 2
 
 
 def test_schedule_now_can_take_one_source(world):

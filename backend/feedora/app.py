@@ -313,6 +313,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         on_new=lambda: state.jobs.wake(EXTRACT_JOB),
         wake_browser=lambda: state.jobs.wake(BROWSER_FETCH_JOB),
     )
+    state.fetching = fetching
     fetching.spread_overdue()
     state.fetch_job = state.jobs.add(settings.FETCH_JOB, fetching.run_pass)
     state.jobs.add(BROWSER_FETCH_JOB, fetching.run_browser_pass)
