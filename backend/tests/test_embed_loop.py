@@ -574,6 +574,50 @@ def test_embedded_articles_are_tagged_and_examples_wait_for_a_new_prototype(
     assert db.execute("SELECT prototype FROM topics").fetchone() == (None,)
 
 
+def test_topics_are_tagged_again_once_the_archive_is_a_quarter_larger(state):
+    db = state.db.writer
+    source_id = add_source(db)
+    with transaction(db):
+        create_account(db, "Reader", "hash", "admin", NOW)
+        db.execute(
+            "INSERT INTO topics (user_id, name, description, keywords, threshold)"
+            " VALUES (1, 'T', '', '', 0.25)"
+        )
+    changed = []
+    loop = EmbedLoop(
+        state,
+        load=lambda folder, spec: Stub(),
+        on_topics_changed=lambda: changed.append(True),
+    )
+    numbers = iter(range(1, 1000))
+
+    def waiting() -> int:
+        return db.execute("SELECT prototype IS NULL FROM topics").fetchone()[0]
+
+    def fetched(count) -> bool:
+        """Whether the topic waits again once `count` new articles are embedded."""
+        db.execute("UPDATE topics SET prototype = ?", (to_blob(np.ones(DIM)),))
+        for _ in range(count):
+            extracted(db, source_id, next(numbers))
+        changed.clear()
+
+        async def drained():
+            while (await loop.run_pass()).backlog:
+                assert waiting() == 0
+
+        asyncio.run(drained())
+        assert changed or not waiting()
+        return bool(waiting())
+
+    # An archive of 16, 19, then 20: once, at the end of the backlog.
+    assert [fetched(16), fetched(3), fetched(1), fetched(1)] == [
+        True,
+        False,
+        True,
+        False,
+    ]
+
+
 @pytest.mark.usefixtures("uncentered")
 def test_embedded_articles_are_scored(state):
     db = state.db.writer

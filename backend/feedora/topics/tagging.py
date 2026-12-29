@@ -10,16 +10,23 @@ center, `centered_cosines`) reaches the topic's threshold. Tags the user added
 examples) are never touched: the model only writes and deletes its own tags.
 """
 
+import json
 import math
 import sqlite3
 from itertools import pairwise
 
 import numpy as np
 
+from feedora.core.stored import store, stored_json
 from feedora.embeddings.vectors import DTYPE, Vectors, centered_cosines, to_blob
 
 # Examples it takes before the threshold is learned from them.
 MIN_EXAMPLES = 5
+
+# Every topic is tagged again once the archive is this much larger or smaller.
+_GROWTH = 1.25
+# The archive's vectors when that was last done, in `settings`.
+TAGGED_VECTORS_KEY = "tagged_vectors"
 
 # Cosines are float32: an article right at the threshold reaches it.
 ROUNDING = 1e-6
@@ -192,6 +199,23 @@ def forget_prototypes_of_example(db: sqlite3.Connection, item_id: int) -> bool:
             "UPDATE topics SET prototype = NULL WHERE prototype IS NOT NULL AND id IN"
             " (SELECT topic_id FROM topic_examples WHERE item_id = ?)",
             (item_id,),
+        ).rowcount
+    )
+
+
+def forget_prototypes_of_another_size(db: sqlite3.Connection, count: int) -> bool:
+    """The archive's center moves as it fills, and an article keeps the tags of
+    the center it arrived with: once the archive, of `count` vectors, is a
+    quarter larger or smaller than the last time, every topic waits for the
+    retag loop. True if any does. In the caller's transaction."""
+    stored = stored_json(db, TAGGED_VECTORS_KEY)
+    last = json.loads(stored) if stored else 0
+    if last <= count * _GROWTH and count < last * _GROWTH:
+        return False
+    store(db, TAGGED_VECTORS_KEY, count)
+    return bool(
+        db.execute(
+            "UPDATE topics SET prototype = NULL WHERE prototype IS NOT NULL"
         ).rowcount
     )
 

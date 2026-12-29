@@ -47,7 +47,11 @@ from feedora.items.markdown import plain_text
 from feedora.items.storage import decompress
 from feedora.ranking.scores import score_items
 from feedora.stories.matching import join_story
-from feedora.topics.tagging import forget_prototypes_of_example, tag_item
+from feedora.topics.tagging import (
+    forget_prototypes_of_another_size,
+    forget_prototypes_of_example,
+    tag_item,
+)
 
 log = logging.getLogger(__name__)
 
@@ -75,7 +79,8 @@ class EmbedLoop:
     """The pass of the `embed` job, on the app's writer connection, shared
     fetcher and vectors. `load` loads the model from its folder (a stub in
     tests). `on_topics_changed` wakes the retag loop once the model is loaded
-    and when a topic's prototype must be computed again; `on_scored` wakes the
+    and when a topic's prototype must be computed again, for a new example or an
+    archive of another size; `on_scored` wakes the
     auto-summary and topic-suggest loops when a pass leaves nothing to embed
     after articles were scored: the end of a fetch cycle; `on_labels_embedded`
     makes each user due for a retrain at that moment when articles they
@@ -166,6 +171,12 @@ class EmbedLoop:
         """Nothing left to embed: the articles scored since are announced."""
         if self._scored:
             self._scored = False
+            with transaction(self._db):
+                resized = forget_prototypes_of_another_size(
+                    self._db, len(self._embeddings.vectors)
+                )
+            if resized:
+                self._on_topics_changed()
             self._on_scored()
         # Their training set changed; at the end, not during a rebuild.
         for user_id in sorted(self._labelers):
