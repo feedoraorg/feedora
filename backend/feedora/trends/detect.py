@@ -63,7 +63,8 @@ class Story:
 @dataclass(frozen=True)
 class Window:
     stories: tuple[Story, ...]
-    """At most `MOST_STORIES`, those with the most sources first."""
+    """At most `MOST_STORIES`, those with the most sources first,
+    then each source's newest in turn."""
     sources: dict[int, frozenset[int]]
     """Each article's sources shown in Stream."""
 
@@ -114,7 +115,15 @@ def read_window(db: sqlite3.Connection, now: datetime) -> Window:
     ]
     newest = {s.id: max(listed[m] for m in s.members) for s in stories}
     stories.sort(key=lambda s: newest[s.id], reverse=True)
-    stories.sort(key=lambda s: len(s.sources), reverse=True)
+    # Each source's newest in turn: one that posts by the hundred doesn't push
+    # out the other sources of an event.
+    given = Counter[int]()
+    turn = {}
+    for story in stories:
+        source = min(story.sources)
+        turn[story.id] = given[source]
+        given[source] += 1
+    stories.sort(key=lambda s: (-len(s.sources), turn[s.id]))
     return Window(
         tuple(stories[:MOST_STORIES]),
         {item_id: frozenset(found) for item_id, found in sources.items()},

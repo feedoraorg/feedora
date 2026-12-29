@@ -148,6 +148,19 @@ def test_one_busy_source_doesnt_trend(world):
     assert run(world) == []
 
 
+def test_a_flood_from_one_source_doesnt_push_an_event_out(world, monkeypatch):
+    monkeypatch.setattr(detect, "MOST_STORIES", 20)
+    s0, s1, s2, flood, _ = world.sources
+    for hour, source in ((20, s0), (19, s1), (18, s2)):
+        article(world, [source], EVENT, NOW - timedelta(hours=hour))
+    for n in range(40):
+        article(world, [flood], BUSY, NOW - timedelta(minutes=n))
+
+    [trend] = run(world)
+
+    assert (trend["articles"], trend["sources"]) == (3, 3)
+
+
 def test_a_subject_covered_every_day_doesnt_trend(world):
     s0, s1, s2, *_ = world.sources
     for day in range(3, 28):
