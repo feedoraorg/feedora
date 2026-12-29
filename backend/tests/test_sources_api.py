@@ -360,6 +360,45 @@ def test_an_address_of_a_site_turned_off_is_refused_naming_it(
     assert site.asked == []
 
 
+REDDIT_FEED = "https://www.reddit.com/r/name/.rss"
+
+
+@pytest.mark.parametrize("path", ["/api/sources/preview", "/api/sources"])
+@pytest.mark.parametrize(
+    ("first", "asked"),
+    [
+        (httpx2.Response(302, headers={"location": REDDIT_FEED}), True),
+        # A page that links a feed there: it isn't asked for.
+        (
+            httpx2.Response(
+                200,
+                headers=HTML,
+                content=(
+                    '<html><head><link rel="alternate" type="application/rss+xml"'
+                    f' href="{REDDIT_FEED}"></head></html>'
+                ).encode(),
+            ),
+            False,
+        ),
+    ],
+)
+def test_an_address_that_leads_to_a_site_turned_off_is_refused(
+    run, call, reddit_off, path, first, asked
+):
+    there = httpx2.Response(200, headers=XML, content=RSS_FEED)
+    site = Site({"https://example.com/news": first, REDDIT_FEED: there})
+
+    async def body(db, headers):
+        reply = await call(headers, "POST", path, {"url": "https://example.com/news"})
+        return reply, rows(db)
+
+    (status, problem), stored = run(site, body)
+    assert (status, problem["code"]) == (422, "site_turned_off")
+    assert "turned off Reddit" in problem["detail"]
+    assert (REDDIT_FEED in site.asked) is asked
+    assert stored == []
+
+
 def test_a_source_of_a_site_turned_off_keeps_its_row_and_says_so(
     run, call, monkeypatch
 ):

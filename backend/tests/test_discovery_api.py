@@ -190,6 +190,27 @@ def test_a_page_of_a_site_turned_off_is_not_analyzed(app, run, discover, reddit_
     assert (status, problem["code"]) == (422, "site_turned_off")
 
 
+def test_a_page_that_redirects_to_a_site_turned_off_is_not_analyzed(
+    app, run, discover, reddit_off
+):
+    subreddit = "https://www.reddit.com/r/name"
+    handler, sent = model(answer(GOOD))
+    pages = {
+        URL: httpx2.Response(302, headers={"location": subreddit}),
+        subreddit: httpx2.Response(200, content=PAGE, headers=HTML),
+    }
+
+    async def body(db, headers):
+        set_up_model(app, handler)
+        return await discover(headers)
+
+    _, proposal = run(body, pages)
+
+    assert proposal["status"] == "failed"
+    assert proposal["error"]["code"] == "site_turned_off"
+    assert sent == []
+
+
 def test_a_list_says_how_many_headlines_fell_back_to_an_address(app, run, discover):
     handler, _ = model(answer(GOOD))
     page = PAGE.replace(card(2), card(2, title=False)).replace(

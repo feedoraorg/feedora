@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from feedora.ai import thread_sites
 from feedora.ai.thread_sites import thread_at
+from feedora.core.problems import Problem
 from feedora.sources.facebook import FACEBOOK
 from feedora.sources.hn import HN
 from feedora.sources.kinds import IsThread, SiteTurnedOff, SourceKind, UnsupportedUrl
@@ -73,6 +74,13 @@ def turned_off_at(url: str) -> str | None:
         return site
     kind = next((kind for kind in KINDS if kind.accepts(url)), None)
     return kind.site if kind is not None and not kind.enabled else None
+
+
+def refuse_turned_off(url: str) -> None:
+    """Raises the problem of an address on a site this version turned off: one
+    given, or the one it redirected to."""
+    if (site := turned_off_at(url)) is not None:
+        raise Problem(422, "site_turned_off", turned_off(site))
 
 
 def is_turned_off(kind_name: str, url: str) -> bool:

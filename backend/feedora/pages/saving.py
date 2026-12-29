@@ -44,7 +44,7 @@ from feedora.items.markdown import Page, fragment_text, tree_text
 from feedora.items.storage import Entry, Outcome, one_line, store_entry
 from feedora.items.texts import Text, write_text
 from feedora.items.urls import url_key
-from feedora.sources.registry import turned_off, turned_off_at
+from feedora.sources.registry import refuse_turned_off
 
 KIND = "pages"
 # Not fetched: a placeholder for the column, which no kind accepts as pasted.
@@ -101,19 +101,14 @@ async def save_page(db: sqlite3.Connection, reach: Reach, url: str) -> Saved:
     if (thread := thread_at(url)) is None:
         if saved := _attach(db, key):
             return saved
-        _refuse_turned_off(url)
+        refuse_turned_off(url)
         fetched = await _fetch(reach.fetcher, url)
-        _refuse_turned_off(fetched.url)
+        refuse_turned_off(fetched.url)
         # A link that leads to a thread, such as Reddit's share links, is that
         # thread, whatever its page answers: often a bot check.
         if (thread := thread_at(fetched.url)) is None:
             return await _save_read(db, await _read(fetched), None, "")
     return await _save_thread(db, reach, *thread)
-
-
-def _refuse_turned_off(url: str) -> None:
-    if (site := turned_off_at(url)) is not None:
-        raise Problem(422, "site_turned_off", turned_off(site))
 
 
 async def _save_thread(

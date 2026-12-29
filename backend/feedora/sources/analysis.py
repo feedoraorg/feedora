@@ -49,6 +49,7 @@ from feedora.items.access import answer_blocked, challenge_page
 from feedora.items.extraction import fetch_page
 from feedora.items.storage import Entry
 from feedora.sources.discovery import Checked, Feed, checked, sources_of
+from feedora.sources.registry import refuse_turned_off
 from feedora.sources.rss import untitled
 from feedora.sources.rules import PageTooLarge, Rules
 from feedora.sources.skeleton import (
@@ -149,6 +150,7 @@ async def analyze(
     on_step("fetching")
     if via_browser:
         fetched = await _browser_page(state, url, on_step)
+        refuse_turned_off(fetched.url)
     else:
         fetched = await _page(state.fetcher, url)
     address = shown_address(fetched.url)
@@ -256,6 +258,7 @@ async def _page(fetcher: Fetcher, url: str) -> Fetched:
         raise _not_a_page() from error
     except FetchError as error:
         raise _unreachable(f"The page couldn't be fetched: {error}") from error
+    refuse_turned_off(fetched.url)
     if answer_blocked(fetched.status, fetched.headers) == "challenge":
         raise _refused()
     if fetched.status == 401 and "www-authenticate" in fetched.headers:

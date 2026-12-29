@@ -42,7 +42,7 @@ from feedora.sources.analysis import (
     shown,
 )
 from feedora.sources.kinds import is_web, with_scheme
-from feedora.sources.registry import turned_off, turned_off_at
+from feedora.sources.registry import refuse_turned_off, turned_off
 from feedora.sources.routes import MAX_TITLE_LENGTH, Source, load_sources
 from feedora.sources.rules import RuleError, rules_from
 from feedora.sources.web import (
@@ -194,8 +194,7 @@ async def discover(
             url = ""
         if not is_web(url):
             raise Problem(422, "unsupported_url", "Paste the address of a web page.")
-    if (site := turned_off_at(url)) is not None:
-        raise Problem(422, "site_turned_off", turned_off(site))
+    refuse_turned_off(url)
     if source_id is not None:
         via_browser = via_browser or _via_browser(db, source_id)
     read_target(db, state.secrets, FEED_DISCOVERY.model)

@@ -258,13 +258,19 @@ def _guesses(url: str) -> list[str]:
 
 async def _get(fetcher: Fetcher, url: str, as_browser: bool = False) -> Fetched:
     """A pasted URL's answer, asked as a browser when the site refuses Feedora,
-    or at once with `as_browser`."""
+    or at once with `as_browser`. Nothing is read from a site turned off, linked
+    or redirected to: raises its problem."""
+    # Not at the top: the registry imports this module.
+    from feedora.sources.registry import refuse_turned_off
+
+    refuse_turned_off(url)
     try:
         fetched = await fetcher.fetch(
             url, Purpose.FEED, as_browser=as_browser, or_browser=REFUSED_AT_FIRST
         )
     except FetchError as error:
         raise SourceUnreachable(f"Could not fetch {mask_url(url)}: {error}") from error
+    refuse_turned_off(fetched.url)
     if fetched.status in REFUSED:
         raise SourceRefused(f"{mask_url(url)} doesn't allow feed readers")
     if fetched.status == 429:
