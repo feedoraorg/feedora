@@ -9,14 +9,16 @@ their signals.
 - Read (≥ 30% of the expected time and ≥ 20 s) is 1, weight 0.5.
 
 The last two count with reading activity on: AI actions after `implicit_since`,
-reading time as `learned_seconds`, which a reset clears. A quick look gives no label:
-stepping through articles is triage, not a dislike, and 👎 says no.
+reading time as `learned_seconds`, which a reset clears. A quick look gives no
+label: stepping through articles is triage, not a dislike, and 👎 says no.
 Explicit beats AI action, which beats reading time; an AI action that doesn't
 count leaves the reading time next in line. Each weight halves every year of
 the signal's age.
 """
 
+import json
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -39,7 +41,7 @@ WITH signals AS MATERIALIZED (
         CASE WHEN :activity THEN learned_seconds END AS learned_seconds,
         read_seconds_at
     FROM item_state
-    WHERE user_id = :user
+    WHERE user_id = :user {among}
         AND (feedback IS NOT NULL OR ai_action_at IS NOT NULL OR learned_seconds > 0)
 ),
 reading AS MATERIALIZED (
@@ -62,6 +64,8 @@ SELECT item_id, 1, 0.5, read_seconds_at FROM reading
 WHERE learned_seconds >= 0.3 * expected
 """
 
+_AMONG = "AND item_id IN (SELECT value FROM json_each(:among))"
+
 
 @dataclass(frozen=True)
 class Label:
@@ -70,14 +74,22 @@ class Label:
     weight: float
 
 
-def ranking_labels(db: sqlite3.Connection, user_id: int, now: datetime) -> list[Label]:
-    """The user's labels, one per article that taught something, by article."""
+def ranking_labels(
+    db: sqlite3.Connection,
+    user_id: int,
+    now: datetime,
+    among: Sequence[int] | None = None,
+) -> list[Label]:
+    """The user's labels, one per article that taught something, by article;
+    only those of the articles `among`, when given: the expected time of each
+    read article comes from its whole text."""
     with_expected_seconds(db)
     implicit = implicit_since(db, user_id)
     rows = db.execute(
-        _LABELS + " ORDER BY item_id",
+        _LABELS.format(among="" if among is None else _AMONG) + " ORDER BY item_id",
         {
             "user": user_id,
+            "among": json.dumps(among),
             "implicit": implicit,
             "activity": read_settings(db, user_id).use_reading_activity,
         },

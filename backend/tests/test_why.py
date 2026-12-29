@@ -7,10 +7,12 @@ import json
 import math
 
 import numpy as np
-from articles import NOW, add_item, add_source
+from articles import NOW, add_item, add_source, set_text
 
 from feedora.core.db import db_time
 from feedora.embeddings.vectors import Vectors, store, to_blob
+from feedora.ranking import labels as labels_module
+from feedora.ranking.why import CHECKED
 
 DIM = 4
 X, Y, Z = (np.eye(DIM, dtype=np.float32)[i] for i in range(3))
@@ -131,6 +133,52 @@ def test_a_trained_model_gives_its_largest_contributions(run, app, asgi_get):
             },
         ],
     }
+
+
+def test_read_articles_explain_the_content_without_reading_every_text(
+    run, app, asgi_get, monkeypatch
+):
+    """The nearest articles read in earnest are named; the text of those too
+    far, or past the ones needed, is never looked at."""
+    looked = []
+    expected = labels_module._expected_seconds_z
+    monkeypatch.setattr(
+        labels_module,
+        "_expected_seconds_z",
+        lambda text_z: looked.append(1) or expected(text_z),
+    )
+
+    async def body(db, headers):
+        (one, _), (target, *_) = articles(app, db)
+
+        def read(n, cosine, seconds):
+            item_id = add_item(db, one, n, title=f"Read {n}")
+            embed(app, db, item_id, at_cosine(cosine))
+            set_text(db, item_id, "word " * 200)  # about 49 s
+            db.execute(
+                "INSERT INTO item_state (user_id, item_id, read_seconds,"
+                " learned_seconds, read_seconds_at) VALUES (1, ?1, ?2, ?2, ?3)",
+                (item_id, seconds, db_time(NOW)),
+            )
+            return item_id
+
+        near = [read(100 + n, 0.99 - n / 1000, 40) for n in range(30)]
+        for n in range(30):
+            read(200 + n, 0.5, 40)
+        weights = np.array([2, 0, 0, 0, 0, 0], dtype=np.float32)
+        meta = {"topics": [], "sources": [], "labels": 20, "negatives": 5}
+        db.execute(
+            "INSERT INTO ranking_models (user_id, version, weights, meta_json,"
+            " trained_at) VALUES (1, 1, ?, ?, ?)",
+            (weights.tobytes(), json.dumps(meta), db_time(NOW)),
+        )
+        return near, await why(app, asgi_get, headers, target)
+
+    near, (_, found) = run(body)
+    [reason] = found["reasons"]
+    assert (reason["kind"], reason["raises"]) == ("content", True)
+    assert [article["id"] for article in reason["articles"]] == near[:3]
+    assert len(looked) == CHECKED
 
 
 def test_cold_start_gives_the_best_topic_and_the_nearest_rated(run, app, asgi_get):
@@ -281,8 +329,11 @@ def test_a_topic_the_article_doesnt_have_is_never_named(run, app, asgi_get):
         return trained, await why(app, asgi_get, headers, target)
 
     (_, cold), (_, trained) = run(body)
-    # Cold start: no topic of its own, no rated article near it.
-    assert cold == {"trained": False, "reasons": []}
+    # Cold start: no topic of its own, no rated article near it. A topic lifts
+    # it all the same, by its content.
+    assert [(r["kind"], r["raises"], r["topic"]) for r in cold["reasons"]] == [
+        ("content", True, None)
+    ]
     # The topic's +0.525 counts as content: 1.05 + 0.525.
     assert [r["kind"] for r in trained["reasons"]] == ["content", "source"]
     assert trained["reasons"][0]["raises"] is True

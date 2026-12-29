@@ -96,8 +96,9 @@ export function sentence(reason: Reason): string {
 					reason.raises ? "why.content.raises.none" : "why.content.lowers.none",
 				);
 			}
+			// It raises by what was read or asked about too, and lowers by 👎 alone.
 			return plural(
-				reason.raises ? "why.content.raises" : "why.content.lowers",
+				reason.raises ? "why.content.raises" : "why.disliked",
 				articles,
 			);
 		case "liked":

@@ -1088,7 +1088,9 @@ test("Why this article? gives the reasons in plain words, from ⋯ or y", async 
 	const dialog = page.getByRole("dialog", { name: "Why this article?" });
 	const reasons = dialog.locator("ul").first().locator(":scope > li");
 	await expect(reasons).toHaveCount(3);
-	await expect(reasons.nth(0)).toContainText("Similar to 2 articles you liked");
+	await expect(reasons.nth(0)).toContainText(
+		"Similar to 2 articles that interested you",
+	);
 	await expect(reasons.nth(0).getByRole("listitem")).toHaveText([
 		"Linux 6.17 est sorti",
 		"Le noyau et l'énergie",
