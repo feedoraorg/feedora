@@ -196,6 +196,19 @@ async def _run(state: State, user_id: int, started: _Call) -> None:
         started.task = None
 
 
+async def end_all() -> None:
+    """Cancels every call from the dialog and forgets the last ones, as Feedora
+    is reset with its loops paused: once it returns, none writes to the
+    database."""
+    tasks = [call.task for call in _calls.values() if call.task is not None]
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+    _calls.clear()
+    # One cancelled before it first ran never took itself off.
+    _running.clear()
+
+
 @router.delete("/{suggestion_id}", status_code=204)
 async def dismiss(
     suggestion_id: RowId,

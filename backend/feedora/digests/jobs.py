@@ -154,10 +154,12 @@ class DigestJobs:
             job._task.cancel()
 
     async def close(self) -> None:
-        """Cancels every job, as Feedora stops."""
+        """Cancels every job and forgets them all, as Feedora stops or is
+        reset: once it returns, none writes to the database."""
         tasks = [j._task for j in self._jobs.values() if j._task is not None]
         for task in tasks:
             task.cancel()
         for task in tasks:
             with suppress(asyncio.CancelledError):
                 await task
+        self._jobs.clear()

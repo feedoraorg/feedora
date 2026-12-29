@@ -27,6 +27,8 @@ from feedora.browser.sign_in import sign_out_all
 from feedora.browser.webdriver import Availability, BrowserError, keep_open_session
 from feedora.core.db import BACKUPS_DIR_NAME, empty_database
 from feedora.core.problems import Problem
+from feedora.sources import discovery_routes
+from feedora.topics import suggestion_routes
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -115,6 +117,10 @@ async def reset(
             # No pass that started before may write to the new database, and
             # no read of a request that went is still reading the old one.
             await state.jobs.pause()
+            # Nor what goes on without the request that started it.
+            await state.digest_jobs.close()
+            await discovery_routes.end_all()
+            await suggestion_routes.end_all()
             await _sign_browser_out(state)
             async with state.db.reads.paused():
                 _empty(state)

@@ -117,8 +117,8 @@ def test_feedora_stopping_cancels_the_digest_being_written(app, run, asgi_get):
         gate = asyncio.Event()
         set_up_model(app, held(gate))
         await started(app, asgi_get, headers)
-        await app.state.digest_jobs.close()
         job = app.state.digest_jobs.last(1)
+        await app.state.digest_jobs.close()
         stored = db.execute("SELECT count(*) FROM digests").fetchone()
         return job.ended, stored
 

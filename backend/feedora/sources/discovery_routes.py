@@ -371,6 +371,17 @@ def interrupt(db: sqlite3.Connection) -> None:
     )
 
 
+async def end_all() -> None:
+    """Cancels every analysis under way, as Feedora is reset: once it returns,
+    none writes to the database."""
+    tasks = [run.task for run in _running.values() if run.task is not None]
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+    # One cancelled before it first ran never took itself off.
+    _running.clear()
+
+
 def purge_proposals(db: sqlite3.Connection, now: datetime) -> int:
     """Deletes the proposals older than `KEPT`. How many were deleted."""
     return db.execute(

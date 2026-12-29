@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from articles import add_item, add_source
 from test_browser import FakeDriver
+from test_digests import news, set_up_model, writer
 from test_sign_in import add_browser_source, public
 
 from feedora.auth.sessions import COOKIE_NAME
@@ -19,8 +20,10 @@ from feedora.browser.webdriver import Availability, Browser
 from feedora.core.db import BACKUPS_DIR_NAME, FILE_NAME, MIGRATIONS_DIR, transaction
 from feedora.core.jobs import JobError
 from feedora.core.problems import Problem
+from feedora.sources import discovery_routes
 from feedora.sources import routes as source_routes
 from feedora.system import reset
+from feedora.topics import suggestion_routes
 
 PASSWORD = "feedora at home"
 # Text no new database holds, to look for in its files.
@@ -174,6 +177,109 @@ def test_setup_works_again_after_a_reset(started, asgi_get, caplog):
         return reply.status, count(db, "users")
 
     assert started(body) == (204, 1)
+
+
+async def start_again(app, asgi_get, caplog):
+    """The setup that follows a reset; its account takes the first id again."""
+    *_, record = [r for r in caplog.records if r.name == "feedora.auth.setup"]
+    setup = {"code": record.fields["code"], "username": "Reader", "password": PASSWORD}
+    origin = {"origin": "https://feedora.example.com"}
+    reply = await send(app, asgi_get, origin, "/api/auth/setup", setup)
+    cookie = reply.headers["set-cookie"].split(";")[0]
+    return {**origin, "cookie": cookie}
+
+
+async def leave(asking, has_started):
+    """The page that asked leaves once the work it started is under way."""
+    asking = asyncio.ensure_future(asking)
+    while not has_started():
+        await asyncio.sleep(0.01)
+    asking.cancel()
+    await asyncio.gather(asking, return_exceptions=True)
+
+
+@pytest.mark.parametrize("state", ["running", "ended", "stopped"])
+def test_a_digest_never_returns_after_a_reset(started, asgi_get, app, caplog, state):
+    async def body(app, db, headers):
+        news(db)
+        gate = asyncio.Event()
+        answer = writer()
+
+        async def held(request):
+            await gate.wait()
+            return answer(request)
+
+        set_up_model(app, held)
+        jobs = app.state.digest_jobs
+        writing = send(app, asgi_get, headers, "/api/digests", {})
+        await leave(writing, lambda: jobs.running(1) is not None)
+        task = jobs.last(1)._task
+        if state == "ended":
+            gate.set()
+            await task
+            assert count(db, "digests") == 1
+        elif state == "stopped":
+            await asgi_get(app, "/api/digests/writing", headers, method="DELETE")
+        reply = await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        headers = await start_again(app, asgi_get, caplog)
+        gate.set()
+        await asyncio.wait([task])
+        joined = await asgi_get(app, "/api/digests/writing", headers)
+        left = {t: count(db, t) for t in ("users", "digests", "llm_usage")}
+        # The next one is written as usual.
+        news(db)
+        set_up_model(app, answer)
+        await send(app, asgi_get, headers, "/api/digests", {})
+        return reply.status, problem(joined), left, count(db, "digests")
+
+    assert started(body) == (
+        204,
+        (404, "not_found"),
+        {"users": 1, "digests": 0, "llm_usage": 0},
+        1,
+    )
+
+
+def test_the_work_of_a_dialog_ends_with_a_reset(
+    started, asgi_get, app, caplog, monkeypatch
+):
+    """A page analysis and a call for topic suggestions go on without the
+    request that started them."""
+    gate = asyncio.Event()
+
+    async def analyze(*_):
+        await gate.wait()
+        raise Problem(422, "held", "Held.")
+
+    async def suggest(state, *_):
+        await gate.wait()
+        add_source(state.db.writer, title="Written after the wait")
+        return []
+
+    monkeypatch.setattr(discovery_routes, "analyze", analyze)
+    monkeypatch.setattr(suggestion_routes, "_suggest", suggest)
+
+    async def body(app, db, headers):
+        news(db)
+        set_up_model(app, writer())
+        page = {"url": "https://news.example.com/latest"}
+        for path, asked in (
+            ("/api/sources/discover", page),
+            ("/api/topics/suggestions", None),
+        ):
+            assert (await send(app, asgi_get, headers, path, asked)).status == 202
+        started = (discovery_routes._running[1], suggestion_routes._calls[1])
+        tasks = [run.task for run in started if run.task is not None]
+        assert len(tasks) == 2
+        await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
+        headers = await start_again(app, asgi_get, caplog)
+        gate.set()
+        await asyncio.wait(tasks)
+        reply = await asgi_get(app, "/api/topics/suggestions", headers)
+        call = json.loads(reply.body)["call"]
+        return count(db, "sources"), call, discovery_routes._running
+
+    assert started(body) == (0, {"running": False, "found": None, "error": None}, {})
 
 
 def with_browser(app, answer, body):
