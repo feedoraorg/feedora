@@ -80,6 +80,11 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+          # The banner names the version it is built with: the recorded server's,
+          # which System shows, whatever version this checkout has.
+          FEEDORA_VERSION=$(docker exec "$CONTAINER" \
+            python -c "from feedora.core.version import VERSION; print(VERSION)")
+          export FEEDORA_VERSION
           npm run build:demo
           node scripts/demo-record.ts http://127.0.0.1:18080 dist-demo "$RUNNER_TEMP/sites"
           # The headers and security.txt Pages serves with it.

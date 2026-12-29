@@ -34,8 +34,13 @@ test("any other build carries pyproject's version", () => {
 	expect(buildVersion("", "0.8.0-rc.1")).toBe("0.8.0rc1");
 });
 
-test("a given version that is no edge version is refused", () => {
-	expect(() => buildVersion("0.8.0", "0.7.0")).toThrow();
+test("the demo carries the version its recorded server reports", () => {
+	expect(buildVersion("0.8.0", "0.9.0")).toBe("0.8.0");
+	expect(buildVersion("0.8.0rc1", "0.9.0")).toBe("0.8.0rc1");
+});
+
+test("a given version the server never reports is refused", () => {
+	expect(() => buildVersion("0.8.0-rc.1", "0.7.0")).toThrow();
 	expect(() => buildVersion("0.8.0-edge.01", "0.7.0")).toThrow();
 	expect(() => buildVersion("edge", "0.7.0")).toThrow();
 });

@@ -23,16 +23,19 @@ export function packageVersion(tag: string): string {
 	return label ? `${release}${PRE_RELEASES[label]}${number}` : release;
 }
 
-// An edge image's build passes its own version, X.Y.Z-edge.N, which the
-// server reports as written; any other build takes pyproject.toml's.
+// An edge image's build passes its own version, X.Y.Z-edge.N, and the demo's
+// the version its recorded server reports, that one or a release's as Python
+// writes it. Any other build takes pyproject.toml's.
 export function buildVersion(given: string | undefined, tag: string): string {
 	if (!given) return packageVersion(tag);
 	if (
-		!/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-edge\.(?:0|[1-9]\d*)$/.test(
+		!/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-edge\.(?:0|[1-9]\d*)|(?:a|b|rc)(?:0|[1-9]\d*))?$/.test(
 			given,
 		)
 	) {
-		throw new Error(`FEEDORA_VERSION ${given} is not X.Y.Z-edge.N`);
+		throw new Error(
+			`FEEDORA_VERSION ${given} is not a version the server reports`,
+		);
 	}
 	return given;
 }

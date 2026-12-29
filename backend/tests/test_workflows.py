@@ -23,3 +23,11 @@ def test_third_party_actions_are_pinned(workflow: Path) -> None:
             continue
         assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", action), action
         assert re.fullmatch(r" # v\d+\.\d+\.\d+", comment), action
+
+
+def test_the_demo_is_built_with_the_recorded_servers_version() -> None:
+    """The demo's banner names the version it is built with, and System the one
+    the recorded server reports: the build must be given that one."""
+    demo = next(path for path in WORKFLOWS if path.name == "demo.yml").read_text()
+    given = demo.index('FEEDORA_VERSION=$(docker exec "$CONTAINER"')
+    assert given < demo.index("export FEEDORA_VERSION") < demo.index("build:demo")
