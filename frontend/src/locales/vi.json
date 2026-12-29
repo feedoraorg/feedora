@@ -964,6 +964,7 @@
 	"error.discussion_unreachable": "Trang của thảo luận không phản hồi. Thử lại.",
 	"error.discussion_needs_sign_in": "Đăng nhập vào trang của thảo luận trong trình duyệt đã đăng nhập, rồi thử lại.",
 	"error.chat_busy": "Một câu hỏi về bài viết này vẫn đang được trả lời, có thể ở tab khác. Thử lại khi xong.",
+	"error.chat_changed": "Cuộc trò chuyện này đã thay đổi trong lúc đó, có thể ở tab khác. Hãy xem lại rồi thử lại.",
 	"error.browser_unreachable": "Không kết nối được trình duyệt đã đăng nhập.",
 	"error.site_needs_browser": "Feedora đọc trang này qua trình duyệt đã đăng nhập, mà trình duyệt đó không kết nối được.",
 	"error.browser_busy": "Đang mở một lần đăng nhập trong trình duyệt đã đăng nhập. Thử lại khi xong.",

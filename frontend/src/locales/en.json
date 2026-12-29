@@ -1007,6 +1007,7 @@
 	"error.discussion_unreachable": "The discussion's site didn't answer. Try again.",
 	"error.discussion_needs_sign_in": "Sign in to the discussion's site in the signed-in browser, then try again.",
 	"error.chat_busy": "A question on this article is still being answered, maybe in another tab. Try again once it ends.",
+	"error.chat_changed": "This conversation changed meanwhile, maybe in another tab. Check it, then try again.",
 	"error.browser_unreachable": "The signed-in browser isn't reachable.",
 	"error.site_needs_browser": "Feedora reads this site through the signed-in browser, which isn't reachable.",
 	"error.browser_busy": "A sign-in is open in the signed-in browser. Try again once it ends.",

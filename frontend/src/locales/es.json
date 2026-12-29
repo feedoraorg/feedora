@@ -1007,6 +1007,7 @@
 	"error.discussion_unreachable": "El sitio del debate no respondió. Vuelve a intentarlo.",
 	"error.discussion_needs_sign_in": "Inicia sesión en el sitio del debate en el navegador con sesión y vuelve a intentarlo.",
 	"error.chat_busy": "Todavía se está respondiendo una pregunta sobre este artículo, quizá en otra pestaña. Vuelve a intentarlo cuando termine.",
+	"error.chat_changed": "Esta conversación cambió mientras tanto, quizá en otra pestaña. Revísala y vuelve a intentarlo.",
 	"error.browser_unreachable": "No se puede acceder al navegador con sesión.",
 	"error.site_needs_browser": "Feedora lee este sitio a través del navegador con sesión, al que no se puede acceder.",
 	"error.browser_busy": "Hay un inicio de sesión abierto en el navegador con sesión. Vuelve a intentarlo cuando termine.",

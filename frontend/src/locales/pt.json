@@ -1007,6 +1007,7 @@
 	"error.discussion_unreachable": "O site da discussão não respondeu. Tente de novo.",
 	"error.discussion_needs_sign_in": "Entre no site da discussão pelo navegador conectado e tente de novo.",
 	"error.chat_busy": "Uma pergunta sobre este artigo ainda está sendo respondida, talvez em outra aba. Tente de novo quando terminar.",
+	"error.chat_changed": "Esta conversa mudou nesse meio-tempo, talvez em outra aba. Confira e tente de novo.",
 	"error.browser_unreachable": "O navegador conectado está inacessível.",
 	"error.site_needs_browser": "O Feedora lê este site pelo navegador conectado, que está inacessível.",
 	"error.browser_busy": "Há um login aberto no navegador conectado. Tente de novo quando terminar.",

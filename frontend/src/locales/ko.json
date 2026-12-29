@@ -964,6 +964,7 @@
 	"error.discussion_unreachable": "토론 사이트가 응답하지 않았습니다. 다시 시도하세요.",
 	"error.discussion_needs_sign_in": "로그인 브라우저에서 토론 사이트에 로그인한 다음 다시 시도하세요.",
 	"error.chat_busy": "이 기사에 대한 질문에 아직 답하는 중입니다(다른 탭일 수 있음). 끝나면 다시 시도하세요.",
+	"error.chat_changed": "그 사이 이 대화가 변경되었습니다(다른 탭일 수 있음). 확인한 후 다시 시도하세요.",
 	"error.browser_unreachable": "로그인 브라우저에 연결할 수 없습니다.",
 	"error.site_needs_browser": "Feedora는 이 사이트를 로그인 브라우저로 읽는데, 연결할 수 없습니다.",
 	"error.browser_busy": "로그인 브라우저에 로그인 창이 열려 있습니다. 끝나면 다시 시도하세요.",

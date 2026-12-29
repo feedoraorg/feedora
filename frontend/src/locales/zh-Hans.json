@@ -965,6 +965,7 @@
 	"error.discussion_unreachable": "讨论所在的网站没有响应。请重试。",
 	"error.discussion_needs_sign_in": "请在登录浏览器中登录讨论所在的网站，然后重试。",
 	"error.chat_busy": "关于这篇文章的问题仍在回答中，可能是在另一个标签页里。请在它结束后重试。",
+	"error.chat_changed": "此对话在此期间已更改，可能是在另一个标签页里。请查看后重试。",
 	"error.browser_unreachable": "无法连接登录浏览器。",
 	"error.site_needs_browser": "Feedora 通过登录浏览器读取此网站，但无法连接它。",
 	"error.browser_busy": "登录浏览器中有一个打开的登录。请在它结束后重试。",

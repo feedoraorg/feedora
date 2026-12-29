@@ -494,6 +494,7 @@ const SAVED: Chat = {
 	],
 	text_changed: false,
 };
+const LAST_TURN = { index: 2, question: "Et la veille ?" };
 
 test("a long conversation asks before it is sent", async ({ page }) => {
 	const confirm = {
@@ -569,7 +570,7 @@ test("Regenerate replaces the last answer", async ({ page }) => {
 	await expect(drawer.getByText("Elle consomme moins.")).toHaveCount(0);
 	await expect(drawer.getByText("Et la veille ?")).toHaveCount(1);
 	await expect(drawer.getByText("Un nouveau pilote.")).toBeVisible();
-	expect(sent).toEqual([{ action: "regenerate" }]);
+	expect(sent).toEqual([{ action: "regenerate", replaces: LAST_TURN }]);
 });
 
 test("Edit sends the last question again, changed", async ({ page }) => {
@@ -605,7 +606,47 @@ test("Edit sends the last question again, changed", async ({ page }) => {
 	await expect(drawer.getByText("Elle consomme moins.")).toHaveCount(0);
 	await expect(drawer.getByText("Quoi de neuf ?")).toBeVisible();
 	await expect(drawer).not.toContainText("Editing the last question");
-	expect(sent).toEqual([{ action: "edit", question: "Et la batterie ?" }]);
+	expect(sent).toEqual([
+		{ action: "edit", question: "Et la batterie ?", replaces: LAST_TURN },
+	]);
+});
+
+test("an edit of a turn another tab went past becomes a new question", async ({
+	page,
+}) => {
+	const chat = structuredClone(SAVED);
+	const { sent } = await serve(page, chat, [
+		{
+			body: 'event: error\ndata: {"code": "chat_changed", "detail": "The conversation changed meanwhile: reload it."}\n\n',
+		},
+		{ body: answer("Elle dure deux fois plus.", 7) },
+	]);
+	await page.goto("/item/1");
+	await chatButton(page).click();
+	const drawer = page.getByRole("dialog", { name: "Chat" });
+	await drawer.getByRole("button", { name: "Edit question" }).click();
+	const question = drawer.getByRole("textbox", { name: "Question" });
+	await question.fill("Et la batterie ?");
+	// Asked in the other tab meanwhile.
+	chat.messages.push(
+		message("user", "Et le prix ?"),
+		message("assistant", "Il ne change pas."),
+	);
+	await question.press("Enter");
+	await expect(drawer.getByRole("alert")).toContainText(
+		"This conversation changed meanwhile",
+	);
+	await expect(drawer.getByText("Il ne change pas.")).toBeVisible();
+	await expect(drawer).not.toContainText("Editing the last question");
+	await expect(question).toHaveValue("Et la batterie ?");
+
+	await question.press("Enter");
+	await expect(drawer.getByText("Elle dure deux fois plus.")).toBeVisible();
+	await expect(drawer.getByText("Et le prix ?")).toBeVisible();
+	expect(sent).toEqual([
+		{ action: "edit", question: "Et la batterie ?", replaces: LAST_TURN },
+		{ action: "ask", question: "Et la batterie ?" },
+	]);
 });
 
 test("Copy puts a message on the clipboard", async ({ page, context }) => {

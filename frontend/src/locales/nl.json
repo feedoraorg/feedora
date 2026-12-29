@@ -1007,6 +1007,7 @@
 	"error.discussion_unreachable": "De site van de discussie antwoordde niet. Probeer het opnieuw.",
 	"error.discussion_needs_sign_in": "Log in de ingelogde browser in op de site van de discussie en probeer het dan opnieuw.",
 	"error.chat_busy": "Een vraag over dit artikel wordt nog beantwoord, misschien in een ander tabblad. Probeer het opnieuw als die klaar is.",
+	"error.chat_changed": "Dit gesprek is intussen gewijzigd, misschien in een ander tabblad. Bekijk het en probeer het opnieuw.",
 	"error.browser_unreachable": "De ingelogde browser is niet bereikbaar.",
 	"error.site_needs_browser": "Feedora leest deze site via de ingelogde browser, die niet bereikbaar is.",
 	"error.browser_busy": "Er is een aanmelding open in de ingelogde browser. Probeer het opnieuw als die klaar is.",

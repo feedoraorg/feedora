@@ -1093,6 +1093,7 @@
 	"error.discussion_unreachable": "Witryna dyskusji nie odpowiedziała. Spróbuj ponownie.",
 	"error.discussion_needs_sign_in": "Zaloguj się do witryny dyskusji w zalogowanej przeglądarce, a potem spróbuj ponownie.",
 	"error.chat_busy": "Na pytanie o ten artykuł wciąż trwa odpowiedź, może w innej karcie. Spróbuj ponownie, gdy się skończy.",
+	"error.chat_changed": "Ta rozmowa zmieniła się w międzyczasie, może w innej karcie. Sprawdź ją i spróbuj ponownie.",
 	"error.browser_unreachable": "Zalogowana przeglądarka jest nieosiągalna.",
 	"error.site_needs_browser": "Feedora czyta tę witrynę przez zalogowaną przeglądarkę, która jest nieosiągalna.",
 	"error.browser_busy": "W zalogowanej przeglądarce trwa logowanie. Spróbuj ponownie, gdy się skończy.",

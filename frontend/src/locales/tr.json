@@ -1007,6 +1007,7 @@
 	"error.discussion_unreachable": "Tartışmanın sitesi yanıt vermedi. Tekrar deneyin.",
 	"error.discussion_needs_sign_in": "Oturum açık tarayıcıda tartışmanın sitesinde oturum açın, sonra tekrar deneyin.",
 	"error.chat_busy": "Bu makaleyle ilgili bir soru hâlâ yanıtlanıyor, belki başka bir sekmede. Bitince tekrar deneyin.",
+	"error.chat_changed": "Bu konuşma bu arada değişti, belki başka bir sekmede. Kontrol edip tekrar deneyin.",
 	"error.browser_unreachable": "Oturum açık tarayıcıya ulaşılamıyor.",
 	"error.site_needs_browser": "Feedora bu siteyi oturum açık tarayıcı üzerinden okuyor, ama tarayıcıya ulaşılamıyor.",
 	"error.browser_busy": "Oturum açık tarayıcıda bir oturum açma işlemi açık. Bitince tekrar deneyin.",

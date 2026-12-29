@@ -1052,6 +1052,7 @@
 	"error.discussion_unreachable": "Web diskuse neodpověděl. Zkuste to znovu.",
 	"error.discussion_needs_sign_in": "Přihlaste se na web diskuse v přihlášeném prohlížeči a zkuste to znovu.",
 	"error.chat_busy": "Na otázku k tomuto článku se stále odpovídá, možná na jiné kartě. Zkuste to znovu, až odpověď skončí.",
+	"error.chat_changed": "Tato konverzace se mezitím změnila, možná na jiné kartě. Podívejte se na ni a zkuste to znovu.",
 	"error.browser_unreachable": "Přihlášený prohlížeč je nedostupný.",
 	"error.site_needs_browser": "Feedora čte tento web přes přihlášený prohlížeč, který je nedostupný.",
 	"error.browser_busy": "V přihlášeném prohlížeči je otevřené přihlášení. Zkuste to znovu, až skončí.",

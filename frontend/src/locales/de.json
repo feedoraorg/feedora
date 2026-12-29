@@ -1007,6 +1007,7 @@
 	"error.discussion_unreachable": "Die Website der Diskussion hat nicht geantwortet. Versuche es erneut.",
 	"error.discussion_needs_sign_in": "Melde dich im angemeldeten Browser bei der Website der Diskussion an und versuche es dann erneut.",
 	"error.chat_busy": "Eine Frage zu diesem Artikel wird noch beantwortet, vielleicht in einem anderen Tab. Versuche es erneut, wenn sie fertig ist.",
+	"error.chat_changed": "Diese Unterhaltung hat sich inzwischen geändert, vielleicht in einem anderen Tab. Sieh sie dir an und versuche es dann erneut.",
 	"error.browser_unreachable": "Der angemeldete Browser ist nicht erreichbar.",
 	"error.site_needs_browser": "Feedora liest diese Website über den angemeldeten Browser, der nicht erreichbar ist.",
 	"error.browser_busy": "Im angemeldeten Browser ist eine Anmeldung offen. Versuche es erneut, wenn sie beendet ist.",

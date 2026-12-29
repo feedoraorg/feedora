@@ -43,14 +43,19 @@ import { sizeLabel } from "../summary/summary";
 import type { SummarySize } from "../summary/useSummarize";
 import styles from "./Chat.module.css";
 
+/** The turn an edit or a regeneration replaces, by its question. */
+type Turn = { index: number; question: string };
+
 type Asked =
-	{ action: "ask" | "edit"; question: string } | { action: "regenerate" };
+	| { action: "ask"; question: string }
+	| { action: "edit"; question: string; replaces: Turn }
+	| { action: "regenerate"; replaces: Turn };
 
 /** What was asked for but not sent: it stays when the drawer closes. */
 type Draft = {
 	question: string;
-	/** The box holds the last question, to send it again changed. */
-	isEditing: boolean;
+	/** The last question, which the box holds to send it again changed. */
+	editing: Turn | null;
 	/** The question a long conversation waits to send, with its size. */
 	asking: { body: Asked; text: string; size: SummarySize } | null;
 };
@@ -76,7 +81,7 @@ export function ChatDrawer({
 }) {
 	const [draft, setDraft] = useState<Draft>({
 		question: "",
-		isEditing: false,
+		editing: null,
 		asking: null,
 	});
 	return (
@@ -100,7 +105,7 @@ export function ChatDrawer({
 function Conversation({
 	item,
 	lang,
-	draft: { question, isEditing, asking },
+	draft: { question, editing, asking },
 	setDraft,
 	onClose,
 }: {
@@ -146,6 +151,14 @@ function Conversation({
 	const view = useRef({ edge: 0, height: 0 });
 	const messages = chat.data?.messages ?? [];
 	const last = messages.length - 1;
+	const lastTurn: Turn = {
+		index: last - 1,
+		question: messages[last - 1]?.content ?? "",
+	};
+	// Once another tab or device asked since, what the box holds is a new
+	// question: an edit would drop theirs.
+	const isEditing =
+		editing?.index === lastTurn.index && editing.question === lastTurn.question;
 
 	const setMessages = (
 		keep: (stored: ChatMessage[]) => ChatMessage[],
@@ -177,7 +190,7 @@ function Conversation({
 				// Stored: the conversation shows it from now on, in place of
 				// what it replaced.
 				setPending(null);
-				change({ isEditing: false });
+				change({ editing: null });
 				setMessages(
 					(stored) => stored.slice(0, index - 1),
 					[
@@ -197,7 +210,7 @@ function Conversation({
 					// The server keeps what was written, marked stopped, once it
 					// sees the request go: shown as such now, since reading the
 					// conversation back right away could come before that.
-					change({ isEditing: false });
+					change({ editing: null });
 					setMessages(
 						(stored) => (replaces ? stored.slice(0, -2) : stored),
 						[
@@ -233,11 +246,11 @@ function Conversation({
 		box.current?.focus();
 	};
 	const edit = () => {
-		change({ isEditing: true, question: messages[last - 1]?.content ?? "" });
+		change({ editing: lastTurn, question: lastTurn.question });
 		box.current?.focus();
 	};
 	const cancelEdit = () => {
-		change({ isEditing: false, question: "" });
+		change({ editing: null, question: "" });
 		box.current?.focus();
 	};
 	const clear = useMutation({
@@ -246,7 +259,7 @@ function Conversation({
 				path: { item_id: item.id },
 			}),
 		onSuccess: () => {
-			change({ isEditing: false });
+			change({ editing: null });
 			queryClient.setQueryData<Chat>(chatKey(item.id), {
 				messages: [],
 				text_changed: false,
@@ -258,7 +271,12 @@ function Conversation({
 		const text = question.trim();
 		if (!text || !canAct) return;
 		change({ question: "" });
-		run({ action: isEditing ? "edit" : "ask", question: text }, text);
+		run(
+			isEditing
+				? { action: "edit", question: text, replaces: lastTurn }
+				: { action: "ask", question: text },
+			text,
+		);
 	};
 	// Clear goes with what it cleared: the box takes the focus.
 	const wasEmpty = useRef(true);
@@ -419,8 +437,8 @@ function Conversation({
 										isDisabled={IS_DEMO}
 										onPress={() =>
 											run(
-												{ action: "regenerate" },
-												messages[last - 1]?.content ?? "",
+												{ action: "regenerate", replaces: lastTurn },
+												lastTurn.question,
 											)
 										}
 									/>

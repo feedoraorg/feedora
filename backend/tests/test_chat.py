@@ -6,6 +6,7 @@ import json
 from datetime import timedelta
 
 import httpx2
+import pytest
 from articles import NOW, add_item, add_source, hide, set_text
 from test_summaries import TEXT, chunks
 
@@ -113,6 +114,11 @@ async def post(app, headers, item_id, body, *, leave_after=None):
                 found.append((fields["event"], json.loads(fields["data"])))
         return start["status"], found
     return start["status"], json.loads(data)
+
+
+def turn(index, question):
+    """The turn an edit or a regeneration replaces."""
+    return {"replaces": {"index": index, "question": question}}
 
 
 async def ask(app, headers, item_id, question):
@@ -283,7 +289,9 @@ def test_regenerate_replaces_only_the_last_answer(app, run, asgi_get):
         item = set_up(app, provider)
         await ask(app, headers, item, "Q1")
         await ask(app, headers, item, "Q2")
-        status, _ = await post(app, headers, item, {"action": "regenerate"})
+        status, _ = await post(
+            app, headers, item, {"action": "regenerate", **turn(2, "Q2")}
+        )
         assert status == 200
         return await conversation(app, asgi_get, headers, item)
 
@@ -306,7 +314,10 @@ def test_edit_replaces_the_last_question_and_its_answer(app, run, asgi_get):
         await ask(app, headers, item, "Q1")
         await ask(app, headers, item, "Q2")
         status, _ = await post(
-            app, headers, item, {"action": "edit", "question": "Q2 new"}
+            app,
+            headers,
+            item,
+            {"action": "edit", "question": "Q2 new", **turn(2, "Q2")},
         )
         assert status == 200
         return await conversation(app, asgi_get, headers, item)
@@ -320,11 +331,44 @@ def test_edit_replaces_the_last_question_and_its_answer(app, run, asgi_get):
     ]
 
 
+@pytest.mark.parametrize("change", [{"action": "edit", "question": "Q1 new"}, None])
+def test_another_tab_s_newer_turn_is_never_replaced(app, run, asgi_get, change):
+    provider = Provider("A1", "A2")
+    asked = change or {"action": "regenerate"}
+
+    async def body(db, headers):
+        item = set_up(app, provider)
+        await ask(app, headers, item, "Q1")
+        # The page still shows Q1 last.
+        await ask(app, headers, item, "Q2")
+        stale = await post(app, headers, item, {**asked, **turn(0, "Q1")})
+        # As many turns, but another question in the last one.
+        other = await post(app, headers, item, {**asked, **turn(2, "Q1")})
+        return stale, other, await conversation(app, asgi_get, headers, item)
+
+    *refused, chat = run(body)
+    assert [(status, problem["code"]) for status, problem in refused] == [
+        (409, "chat_changed")
+    ] * 2
+    assert turns(chat) == [
+        ("user", "Q1"),
+        ("assistant", "A1"),
+        ("user", "Q2"),
+        ("assistant", "A2"),
+    ]
+    # Refused before a call.
+    assert len(provider.requests) == 2
+
+
 def test_regenerate_or_edit_needs_an_answer(app, run):
     async def body(db, headers):
         item = set_up(app, Provider())
-        regenerate = await post(app, headers, item, {"action": "regenerate"})
-        edit = await post(app, headers, item, {"action": "edit", "question": "Q"})
+        regenerate = await post(
+            app, headers, item, {"action": "regenerate", **turn(0, "Q")}
+        )
+        edit = await post(
+            app, headers, item, {"action": "edit", "question": "Q", **turn(0, "Q")}
+        )
         return regenerate, edit
 
     (status, problem), (edit_status, edit_problem) = run(body)
@@ -565,7 +609,9 @@ def test_a_long_request_asks_once_per_conversation(app, run, asgi_get):
         _, first = await post(app, headers, item, _question("Quand ?", confirmed=True))
         # Agreed to: neither a new question nor another answer asks again.
         second = await ask(app, headers, item, "Et la loi ?")
-        _, third = await post(app, headers, item, {"action": "regenerate"})
+        _, third = await post(
+            app, headers, item, {"action": "regenerate", **turn(2, "Et la loi ?")}
+        )
         return asked, unsent, stored, [first[-1], second[-1], third[-1]]
 
     asked, unsent, stored, answers = run(body)

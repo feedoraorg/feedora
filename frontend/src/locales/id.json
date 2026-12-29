@@ -964,6 +964,7 @@
 	"error.discussion_unreachable": "Situs diskusi tidak merespons. Coba lagi.",
 	"error.discussion_needs_sign_in": "Masuk ke situs diskusi di browser masuk, lalu coba lagi.",
 	"error.chat_busy": "Pertanyaan tentang artikel ini masih dijawab, mungkin di tab lain. Coba lagi setelah selesai.",
+	"error.chat_changed": "Percakapan ini berubah sementara itu, mungkin di tab lain. Periksa, lalu coba lagi.",
 	"error.browser_unreachable": "Browser masuk tidak terjangkau.",
 	"error.site_needs_browser": "Feedora membaca situs ini lewat browser masuk, yang tidak terjangkau.",
 	"error.browser_busy": "Ada proses masuk yang terbuka di browser masuk. Coba lagi setelah selesai.",

@@ -107,6 +107,7 @@ export type ChatMessage = {
 export type ChatRequest = {
 	action: "ask" | "regenerate" | "edit";
 	question?: string | null;
+	replaces?: Turn | null;
 	confirmed?: boolean;
 };
 
@@ -1152,6 +1153,11 @@ export type TrendRow = {
 export type Trends = {
 	ready: boolean;
 	trends: TrendRow[];
+};
+
+export type Turn = {
+	index: number;
+	question: string;
 };
 
 export type View = "stream" | "today" | "source" | "starred" | "picked" | "saved" | "topic" | "category" | "trend";

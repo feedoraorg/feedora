@@ -1007,6 +1007,7 @@
 	"error.discussion_unreachable": "Le site de la discussion n’a pas répondu. Réessayez.",
 	"error.discussion_needs_sign_in": "Connectez-vous au site de la discussion dans le navigateur connecté, puis réessayez.",
 	"error.chat_busy": "Une question sur cet article reçoit encore sa réponse, peut-être dans un autre onglet. Réessayez une fois terminée.",
+	"error.chat_changed": "Cette conversation a changé entre-temps, peut-être dans un autre onglet. Relisez-la, puis réessayez.",
 	"error.browser_unreachable": "Le navigateur connecté est injoignable.",
 	"error.site_needs_browser": "Feedora lit ce site avec le navigateur connecté, qui est injoignable.",
 	"error.browser_busy": "Une connexion est ouverte dans le navigateur connecté. Réessayez quand elle sera terminée.",

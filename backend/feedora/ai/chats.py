@@ -24,6 +24,7 @@ from fastapi import APIRouter, Request, Response
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Field,
     StringConstraints,
     TypeAdapter,
     model_validator,
@@ -82,6 +83,16 @@ class Chat(BaseModel):
     text_changed: bool
 
 
+class Turn(BaseModel):
+    """The turn an edit or a regeneration replaces, as the page shows it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # The question's place in the conversation's messages, and its text.
+    index: Annotated[int, Field(ge=0)]
+    question: Question
+
+
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -89,6 +100,8 @@ class ChatRequest(BaseModel):
     action: Literal["ask", "regenerate", "edit"]
     # For ask and edit.
     question: Question | None = None
+    # For regenerate and edit.
+    replaces: Turn | None = None
     # The reader agreed to the size a `confirm` event gave.
     confirmed: bool = False
 
@@ -96,6 +109,8 @@ class ChatRequest(BaseModel):
     def _check(self) -> "ChatRequest":
         if (self.question is None) != (self.action == "regenerate"):
             raise ValueError("question: needed to ask or edit, and only then")
+        if (self.replaces is None) != (self.action == "ask"):
+            raise ValueError("replaces: needed to regenerate or edit, and only then")
         return self
 
 
@@ -163,6 +178,9 @@ async def post_chat(
             raise Problem(409, "chat_empty", "There is no answer to replace yet.")
         last_question = messages[-2].content
         messages = messages[:-2]
+        # Another page may have asked since: its turn isn't this one's to drop.
+        if body.replaces != Turn(index=len(messages), question=last_question):
+            raise _Changed
     question = body.question or last_question
     target, setting = read_target(db, state.secrets, CHAT.model)
     prompt = CHAT.prompt(
@@ -332,7 +350,7 @@ def _save(
 
 class _Changed(Problem):
     """Another question was answered, or the conversation cleared, meanwhile:
-    this answer would overwrite it."""
+    this answer or edit would overwrite it."""
 
     def __init__(self) -> None:
         super().__init__(

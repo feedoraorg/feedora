@@ -965,6 +965,7 @@
 	"error.discussion_unreachable": "討論所在的網站沒有響應。請重試。",
 	"error.discussion_needs_sign_in": "請在登入瀏覽器中登入討論所在的網站，然後重試。",
 	"error.chat_busy": "關於這篇文章的問題仍在回答中，可能是在另一個分頁裡。請在它結束後重試。",
+	"error.chat_changed": "此對話在此期間已變更，可能是在另一個分頁裡。請查看後重試。",
 	"error.browser_unreachable": "無法連線登入瀏覽器。",
 	"error.site_needs_browser": "Feedora 透過登入瀏覽器讀取此網站，但無法連線它。",
 	"error.browser_busy": "登入瀏覽器中有一個開啟的登入。請在它結束後重試。",

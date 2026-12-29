@@ -1007,6 +1007,7 @@
 	"error.discussion_unreachable": "Il sito della discussione non ha risposto. Riprova.",
 	"error.discussion_needs_sign_in": "Accedi al sito della discussione nel browser con accesso, poi riprova.",
 	"error.chat_busy": "Si sta ancora rispondendo a una domanda su questo articolo, forse in un’altra scheda. Riprova quando ha finito.",
+	"error.chat_changed": "Questa conversazione è cambiata nel frattempo, forse in un’altra scheda. Controllala, poi riprova.",
 	"error.browser_unreachable": "Il browser con accesso non è raggiungibile.",
 	"error.site_needs_browser": "Feedora legge questo sito tramite il browser con accesso, che non è raggiungibile.",
 	"error.browser_busy": "Nel browser con accesso è aperto un accesso. Riprova quando è finito.",

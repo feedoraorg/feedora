@@ -1007,6 +1007,7 @@
 	"error.discussion_unreachable": "Diskussionens webbplats svarade inte. Försök igen.",
 	"error.discussion_needs_sign_in": "Logga in på diskussionens webbplats i den inloggade webbläsaren och försök sedan igen.",
 	"error.chat_busy": "En fråga om artikeln besvaras fortfarande, kanske i en annan flik. Försök igen när den är klar.",
+	"error.chat_changed": "Konversationen har ändrats under tiden, kanske i en annan flik. Titta på den och försök sedan igen.",
 	"error.browser_unreachable": "Den inloggade webbläsaren går inte att nå.",
 	"error.site_needs_browser": "Feedora läser den här webbplatsen via den inloggade webbläsaren, som inte går att nå.",
 	"error.browser_busy": "En inloggning är öppen i den inloggade webbläsaren. Försök igen när den är klar.",
