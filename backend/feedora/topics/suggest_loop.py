@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 
 from starlette.datastructures import State
 
-from feedora.ai.auto_summaries import PERMANENT, Paused, text_setting
+from feedora.ai.auto_summaries import PERMANENT, Backoff, Paused, text_setting
 from feedora.ai.limits import Priority
 from feedora.ai.tasks.topics import TOPIC_SUGGESTIONS
 from feedora.core.jobs import Pass
@@ -54,11 +54,7 @@ class TopicSuggestLoop:
     def __init__(self, state: State) -> None:
         self._state = state
         self.paused: Paused | None = None
-        # The job's wait after a failed pass, kept here too: a fetch cycle's
-        # wake doesn't cut it short. A new text model or provider does.
-        self._failures = 0
-        self._retry_at: datetime | None = None
-        self._failed_setting: tuple | None = None
+        self._backoff = Backoff(RETRY_AFTER_ERROR, MAX_RETRY_AFTER_ERROR)
 
     async def run_pass(self) -> Pass:
         db: sqlite3.Connection = self._state.db.writer
@@ -78,21 +74,16 @@ class TopicSuggestLoop:
                 return Pass()
             self.paused = None
         now = _now()
-        if self._retry_at is not None:
-            # A fetch cycle may wake it sooner than the job's own wait.
-            if self._failed_setting == setting and now < self._retry_at:
-                wait = (self._retry_at - now).total_seconds()
-                return Pass(next_check=wait, ran=False)
-            self._retry_at = None
+        wait = self._backoff.left(setting, now)
+        if wait is not None:
+            # A fetch cycle woke it sooner than the job's own wait.
+            return Pass(next_check=wait, ran=False)
         try:
             await self._suggest(db, users, setting, now)
         except Exception:
-            self._failures += 1
-            delay = RETRY_AFTER_ERROR * 2 ** min(self._failures - 1, 32)
-            self._retry_at = now + timedelta(seconds=min(delay, MAX_RETRY_AFTER_ERROR))
-            self._failed_setting = setting
+            self._backoff.failed(setting, now)
             raise
-        self._failures = 0
+        self._backoff.clear()
         return Pass()
 
     async def _suggest(
@@ -130,8 +121,7 @@ class TopicSuggestLoop:
         """Switched off and on: a pause ends, as the user may have fixed the
         cause."""
         self.paused = None
-        self._failures = 0
-        self._retry_at = None
+        self._backoff.clear()
 
 
 def _now() -> datetime:

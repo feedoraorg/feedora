@@ -71,6 +71,7 @@ async def whole_answer(
     item_id: int | None = None,
     priority: Priority = Priority.USER,
     automatic: bool = False,
+    check: Callable[[], None] = lambda: None,
 ) -> str:
     """The answer of a `call` that no one watches being written."""
     async with aclosing(
@@ -84,6 +85,7 @@ async def whole_answer(
             item_id=item_id,
             priority=priority,
             automatic=automatic,
+            check=check,
         )
     ) as deltas:
         return "".join([delta async for delta in deltas])
@@ -252,6 +254,7 @@ def _record(
             )
     except sqlite3.Error as error:
         # The answer was delivered, or its stop or error must go on.
+        usage.unrecorded = True
         log.error(
             "AI usage not recorded",
             extra={"fields": {"task": task, "error": error}},

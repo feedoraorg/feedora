@@ -196,6 +196,8 @@ class Usage:
     # server may answer with another than the one asked for. The one asked for
     # when the provider names none.
     model: str | None = None
+    # Its row in `llm_usage` couldn't be written.
+    unrecorded: bool = False
     text: list[str] = field(default_factory=list, repr=False)
     # The UTF-8 bytes of the reasoning streamed beside the text: billed as
     # output too.

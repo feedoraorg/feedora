@@ -20,6 +20,7 @@ from feedora.ranking.retrain import Due, RetrainLoop
 from feedora.ranking.scores import (
     BONUS,
     PENALTY,
+    STORY_SCORE,
     rescore_in_steps,
     score_items,
     story_score,
@@ -396,3 +397,22 @@ def test_a_rescore_writes_without_reading_the_vectors_table(writer, vectors, emb
     assert sorted(scores(writer)) == articles
     # Only the log of deleted vectors is read, never a row per article.
     assert not [sql for sql in statements if "FROM embeddings" in sql]
+
+
+def test_a_story_s_score_is_found_by_its_articles(run, app):
+    """From the scores, each article would read all of the user's."""
+
+    async def body(db, headers):
+        return [
+            row[-1]
+            for row in db.execute(
+                "EXPLAIN QUERY PLAN SELECT "
+                + STORY_SCORE.format(item="i")
+                + " FROM items i",
+                {"user": 1},
+            )
+        ]
+
+    plan = run(body)
+    [scores] = [line for line in plan if line.startswith("SEARCH m ")]
+    assert "item_id=?" in scores, plan

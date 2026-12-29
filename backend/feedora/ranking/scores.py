@@ -41,7 +41,9 @@ _CHUNK = 4096
 # A story scores as its best visible member; an article not in a story, as
 # itself. `{item}` is the alias of the article's row in `items`.
 STORY_SCORE = (
-    "(SELECT max(m.score) FROM item_scores m JOIN items o ON o.id = m.item_id"
+    # The join's order is forced: from the scores, SQLite read all the user's
+    # for each article.
+    "(SELECT max(m.score) FROM items o CROSS JOIN item_scores m ON m.item_id = o.id"
     " WHERE m.user_id = :user AND o.hidden_at IS NULL AND (o.id = {item}.id"
     " OR o.cluster_id = {item}.cluster_id))"
 )

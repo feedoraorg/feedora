@@ -12,17 +12,18 @@ output language yet; one per story, the member with the most text, if that is
 at least MIN_CHARS long. An article Summarize would ask about first
 (ASK_ABOVE_TOKENS) is left out: nobody is there to agree. One summary per pass.
 
-At most the daily limit's calls go in any 24 hours, across all sources. A
-permanent provider error (a bad key, a spending limit, an unknown model, a
-refused or too long request) pauses the loop until the text model or its
+At most the daily limit's calls go in any 24 hours, across all sources. A call
+that waited for its turn behind others goes only if its article is still
+eligible. A permanent provider error (a bad key, a spending limit, an unknown
+model, a refused request) pauses the loop until the text model or its
 provider changes, or until Resume on the System page. A rate limit waits for
 the provider; another failure is the pass's error, tried again later, except an
-answer cut short or unreadable, which leaves that article out until Feedora
-restarts, the text model or its provider changes or Resume; three in a row pause
-the loop like a permanent error, since the setting is then the likely cause. A
-rate limit without Retry-After waits a minute, and the client's own backoff
-holds background calls meanwhile. The calls go behind the reader's own and are
-never a ranking signal.
+answer cut short or unreadable, or a prompt the provider finds too long, which
+leaves that article out until Feedora restarts, the text model or its provider
+changes or Resume; three in a row pause the loop like a permanent error, since
+the setting is then the likely cause. A rate limit without Retry-After waits a
+minute, and the client's own backoff holds background calls meanwhile. The calls
+go behind the reader's own and are never a ranking signal.
 
 An article has one summary, so this assumes one user, or users sharing an
 output language: Feedora has a single user until multi-user lands.
@@ -40,11 +41,17 @@ from feedora.ai.calls import whole_answer
 from feedora.ai.client import ProviderError, Usage
 from feedora.ai.language import output_language
 from feedora.ai.limits import Priority
-from feedora.ai.summaries import article_prompt, asks, sized, store_summary
+from feedora.ai.summaries import (
+    Written,
+    article_prompt,
+    asks,
+    sized,
+    store_summary,
+)
 from feedora.ai.tasks.answers import answer_text
 from feedora.ai.tasks.articles import SUMMARY
 from feedora.core.db import db_time
-from feedora.core.jobs import Pass
+from feedora.core.jobs import RETRY_AFTER_ERROR_SECONDS, ExplainedError, Pass
 from feedora.core.problems import Problem
 from feedora.core.settings import automatic_summaries_per_day
 from feedora.items.markdown import plain_text
@@ -68,9 +75,10 @@ PERMANENT = frozenset(
         "provider_needs_key",
     }
 )
-# This article's answer can't be used: left out until Feedora restarts or the
-# setting changes.
-FAILS_THE_ARTICLE = frozenset({"ai_incomplete", "ai_bad_response"})
+# This article's answer can't be used, or its text takes more tokens than
+# estimated (a table of numbers): left out until Feedora restarts or the setting
+# changes.
+FAILS_THE_ARTICLE = frozenset({"ai_incomplete", "ai_bad_response", "ai_too_long"})
 # Unusable answers in a row that pause the loop: when every answer is cut or
 # empty, the setting is the cause (a low max_tokens, a model that writes no
 # text), and each try is paid.
@@ -95,6 +103,36 @@ class Paused:
     setting: tuple
 
 
+class Backoff:
+    """A loop's wait after a failed pass, twice as long each time: kept beside
+    the job's own, which a wake cuts short. Another setting ends it."""
+
+    def __init__(self, first: float, longest: float) -> None:
+        self._first, self._longest = first, longest
+        self.clear()
+
+    def clear(self) -> None:
+        self._failures = 0
+        self._until: datetime | None = None
+        self._setting: tuple | None = None
+
+    def failed(self, setting: tuple, now: datetime) -> None:
+        delay = self._first * 2 ** min(self._failures, 32)
+        self._failures += 1
+        self._until = now + timedelta(seconds=min(delay, self._longest))
+        self._setting = setting
+
+    def left(self, setting: tuple, now: datetime) -> float | None:
+        """The seconds still to wait, None when over."""
+        if self._until is None or self._setting != setting or now >= self._until:
+            return None
+        return (self._until - now).total_seconds()
+
+
+class _Stale(Exception):
+    """The article is no longer to be summarized, or not as it was asked."""
+
+
 class AutoSummaryLoop:
     """The pass of the `auto-summary` job, on the app's writer connection. Its
     `paused`, `limited_until` (when the daily limit lets the next call go) and
@@ -112,6 +150,7 @@ class AutoSummaryLoop:
         self._too_long: set[tuple[int, str | None]] = set()
         # Unusable answers since the last stored summary.
         self._unusable = 0
+        self._backoff = Backoff(RETRY_AFTER_ERROR_SECONDS, MAX_RETRY_AFTER_ERROR)
         # The text model and its provider of the last pass.
         self._setting: tuple | None = None
         # The text lengths of the last pass's candidates, by article and text.
@@ -146,17 +185,27 @@ class AutoSummaryLoop:
         if self.limited_until is not None:
             wait = (self.limited_until - datetime.now(UTC)).total_seconds()
             return Pass(backlog=len(found), next_check=max(wait, 1.0))
+        wait = self._backoff.left(setting, datetime.now(UTC))
+        if wait is not None:
+            # A fetch cycle woke it sooner than the job's own wait.
+            return Pass(backlog=len(found), next_check=wait, ran=False)
         user_id, item_id = found[0]
         try:
-            if not await self._summarize(user_id, item_id):
+            if not await self._summarize(user_id, item_id, setting):
                 return Pass(backlog=len(found) - 1, next_check=0)
+        except _Stale:
+            return Pass(backlog=len(found) - 1, next_check=0)
         except ProviderError as error:
             if error.code == "ai_rate_limited":
                 return Pass(backlog=len(found), next_check=error.retry_after or 60)
             return self._failure(error, item_id, setting, len(found))
         except Problem as error:
             return self._failure(error, item_id, setting, len(found))
+        except Exception:
+            self._backoff.failed(setting, datetime.now(UTC))
+            raise
         self._unusable = 0
+        self._backoff.clear()
         return Pass(backlog=len(found) - 1, next_check=0)
 
     def resume(self) -> None:
@@ -166,6 +215,7 @@ class AutoSummaryLoop:
         self.paused = None
         self._failed.clear()
         self._unusable = 0
+        self._backoff.clear()
 
     def _limit_until(self) -> datetime | None:
         """When the next automatic call may go, if as many calls as the daily
@@ -176,9 +226,9 @@ class AutoSummaryLoop:
             return None
         since = db_time(datetime.now(UTC) - LIMIT_PERIOD)
         row = self._db.execute(
-            "SELECT created_at FROM llm_usage WHERE automatic AND created_at > ?"
-            " ORDER BY created_at DESC LIMIT 1 OFFSET ?",
-            (since, limit - 1),
+            "SELECT created_at FROM llm_usage WHERE automatic AND task = ?"
+            " AND created_at > ? ORDER BY created_at DESC LIMIT 1 OFFSET ?",
+            (SUMMARY.name, since, limit - 1),
         ).fetchone()
         if row is None:
             return None
@@ -187,7 +237,7 @@ class AutoSummaryLoop:
     def _failure(
         self, error: Problem, item_id: int, setting: tuple, backlog: int
     ) -> Pass:
-        if error.code in PERMANENT:
+        if error.code in PERMANENT - FAILS_THE_ARTICLE:
             self.paused = Paused(error.code, error.detail, setting)
             log.warning(
                 "Automatic summaries paused",
@@ -203,20 +253,24 @@ class AutoSummaryLoop:
                 extra={"fields": {"item": item_id, "code": error.code}},
             )
             if self._unusable >= UNUSABLE_IN_A_ROW:
-                self.paused = Paused(
-                    UNUSABLE,
-                    f"The last {UNUSABLE_IN_A_ROW} answers were cut short or empty.",
-                    setting,
-                )
+                code, detail = error.code, error.detail
+                if code != "ai_too_long":
+                    code = UNUSABLE
+                    detail = (
+                        f"The last {UNUSABLE_IN_A_ROW} answers were cut short or empty."
+                    )
+                self.paused = Paused(code, detail, setting)
                 log.warning(
-                    "Automatic summaries paused", extra={"fields": {"code": UNUSABLE}}
+                    "Automatic summaries paused", extra={"fields": {"code": code}}
                 )
                 return Pass(backlog=backlog - 1)
             return Pass(backlog=backlog - 1, next_check=0)
+        self._backoff.failed(setting, datetime.now(UTC))
         raise error
 
-    async def _summarize(self, user_id: int, item_id: int) -> bool:
-        """False when the article is too long to send without asking."""
+    async def _summarize(self, user_id: int, item_id: int, current: tuple) -> bool:
+        """False when the article is too long to send without asking. `current`
+        is the text model's setting."""
         db, state = self._db, self._state
         target, setting, written = article_prompt(db, state.secrets, user_id, item_id)
         if asks(sized(setting, written.prompt.tokens)):
@@ -233,12 +287,60 @@ class AutoSummaryLoop:
             item_id=item_id,
             priority=Priority.BACKGROUND,
             automatic=True,
+            check=lambda: self._check(user_id, written, current),
         )
         text = answer_text(answer)
         if not text:
             raise ProviderError("ai_bad_response", "The model wrote nothing.")
         store_summary(db, usage, written, text)
+        if usage.unrecorded:
+            # Not in the count of the daily limit: go on slowly.
+            raise ExplainedError("The usage of a summary can't be recorded.")
         return True
+
+    def _check(self, user_id: int, written: Written, setting: tuple) -> None:
+        """Raises `_Stale` when the call, its turn come, is no longer due."""
+        db = self._db
+        lang = output_language(db, user_id).tag
+        row = self._candidates(user_id, lang, written.item_id).fetchone()
+        if row is None:
+            raise _Stale
+        _, _, _, read, text_hash, _, summarized = row
+        if (
+            read
+            or summarized
+            or text_hash != written.text_hash
+            or lang != written.language.tag
+            or text_setting(db) != setting
+            or self._limit_until() is not None
+        ):
+            raise _Stale
+
+    def _candidates(
+        self, user_id: int, lang: str, item_id: int | None = None
+    ) -> sqlite3.Cursor:
+        """The recent articles of the sources with the switch on, with what the
+        other rules need; only `item_id`, when given."""
+        since = db_time(datetime.now(UTC) - timedelta(days=RECENT_DAYS))
+        return self._db.execute(
+            "SELECT i.id, coalesce(i.cluster_id, i.id), i.first_seen_at,"
+            " s.read_at IS NOT NULL, i.text_hash,"
+            f" {STORY_SCORE.format(item='i')} AS story_score,"
+            # On the cluster index: an article not in a story yet has none.
+            " EXISTS (SELECT 1 FROM summaries m WHERE m.item_id = i.id"
+            "  AND m.kind = 'article' AND m.lang = :lang)"
+            " OR EXISTS (SELECT 1 FROM items o JOIN summaries m"
+            "  ON m.item_id = o.id AND m.kind = 'article' AND m.lang = :lang"
+            "  WHERE o.cluster_id = i.cluster_id)"
+            " FROM items i LEFT JOIN item_state s"
+            " ON s.item_id = i.id AND s.user_id = :user"
+            " WHERE i.hidden_at IS NULL AND i.listed_at >= :since"
+            " AND EXISTS (SELECT 1 FROM item_sources a"
+            "  JOIN sources so ON so.id = a.source_id"
+            "  WHERE a.item_id = i.id AND so.auto_summaries)"
+            + ("" if item_id is None else " AND i.id = :item"),
+            {"user": user_id, "lang": lang, "since": since, "item": item_id},
+        )
 
     def _eligible(self) -> list[tuple[int, int]]:
         """The (user, article) pairs to summarize, best first, and the counts
@@ -249,27 +351,9 @@ class AutoSummaryLoop:
         found: list[tuple[float, str, int, int]] = []
         failed: set[int] = set()
         counted: dict[tuple[int, str | None], int] = {}
-        since = db_time(datetime.now(UTC) - timedelta(days=RECENT_DAYS))
         for [user_id] in db.execute("SELECT id FROM users ORDER BY id").fetchall():
             lang = output_language(db, user_id).tag
-            rows = db.execute(
-                "SELECT i.id, coalesce(i.cluster_id, i.id), i.first_seen_at,"
-                " s.read_at IS NOT NULL, i.text_hash,"
-                f" {STORY_SCORE.format(item='i')} AS story_score,"
-                # On the cluster index: an article not in a story yet has none.
-                " EXISTS (SELECT 1 FROM summaries m WHERE m.item_id = i.id"
-                "  AND m.kind = 'article' AND m.lang = :lang)"
-                " OR EXISTS (SELECT 1 FROM items o JOIN summaries m"
-                "  ON m.item_id = o.id AND m.kind = 'article' AND m.lang = :lang"
-                "  WHERE o.cluster_id = i.cluster_id)"
-                " FROM items i LEFT JOIN item_state s"
-                " ON s.item_id = i.id AND s.user_id = :user"
-                " WHERE i.hidden_at IS NULL AND i.listed_at >= :since"
-                " AND EXISTS (SELECT 1 FROM item_sources a"
-                "  JOIN sources so ON so.id = a.source_id"
-                "  WHERE a.item_id = i.id AND so.auto_summaries)",
-                {"user": user_id, "lang": lang, "since": since},
-            ).fetchall()
+            rows = self._candidates(user_id, lang)
             # Each story's member with the most text, among those left.
             best: dict[int, tuple[int, int, str, float]] = {}
             for item_id, story, seen, read, text_hash, score, summarized in rows:

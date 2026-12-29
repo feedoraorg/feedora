@@ -3,6 +3,7 @@
 """Automatic summaries on recorded provider responses: which articles, in what
 order, and when the loop pauses."""
 
+import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -14,7 +15,9 @@ from articles import add_item, hide, set_state, set_text
 
 from feedora.ai.auto_summaries import MIN_CHARS, AutoSummaryLoop
 from feedora.ai.client import Client, ProviderError
+from feedora.ai.limits import Priority
 from feedora.core.db import db_time, transaction
+from feedora.core.jobs import ExplainedError
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ai"
 LONG = "Une phrase sur la loi votée mardi au parlement. " * 40
@@ -289,6 +292,118 @@ def test_a_server_error_fails_the_pass(run, app):
     assert run(body) == ("ai_unreachable", None)
 
 
+def test_a_wake_doesnt_cut_the_wait_after_a_failure(run, app):
+    async def body(db, headers):
+        requests = []
+        loop = set_up(app, db, answering(requests, status=503))
+        article(db, add_source(db), 1)
+        with pytest.raises(ProviderError):
+            await loop.run_pass()
+        woken = await loop.run_pass()
+        calls = len(requests)
+        # Resume ends the wait, and so does another model.
+        loop.resume()
+        with pytest.raises(ProviderError):
+            await loop.run_pass()
+        db.execute("UPDATE ai_models SET model = 'gpt-4.1'")
+        with pytest.raises(ProviderError):
+            await loop.run_pass()
+        return woken, calls, len(requests)
+
+    woken, calls, after = run(body)
+    assert 50 < woken.next_check <= 60
+    assert (woken.backlog, woken.ran) == (1, False)
+    assert (calls, after) == (1, 3)
+
+
+def too_long(requests=None):
+    body = b'{"error": {"message": "maximum context length is 8192 tokens"}}'
+    return answering(requests, status=400, body=body)
+
+
+def test_a_prompt_too_long_for_the_model_leaves_only_its_article_out(run, app):
+    async def body(db, headers):
+        loop = set_up(app, db, too_long())
+        source = add_source(db)
+        article(db, source, 1, 0.9)
+        second = article(db, source, 2, 0.8)
+        await loop.run_pass()
+        app.state.ai_client = Client(transport=httpx2.MockTransport(answering()))
+        await until_idle(loop)
+        return second, summarized(db), loop.paused, loop.skipped["failed"]
+
+    second, done, paused, failed = run(body)
+    assert (done, paused, failed) == ([second], None, 1)
+
+
+def test_three_prompts_too_long_in_a_row_pause(run, app):
+    async def body(db, headers):
+        requests = []
+        loop = set_up(app, db, too_long(requests))
+        source = add_source(db)
+        for n in range(1, 6):
+            article(db, source, n)
+        await until_idle(loop)
+        return len(requests), loop.paused.code if loop.paused else None
+
+    assert run(body) == (3, "ai_too_long")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "UPDATE sources SET auto_summaries = 0",
+        "UPDATE items SET text_hash = 'other'",
+        "UPDATE ai_models SET model = 'gpt-4.1'",
+        "INSERT INTO item_state (user_id, item_id, read_at)"
+        " VALUES (1, 1, '2026-12-01T00:00:00Z')",
+        "INSERT INTO summaries (item_id, kind, lang, text, model, prompt_hash,"
+        " shortened, created_at)"
+        " VALUES (1, 'article', 'en', 'S', 'm', 'h', 0, '2026-12-01T00:00:00Z')",
+        None,
+    ],
+)
+def test_a_summary_no_longer_wanted_once_its_turn_comes_isnt_sent(run, app, change):
+    async def body(db, headers):
+        requests = []
+        loop = set_up(app, db, answering(requests))
+        assert article(db, add_source(db), 1) == 1
+        limits = app.state.ai_client.limits
+        async with limits.slot(1, Priority.USER), limits.slot(1, Priority.USER):
+            waiting = asyncio.create_task(loop.run_pass())
+            await asyncio.sleep(0)
+            if change:
+                db.execute(change)
+        done = await waiting
+        return len(requests), done.next_check, len(summarized(db))
+
+    sent = 0 if change else 1
+    assert run(body) == (sent, 0, sent)
+
+
+def test_a_call_that_cant_be_counted_makes_the_loop_wait(run, app):
+    async def body(db, headers):
+        requests = []
+        loop = set_up(app, db, answering(requests))
+        source = add_source(db)
+        for n in range(1, 4):
+            article(db, source, n)
+        db.execute(
+            "CREATE TEMP TRIGGER uncounted BEFORE INSERT ON llm_usage"
+            " BEGIN SELECT RAISE(ABORT, 'no'); END"
+        )
+        with pytest.raises(ExplainedError):
+            await loop.run_pass()
+        woken = await loop.run_pass()
+        [stored] = db.execute("SELECT count(*) FROM summaries").fetchone()
+        return len(requests), woken.next_check, stored
+
+    calls, wait, stored = run(body)
+    # The summary paid for is kept.
+    assert (calls, stored) == (1, 1)
+    assert wait > 50
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -499,12 +614,12 @@ def test_a_setting_change_tries_the_failed_articles_again(run, app):
 DAILY_LIMIT = 50  # The default.
 
 
-def used(db, ago, automatic=True):
-    """A summary call `ago` back, automatic or asked for."""
+def used(db, ago, automatic=True, task="summary"):
+    """A call `ago` back, automatic or asked for."""
     db.execute(
         "INSERT INTO llm_usage (task, model, tokens_in, tokens_out, created_at,"
-        " automatic) VALUES ('summary', 'm', 1, 1, ?, ?)",
-        (db_time(datetime.now(UTC) - ago), automatic),
+        " automatic) VALUES (?, 'm', 1, 1, ?, ?)",
+        (task, db_time(datetime.now(UTC) - ago), automatic),
     )
 
 
@@ -530,6 +645,8 @@ def test_the_daily_limit_waits_for_the_oldest_call_to_age_out(run, app):
         # Older than a day, or asked for: they don't count.
         used(db, timedelta(hours=25))
         used(db, timedelta(minutes=1), automatic=False)
+        # Another automatic task has its own rules.
+        used(db, timedelta(minutes=1), task="topic_suggestions")
         done = await loop.run_pass()
         return requests, done, loop.limited_until
 
