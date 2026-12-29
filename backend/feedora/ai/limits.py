@@ -6,6 +6,7 @@ limits are per model, of the model that got it. In memory: a restart forgets a
 pause, which the provider's next 429 sets again."""
 
 import asyncio
+import math
 import time
 from collections import deque
 from collections.abc import AsyncGenerator
@@ -85,17 +86,18 @@ class ProviderLimits:
         return slots.slot(priority)
 
     def paused_for(self, provider_id: int, model: str | None = None) -> int | None:
-        """Whole seconds left in the provider's pause, or its model's, None
-        when not paused."""
+        """Whole seconds left in the provider's pause, or its model's, rounded
+        up so that it is over once they passed; None when not paused."""
         left = self._paused_until.get((provider_id, model), 0.0) - self._clock()
-        return max(1, round(left)) if left > 0 else None
+        return math.ceil(left) if left > 0 else None
 
     def rate_limited(
         self, provider_id: int, retry_after: int | None, model: str | None = None
     ) -> int:
         """Pause the provider, or its model, after a 429, for its Retry-After
-        or else the next backoff step. Returns the pause in seconds. Calls that
-        were already out don't step the backoff further."""
+        or else the next backoff step. Returns the seconds left. Calls that were
+        already out don't step the backoff further, nor shorten the pause: their
+        answers may come in any order."""
         key = (provider_id, model)
         paused = self.paused_for(provider_id, model)
         if paused is not None and retry_after is None:
@@ -106,8 +108,9 @@ class ProviderLimits:
             seconds = min(FIRST_BACKOFF_SECONDS * 2**step, MAX_BACKOFF_SECONDS)
         else:
             seconds = float(retry_after)
-        self._paused_until[key] = self._clock() + seconds
-        return round(seconds)
+        until = self._clock() + seconds
+        self._paused_until[key] = max(until, self._paused_until.get(key, 0.0))
+        return self.paused_for(provider_id, model) or 0
 
     def succeeded(self, provider_id: int, model: str | None = None) -> None:
         self._backoffs.pop((provider_id, model), None)

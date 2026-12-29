@@ -293,7 +293,27 @@ def test_the_pause_backs_off_without_retry_after_until_a_call_succeeds():
     assert limits.paused_for(1) is None
     limits.succeeded(1)
     assert limits.rate_limited(1, None) == 5
+    now[0] += 5
     assert limits.rate_limited(1, 3) == 3
+
+
+def test_a_later_answer_never_shortens_a_pause():
+    now = [0.0]
+    limits = ProviderLimits(clock=lambda: now[0])
+    # Two calls were out: their 429s come in either order.
+    assert limits.rate_limited(1, 60) == 60
+    assert limits.rate_limited(1, 5) == 60
+    assert limits.paused_for(1) == 60
+    assert limits.rate_limited(2, 5) == 5
+    assert limits.rate_limited(2, 60) == 60
+    # A model's own pause is apart from another's and the provider's.
+    assert limits.rate_limited(1, 5, "small") == 5
+    assert limits.paused_for(1, "large") is None
+    # Rounded up: the pause is over once the seconds given have passed.
+    now[0] = 55.6
+    assert limits.paused_for(1) == 5
+    now[0] = 60.0
+    assert limits.paused_for(1) is None
 
 
 def test_stopping_cancels_the_upstream_request_and_keeps_the_usage_so_far():
