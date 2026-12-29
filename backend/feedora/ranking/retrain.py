@@ -4,10 +4,11 @@
 their labels, then their archive rescored.
 
 A user is due at a time kept in memory. A label change (👍/👎, reading time,
-an AI action, a reset of the signals) makes them due DEBOUNCE_SECONDS later,
-each change pushing it back; a deleted topic, a topic's new prototype (in
-cold start, for its rescore) and a change of "Use reading activity" make them
-due at once. At
+an AI action) makes them due DEBOUNCE_SECONDS later, each change pushing it
+back, up to MAX_WAIT_SECONDS after the first. A reset of the signals, a deleted
+topic, a topic's new prototype (in cold start, for its rescore) and a change of
+"Use reading activity" make them due at once, and end a retrain under way, whose
+input is out of date. At
 startup every user is due once, DEBOUNCE_SECONDS later, out of the way of the
 other startup work, since the times of a stopped Feedora are gone.
 
@@ -18,6 +19,7 @@ archive at a time; the database is read and written on the event loop, in short
 steps. Nothing runs while vector features are paused.
 """
 
+import math
 import sqlite3
 import time
 from collections.abc import Callable
@@ -45,6 +47,7 @@ from feedora.ranking.scores import STEP, rescore_in_steps
 
 RETRAIN_JOB = "retrain"
 DEBOUNCE_SECONDS = 60.0
+MAX_WAIT_SECONDS = 600.0
 
 
 class Due:
@@ -57,17 +60,32 @@ class Due:
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.times: dict[int, float] = {}
+        # The latest each may be put off to: at once after `now`.
+        self._latest: dict[int, float] = {}
         self.clock = clock
         self._wake = wake
 
     def soon(self, user_id: int) -> None:
-        """After a label change: due DEBOUNCE_SECONDS from now."""
-        self.times[user_id] = self.clock() + DEBOUNCE_SECONDS
+        """After a label change: due DEBOUNCE_SECONDS from now, or when the
+        first change since the last retrain has waited MAX_WAIT_SECONDS."""
+        now = self.clock()
+        latest = self._latest.setdefault(user_id, now + MAX_WAIT_SECONDS)
+        self.times[user_id] = min(now + DEBOUNCE_SECONDS, latest)
         self._wake()
 
     def now(self, user_id: int) -> None:
-        self.times[user_id] = self.clock()
+        self.times[user_id] = self._latest[user_id] = self.clock()
         self._wake()
+
+    def take(self, user_id: int) -> None:
+        """The user's retrain starts."""
+        del self.times[user_id]
+        self._latest.pop(user_id, None)
+
+    def overdue(self, user_id: int) -> bool:
+        """Whether the user is due again and can't be put off: a retrain under
+        way is of what they no longer have."""
+        return self._latest.get(user_id, math.inf) <= self.clock()
 
 
 class RetrainLoop:
@@ -102,7 +120,7 @@ class RetrainLoop:
         ready = sorted(user for user, at in self._due.times.items() if at <= now)
         if ready:
             user_id = ready[0]
-            del self._due.times[user_id]
+            self._due.take(user_id)
             try:
                 await self._retrain(user_id)
             except BaseException:
@@ -135,6 +153,7 @@ class RetrainLoop:
         with transaction(self._db):
             if (
                 self._embeddings.paused
+                or self._due.overdue(user_id)
                 or not self._db.execute(
                     "SELECT 1 FROM users WHERE id = ?", (user_id,)
                 ).fetchone()
@@ -152,7 +171,9 @@ class RetrainLoop:
                 store_model(
                     self._db, user_id, training, weights, datetime.now(UTC), mean
                 )
-        await rescore_in_steps(self._db, self._embeddings, user_id)
+        await rescore_in_steps(
+            self._db, self._embeddings, user_id, lambda: self._due.overdue(user_id)
+        )
         if _prototypes(self._db, user_id) != topics:
             # A topic changed during the retrain: its features are stale.
             self._due.now(user_id)

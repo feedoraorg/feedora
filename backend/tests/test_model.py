@@ -16,6 +16,7 @@ from feedora.core.db import db_time, start_database, transaction
 from feedora.embeddings.state import Embeddings
 from feedora.embeddings.vectors import Vectors, store, to_blob
 from feedora.ranking import retrain as retrain_module
+from feedora.ranking import scores as scores_module
 from feedora.ranking.model import (
     BACKGROUND_WEIGHT,
     CONTENT_LAMBDA,
@@ -31,7 +32,12 @@ from feedora.ranking.model import (
     penalties,
     training_set,
 )
-from feedora.ranking.retrain import DEBOUNCE_SECONDS, Due, RetrainLoop
+from feedora.ranking.retrain import (
+    DEBOUNCE_SECONDS,
+    MAX_WAIT_SECONDS,
+    Due,
+    RetrainLoop,
+)
 from feedora.ranking.scores import score_items
 
 DIM = 4
@@ -453,6 +459,58 @@ def test_a_label_change_retrains_60_s_after_the_last(
     assert asyncio.run(loop.run_pass()).next_check is None
     assert load_model(writer, 1, DIM) is not None
     assert due.times == {}
+
+
+def test_constant_reading_puts_a_retrain_off_10_minutes_at_most():
+    now = [100.0]
+    due = Due(clock=lambda: now[0])
+    due.soon(1)
+    for _ in range(40):
+        now[0] += 30
+        due.soon(1)
+
+    assert due.times == {1: 100 + MAX_WAIT_SECONDS}
+
+    # The next retrain waits anew.
+    due.take(1)
+    due.soon(1)
+    assert due.times == {1: now[0] + DEBOUNCE_SECONDS}
+
+
+def test_a_reset_is_never_put_off_by_reading():
+    now = [100.0]
+    due = Due(clock=lambda: now[0])
+    due.now(1)
+    now[0] += 30
+    due.soon(1)
+
+    assert due.times == {1: 100.0}
+
+
+@pytest.mark.parametrize("trained", [True, False], ids=["fit", "cold start"])
+def test_a_retrain_stores_nothing_learned_before_a_reset(
+    db, writer, vectors, embedded, monkeypatch, trained
+):
+    """The signals are erased while the fit, or the cold-start scores, are
+    computed on the embedding thread."""
+    labeled(embedded, writer, liked=15 if trained else 1)
+    loop, due = retrain_loop(db, vectors)
+
+    async def while_computing(function, *args):
+        result = function(*args)
+        with transaction(writer):
+            writer.execute("UPDATE item_state SET feedback = NULL")
+        due.now(1)
+        return result
+
+    for module in (retrain_module, scores_module):
+        monkeypatch.setattr(module, "on_embedding_thread", while_computing)
+
+    done = asyncio.run(loop.run_pass())
+
+    assert version(writer) is None
+    assert scores(writer) == {}
+    assert done.next_check == 0
 
 
 def test_nothing_runs_while_vector_features_are_paused(db, writer, vectors, embedded):

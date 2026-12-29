@@ -12,7 +12,7 @@ from feedora.core.db import db_time, start_database, transaction
 from feedora.core.settings import SettingsChange, save_settings
 from feedora.items.reader import expected_seconds
 from feedora.ranking.labels import Label, ranking_labels
-from feedora.ranking.resets import implicit_since
+from feedora.ranking.resets import implicit_since, set_implicit_since
 
 # 1,650 letters: 100 s at 990 a minute, so a read needs 30 s.
 TEXT = "abcdefghij " * 165
@@ -47,6 +47,9 @@ def article(db):
         item = add_item(db, source, next(count))
         if text:
             set_text(db, item, text)
+        # Read with reading activity on, since the last reset.
+        if "read_seconds" in state:
+            state = {"learned_seconds": state["read_seconds"], **state}
         columns = {
             key: db_time(v) if key.endswith("_at") else v for key, v in state.items()
         }
@@ -165,8 +168,8 @@ def test_reset_preferences_ignores_reading_time_and_ai_actions_before_it(
         before = db_time(NOW)
         db.executemany(
             "INSERT INTO item_state (user_id, item_id, feedback, feedback_at,"
-            " ai_action_at, read_seconds, read_seconds_at)"
-            " VALUES (1, ?, ?, ?, ?, ?, ?)",
+            " ai_action_at, read_seconds, read_seconds_at, learned_seconds)"
+            " VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?5)",
             [
                 (items[0], 1, before, None, None, None),
                 (items[1], None, None, before, None, None),
@@ -189,28 +192,59 @@ def test_reset_preferences_ignores_reading_time_and_ai_actions_before_it(
 
 def test_a_signal_after_a_reset_counts(db, article):
     article(read_seconds=60, read_seconds_at=NOW)
-    db.execute(
-        "INSERT INTO settings (user_id, key, value_json)"
-        " VALUES (1, 'implicit_since', ?)",
-        (json.dumps(db_time(NOW + timedelta(minutes=1))),),
-    )
+    set_implicit_since(db, 1, NOW + timedelta(minutes=1))
     read = article(read_seconds=60, read_seconds_at=LATER)
 
     assert [label.item_id for label in labels(db)] == [read]
 
 
-def test_reading_time_of_an_article_opened_before_a_reset_never_counts(db, article):
-    # 50 s before the reset, then a 2 s visit after it: the 52 s would read
-    # it.
-    article(read_at=NOW, read_seconds=52, read_seconds_at=LATER)
-    db.execute(
-        "INSERT INTO settings (user_id, key, value_json)"
-        " VALUES (1, 'implicit_since', ?)",
-        (json.dumps(db_time(NOW + timedelta(minutes=1))),),
-    )
-    opened_after = article(read_at=LATER, read_seconds=40, read_seconds_at=LATER)
+@pytest.mark.parametrize("ends", ["reset", "off and on"])
+def test_reading_before_a_reset_never_counts_again(app, run, asgi_get, ends):
+    async def body(db, headers):
+        headers = {**headers, "content-type": "application/json"}
 
-    assert [label.item_id for label in labels(db)] == [opened_after]
+        async def send(method, path, change=None):
+            content = json.dumps(change).encode() if change else b""
+            reply = await asgi_get(app, f"/api/{path}", headers, method, content)
+            assert reply.status in (200, 204), reply.body
+
+        async def read(item, seconds):
+            await send("PUT", f"items/{item}/state", {"read": False})
+            opened = {"read": True, "read_via": "open"}
+            await send("PUT", f"items/{item}/state", opened)
+            await send("POST", f"items/{item}/reading-time", {"seconds": seconds})
+
+        def learned():
+            return [label.item_id for label in ranking_labels(db, 1, LATER)]
+
+        source = add_source(db)
+        item = add_item(db, source, 1)
+        set_text(db, item, TEXT)
+        if ends == "reset":
+            await read(item, 45)
+            assert learned() == [item]
+            await send("POST", "settings/reset-preferences")
+        else:
+            await send("PATCH", "settings", {"use_reading_activity": False})
+            await read(item, 45)
+            await send("PATCH", "settings", {"use_reading_activity": True})
+        # The reset as of an earlier second: every date after it is later.
+        db.execute(
+            "UPDATE settings SET value_json = ? WHERE key = 'implicit_since'",
+            (json.dumps(db_time(NOW)),),
+        )
+        found = [learned()]
+        await read(item, 1)
+        found.append(learned())
+        # Read in earnest since, it teaches again.
+        await read(item, 45)
+        found.append(learned())
+        [total] = db.execute("SELECT read_seconds FROM item_state").fetchone()
+        return item, found, total
+
+    item, found, total = run(body)
+    assert found == [[], [], [item]]
+    assert total == 91
 
 
 def test_an_ai_action_that_no_longer_counts_leaves_the_reading_time(db, article):
@@ -266,8 +300,8 @@ def test_erase_ranking_signals_counts_then_clears_them_and_keeps_the_rest(
         at = db_time(NOW)
         db.executemany(
             "INSERT INTO item_state (user_id, item_id, read_at, starred_at,"
-            " feedback, feedback_at, ai_action_at, read_seconds, read_seconds_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " feedback, feedback_at, ai_action_at, read_seconds, read_seconds_at,"
+            " learned_seconds) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?8)",
             [
                 (1, items[0], at, at, 1, at, at, 60, at),
                 (1, items[1], at, None, -1, at, None, 0, at),
@@ -275,6 +309,17 @@ def test_erase_ranking_signals_counts_then_clears_them_and_keeps_the_rest(
                 (2, items[0], at, None, 1, at, at, 60, at),
             ],
         )
+        for user in (1, 2):
+            db.execute(
+                "INSERT INTO item_scores (user_id, item_id, score, first_score,"
+                " model_version) VALUES (?, ?, 0.5, 0.5, 1)",
+                (user, items[0]),
+            )
+            db.execute(
+                "INSERT INTO ranking_models (user_id, version, weights, meta_json,"
+                " trained_at) VALUES (?, 1, x'', '{}', ?)",
+                (user, at),
+            )
         counts = await asgi_get(app, "/api/settings/ranking-signals", headers)
         erased = await asgi_get(
             app, "/api/settings/ranking-signals", headers, method="DELETE"
@@ -283,20 +328,26 @@ def test_erase_ranking_signals_counts_then_clears_them_and_keeps_the_rest(
         after = await asgi_get(app, "/api/settings/ranking-signals", headers)
         rows = db.execute(
             "SELECT user_id, item_id, read_at IS NOT NULL, starred_at IS NOT NULL,"
-            " feedback, feedback_at, ai_action_at, read_seconds, read_seconds_at"
-            " FROM item_state ORDER BY user_id, item_id"
+            " feedback, feedback_at, ai_action_at, read_seconds, read_seconds_at,"
+            " learned_seconds FROM item_state ORDER BY user_id, item_id"
         ).fetchall()
-        return items, counts, after, rows, ranking_labels(db, 1, LATER)
+        learned = [
+            db.execute(f"SELECT user_id FROM {table}").fetchall()
+            for table in ("item_scores", "ranking_models")
+        ]
+        return items, counts, after, rows, learned, ranking_labels(db, 1, LATER)
 
-    items, counts, after, rows, result = run(body)
+    items, counts, after, rows, learned, result = run(body)
     assert counts.status == 200
     assert json.loads(counts.body) == {"feedback": 2, "reading": 2, "ai_actions": 1}
     assert json.loads(after.body) == {"feedback": 0, "reading": 0, "ai_actions": 0}
     # Read and starred state stay, and the other account's signals too.
     assert rows == [
-        (1, items[0], 1, 1, None, None, None, None, None),
-        (1, items[1], 1, 0, None, None, None, None, None),
-        (1, items[2], 0, 0, None, None, None, None, None),
-        (2, items[0], 1, 0, 1, db_time(NOW), db_time(NOW), 60, db_time(NOW)),
+        (1, items[0], 1, 1, None, None, None, None, None, None),
+        (1, items[1], 1, 0, None, None, None, None, None, None),
+        (1, items[2], 0, 0, None, None, None, None, None, None),
+        (2, items[0], 1, 0, 1, db_time(NOW), db_time(NOW), 60, db_time(NOW), 60),
     ]
     assert result == []
+    # What was learned goes at once; the other account's stays.
+    assert learned == [[(2,)], [(2,)]]

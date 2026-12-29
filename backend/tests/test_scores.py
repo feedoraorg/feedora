@@ -140,9 +140,24 @@ def test_liked_neighbours_lift_and_disliked_ones_lower(writer, vectors, embedded
     result = rescored(writer, vectors)
 
     assert result[article][0] == round(0.6 + BONUS * 0.8 - PENALTY * 0.0, 4)
-    # Its own 👍 or 👎 doesn't count: only the other's, at cosine 0.
-    assert result[liked][0] == 0.0
-    assert result[disliked][0] == 0.0
+    # Each is its own nearest, at cosine 1.
+    assert result[liked][0] == BONUS
+    assert result[disliked][0] == -PENALTY
+
+
+@pytest.mark.parametrize("feedback", [1, -1])
+def test_a_single_vote_ranks_its_own_article_on_its_side(
+    writer, vectors, embedded, feedback
+):
+    rated = embedded(X)
+    others = [embedded(at_cosine(c)) for c in (0.3, 0.6, 0.9)]
+    rate(writer, rated, feedback)
+
+    result = rescored(writer, vectors)
+
+    first = max if feedback == 1 else min
+    assert first(result, key=lambda item: result[item][0]) == rated
+    assert set(result) == {rated, *others}
 
 
 def test_feedback_alone_scores_without_topics(writer, vectors, embedded):
@@ -225,7 +240,7 @@ def test_large_archives_score_in_chunks(writer, vectors, embedded, monkeypatch):
 
     result = rescored(writer, vectors)
 
-    assert result[liked][0] == 0.0
+    assert result[liked][0] == BONUS
     for article, cosine in zip(articles, (0.1, 0.2, 0.3, 0.4), strict=True):
         lift = BONUS * math.sqrt(1 - cosine**2)
         assert result[article][0] == round(cosine + lift, 4)

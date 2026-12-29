@@ -5,9 +5,9 @@ vector.
 
 Until a model is trained, an article's cold-start score is its best cosine to
 the user's topic prototypes, plus BONUS times its cosine to the nearest 👍 article,
-minus PENALTY times its cosine to the nearest 👎 article, the article itself left
-out. A user with neither a topic prototype nor a 👍/👎 has no scores, so Top
-equals Latest.
+minus PENALTY times its cosine to the nearest 👎 article. A rated article is its
+own nearest: left out, a single 👎 came first and a single 👍 last. A user with
+neither a topic prototype nor a 👍/👎 has no scores, so Top equals Latest.
 
 Once a model is trained (`ranking/model.py`), the score is its predicted
 probability, with the model's version.
@@ -20,6 +20,7 @@ held for long). `first_score` is written once; a rescore changes only `score`.
 """
 
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -60,18 +61,13 @@ _UPSERT = (
 
 
 @dataclass(frozen=True)
-class _Feedback:
-    ids: np.ndarray
-    matrix: np.ndarray
-
-
-@dataclass(frozen=True)
 class Profile:
     """What a user's cold-start scores come from."""
 
     prototypes: np.ndarray
-    liked: _Feedback
-    disliked: _Feedback
+    # The vectors of the 👍 and of the 👎 articles.
+    liked: np.ndarray
+    disliked: np.ndarray
     # The archive's center, for the topic cosines.
     center: np.ndarray
 
@@ -80,28 +76,22 @@ class Profile:
         rows of `matrix`; 0 for a vector that isn't finite."""
         scores = np.zeros(len(ids), dtype=np.float32)
         for start in range(0, len(ids), _CHUNK):
-            part, rows = ids[start : start + _CHUNK], matrix[start : start + _CHUNK]
+            rows = matrix[start : start + _CHUNK]
             chunk = scores[start : start + _CHUNK]
             if len(self.prototypes):
                 chunk += centered_cosines(rows, self.center, self.prototypes).max(
                     axis=1
                 )
-            chunk += BONUS * _nearest(part, rows, self.liked)
-            chunk -= PENALTY * _nearest(part, rows, self.disliked)
+            chunk += BONUS * _nearest(rows, self.liked)
+            chunk -= PENALTY * _nearest(rows, self.disliked)
         return np.nan_to_num(scores, nan=0.0, posinf=0.0, neginf=0.0)
 
 
-def _nearest(ids: np.ndarray, matrix: np.ndarray, feedback: _Feedback) -> np.ndarray:
-    """Each article's cosine to its nearest feedback article but itself, 0
-    without one."""
-    if not len(feedback.ids):
-        return np.zeros(len(ids), dtype=np.float32)
-    cosines = matrix @ feedback.matrix.T
-    # `feedback.ids` is sorted: the column of each article that is rated.
-    columns = np.searchsorted(feedback.ids, ids).clip(max=len(feedback.ids) - 1)
-    rated = feedback.ids[columns] == ids
-    cosines[np.flatnonzero(rated), columns[rated]] = -np.inf
-    nearest = cosines.max(axis=1)
+def _nearest(matrix: np.ndarray, feedback: np.ndarray) -> np.ndarray:
+    """Each article's cosine to its nearest feedback article, 0 without one."""
+    if not len(feedback):
+        return np.zeros(len(matrix), dtype=np.float32)
+    nearest = (matrix @ feedback.T).max(axis=1)
     return np.where(np.isfinite(nearest), nearest, 0).astype(np.float32)
 
 
@@ -118,7 +108,7 @@ def profile(db: sqlite3.Connection, vectors: Vectors, user_id: int) -> Profile |
     )
     prototypes = [proto for proto in found if proto is not None]
     liked, disliked = (_feedback(db, vectors, user_id, sign) for sign in (1, -1))
-    if not prototypes and not len(liked.ids) and not len(disliked.ids):
+    if not prototypes and not len(liked) and not len(disliked):
         return None
     return Profile(
         np.array(prototypes, dtype=np.float32).reshape(-1, vectors.dimension),
@@ -130,7 +120,7 @@ def profile(db: sqlite3.Connection, vectors: Vectors, user_id: int) -> Profile |
 
 def _feedback(
     db: sqlite3.Connection, vectors: Vectors, user_id: int, feedback: int
-) -> _Feedback:
+) -> np.ndarray:
     rated = [
         item_id
         for [item_id] in db.execute(
@@ -141,9 +131,7 @@ def _feedback(
         if item_id in vectors
     ]
     matrix = np.array([vectors.get(i) for i in rated], dtype=np.float32)
-    return _Feedback(
-        np.array(rated, dtype=np.int64), matrix.reshape(-1, vectors.dimension)
-    )
+    return matrix.reshape(-1, vectors.dimension)
 
 
 def score_items(db: sqlite3.Connection, vectors: Vectors, item_ids: list[int]) -> None:
@@ -158,15 +146,18 @@ def score_items(db: sqlite3.Connection, vectors: Vectors, item_ids: list[int]) -
 
 
 async def rescore_in_steps(
-    db: sqlite3.Connection, embeddings: Embeddings, user_id: int
+    db: sqlite3.Connection,
+    embeddings: Embeddings,
+    user_id: int,
+    superseded: Callable[[], bool] = lambda: False,
 ) -> None:
     """Scores every article with a vector for the user, with their model or
     in cold start; in cold start without topics or 👍/👎 the user's scores
     go. The event loop is held only
     briefly: STEP articles at a time, their scores computed on the embedding
     thread, then written in a transaction of their own. Meanwhile Top mixes
-    old and new scores. It stops when vector features pause, the user goes or
-    their model changes: what changed brings its own rescore."""
+    old and new scores. It stops when vector features pause, the user goes, their
+    model changes or it is `superseded`: what changed brings its own rescore."""
     vectors = embeddings.vectors
     stored = _version(db, user_id)
     model = load_model(db, user_id, vectors.dimension)
@@ -195,7 +186,7 @@ async def rescore_in_steps(
         else:
             assert cold is not None
             values = await on_embedding_thread(cold.scores, part, matrix)
-        if embeddings.paused or _version(db, user_id) != stored:
+        if embeddings.paused or superseded() or _version(db, user_id) != stored:
             return
         with transaction(db):
             # The matrix drops the vectors deleted meanwhile (an article gone,

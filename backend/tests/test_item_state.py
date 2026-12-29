@@ -26,12 +26,16 @@ async def send(app, asgi_get, headers, method, path, body):
 def state_of(db, item_id):
     row = db.execute(
         "SELECT read_at, read_via, starred_at, feedback, feedback_at, read_seconds,"
-        " read_seconds_at FROM item_state WHERE item_id = ?",
+        " read_seconds_at, learned_seconds FROM item_state WHERE item_id = ?",
         (item_id,),
     ).fetchone()
     names = "read_at read_via starred_at feedback feedback_at read_seconds"
     return (
-        dict(zip([*names.split(), "read_seconds_at"], row, strict=True))
+        dict(
+            zip(
+                [*names.split(), "read_seconds_at", "learned_seconds"], row, strict=True
+            )
+        )
         if row
         else None
     )
@@ -553,7 +557,7 @@ def test_reading_time_adds_up_without_marking_read(run, app, asgi_get):
 
     first, second, state = run(body)
     assert first == second == (204, None)
-    assert state["read_seconds"] == 65
+    assert state["read_seconds"] == state["learned_seconds"] == 65
     assert state["read_seconds_at"] is not None
     assert state["read_at"] is None
 

@@ -3,9 +3,10 @@
 """Resets of the ranking signals (architecture §10.4), in Settings > Data.
 
 "Reset learned preferences" moves `implicit_since`, a per-user row of
-`settings` absent until the first reset: reading time and AI actions recorded
-before it no longer count, and nothing is deleted. "Erase ranking signals"
-clears every 👍/👎, reading time and AI-action mark of the user, with no undo.
+`settings` absent until the first reset, and clears `learned_seconds`: AI
+actions and reading time recorded before it no longer count, and no signal is
+deleted. "Erase ranking signals" clears every 👍/👎, reading time and AI-action
+mark of the user, and what was learned from them, with no undo.
 """
 
 import json
@@ -34,6 +35,11 @@ def set_implicit_since(db: sqlite3.Connection, user_id: int, now: datetime) -> N
     """Earlier reading time and AI actions no longer count, in the caller's
     transaction."""
     store(db, IMPLICIT_KEY, db_time(now), user_id)
+    db.execute(
+        "UPDATE item_state SET learned_seconds = NULL"
+        " WHERE user_id = ? AND learned_seconds IS NOT NULL",
+        (user_id,),
+    )
 
 
 @router.post("/reset-preferences", status_code=204)
@@ -42,7 +48,7 @@ async def reset_preferences(request: Request, session: SignedIn) -> None:
     db = request.app.state.db.writer
     with transaction(db):
         set_implicit_since(db, session.user_id, datetime.now(UTC))
-    request.app.state.retrain.soon(session.user_id)
+    request.app.state.retrain.now(session.user_id)
 
 
 class RankingSignals(BaseModel):
@@ -68,14 +74,16 @@ async def count_signals(request: Request, session: SignedIn) -> RankingSignals:
 
 @router.delete("/ranking-signals", status_code=204)
 async def erase_signals(request: Request, session: SignedIn) -> None:
-    """Clear every 👍/👎, reading time and AI-action mark of the user. Read and
-    starred state stay."""
+    """Clear every 👍/👎, reading time and AI-action mark of the user, with the
+    model and scores learned from them. Read and starred state stay."""
     db = request.app.state.db.writer
     with transaction(db):
         db.execute(
             "UPDATE item_state SET feedback = NULL, feedback_at = NULL,"
-            " read_seconds = NULL, read_seconds_at = NULL, ai_action_at = NULL"
-            " WHERE user_id = ?",
+            " read_seconds = NULL, read_seconds_at = NULL, ai_action_at = NULL,"
+            " learned_seconds = NULL WHERE user_id = ?",
             (session.user_id,),
         )
-    request.app.state.retrain.soon(session.user_id)
+        for table in ("ranking_models", "item_scores"):
+            db.execute(f"DELETE FROM {table} WHERE user_id = ?", (session.user_id,))
+    request.app.state.retrain.now(session.user_id)

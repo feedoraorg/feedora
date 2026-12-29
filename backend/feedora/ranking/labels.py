@@ -8,8 +8,8 @@ their signals.
 - A user-initiated AI action is 1, weight 0.6.
 - Read (≥ 30% of the expected time and ≥ 20 s) is 1, weight 0.5.
 
-The last two count with reading activity on, after `implicit_since`; reading
-time only for an article first opened after it. A quick look gives no label:
+The last two count with reading activity on: AI actions after `implicit_since`,
+reading time as `learned_seconds`, which a reset clears. A quick look gives no label:
 stepping through articles is triage, not a dislike, and 👎 says no.
 Explicit beats AI action, which beats reading time; an AI action that doesn't
 count leaves the reading time next in line. Each weight halves every year of
@@ -36,23 +36,19 @@ WITH signals AS MATERIALIZED (
         feedback_at,
         CASE WHEN :activity AND (:implicit IS NULL OR ai_action_at > :implicit)
             THEN ai_action_at END AS ai_action_at,
-        -- Seconds add up over visits: an article opened before the reset
-        -- would bring its earlier ones.
-        CASE WHEN :activity AND read_seconds > 0 AND (:implicit IS NULL
-            OR coalesce(read_at, read_seconds_at) > :implicit)
-            THEN read_seconds END AS read_seconds,
+        CASE WHEN :activity THEN learned_seconds END AS learned_seconds,
         read_seconds_at
     FROM item_state
     WHERE user_id = :user
-        AND (feedback IS NOT NULL OR ai_action_at IS NOT NULL OR read_seconds > 0)
+        AND (feedback IS NOT NULL OR ai_action_at IS NOT NULL OR learned_seconds > 0)
 ),
 reading AS MATERIALIZED (
-    SELECT s.item_id, s.read_seconds, s.read_seconds_at,
+    SELECT s.item_id, s.learned_seconds, s.read_seconds_at,
         expected_seconds_z(
             (SELECT content_md_z FROM item_texts WHERE item_id = i.id)) AS expected
     FROM signals s JOIN items i ON i.id = s.item_id
     WHERE s.feedback IS NULL AND s.ai_action_at IS NULL
-        AND s.read_seconds >= 20
+        AND s.learned_seconds >= 20
         -- Without its text, its expected time is unknown.
         AND i.text_removed_at IS NULL
 )
@@ -63,7 +59,7 @@ SELECT item_id, 1, 0.6, ai_action_at FROM signals
 WHERE feedback IS NULL AND ai_action_at IS NOT NULL
 UNION ALL
 SELECT item_id, 1, 0.5, read_seconds_at FROM reading
-WHERE read_seconds >= 20 AND read_seconds >= 0.3 * expected
+WHERE learned_seconds >= 0.3 * expected
 """
 
 

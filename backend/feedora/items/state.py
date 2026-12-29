@@ -469,18 +469,29 @@ async def add_reading_time(
 ) -> None:
     """Adds active reading seconds, sent with `sendBeacon` when the user leaves
     the article. The beacon's body must be a Blob typed `application/json`: a
-    plain string goes as text/plain, which is not read as JSON."""
+    plain string goes as text/plain, which is not read as JSON. With reading
+    activity on, they also count as `learned_seconds`, which teach the ranking."""
     db = request.app.state.db.writer
     with transaction(db):
         check_item(db, item_id)
+        teaches = read_settings(db, session.user_id).use_reading_activity
         db.execute(
-            "INSERT INTO item_state (user_id, item_id, read_seconds, read_seconds_at)"
-            " VALUES (?, ?, ?, ?)"
+            "INSERT INTO item_state"
+            " (user_id, item_id, read_seconds, learned_seconds, read_seconds_at)"
+            " VALUES (?, ?, ?, ?, ?)"
             " ON CONFLICT (user_id, item_id) DO UPDATE"
             " SET read_seconds = coalesce(read_seconds, 0) + excluded.read_seconds,"
+            " learned_seconds = CASE WHEN excluded.learned_seconds IS NULL"
+            "  THEN learned_seconds"
+            "  ELSE coalesce(learned_seconds, 0) + excluded.learned_seconds END,"
             " read_seconds_at = excluded.read_seconds_at",
-            (session.user_id, item_id, body.seconds, db_time(datetime.now(UTC))),
+            (
+                session.user_id,
+                item_id,
+                body.seconds,
+                body.seconds if teaches else None,
+                db_time(datetime.now(UTC)),
+            ),
         )
-        teaches = read_settings(db, session.user_id).use_reading_activity
     if teaches:
         request.app.state.retrain.soon(session.user_id)

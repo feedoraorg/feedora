@@ -475,3 +475,46 @@ def test_only_ids_no_request_names_may_be_given_again(tmp_path, db):
 
     # Users can't be deleted, and nothing names a usage row.
     assert again == {"users", "llm_usage"}
+
+
+def test_reading_time_counted_until_now_goes_on_teaching(tmp_path, db, migrations):
+    """0086: all of it without a reset, else that of the articles opened since."""
+    for path in MIGRATIONS_DIR.glob("*.sql"):
+        if path.name < "0086":
+            shutil.copy(path, migrations)
+    migrate(db.writer, tmp_path / "backups", migrations)
+    writer = db.writer
+    for user in ("one", "two"):
+        writer.execute(
+            "INSERT INTO users (username, password_hash, role, created_at)"
+            " VALUES (?, 'hash', 'admin', '2026-11-01T00:00:00Z')",
+            (user,),
+        )
+    source = add_source(writer)
+    before, since, unread = (add_item(writer, source, n) for n in (1, 2, 3))
+    writer.execute(
+        "INSERT INTO settings (user_id, key, value_json)"
+        " VALUES (2, 'implicit_since', '\"2026-11-02T00:00:00Z\"')"
+    )
+    writer.executemany(
+        "INSERT INTO item_state (user_id, item_id, read_at, read_seconds,"
+        " read_seconds_at) VALUES (?, ?, ?, ?, '2026-11-03T00:00:00Z')",
+        [
+            (1, before, "2026-11-01T00:00:00Z", 40),
+            (2, before, "2026-11-01T00:00:00Z", 41),
+            (2, since, "2026-11-03T00:00:00Z", 42),
+            (2, unread, None, 43),
+        ],
+    )
+
+    migrate(writer, tmp_path / "backups")
+
+    assert writer.execute(
+        "SELECT user_id, item_id, learned_seconds FROM item_state"
+        " ORDER BY user_id, item_id"
+    ).fetchall() == [
+        (1, before, 40),
+        (2, before, None),
+        (2, since, 42),
+        (2, unread, 43),
+    ]
