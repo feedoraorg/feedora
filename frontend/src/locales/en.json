@@ -946,6 +946,7 @@
 	"error.network_error": "Feedora can't be reached. Check your connection and try again.",
 	"error.not_found": "This no longer exists.",
 	"error.notes_too_long": "These highlights' notes are too long to join. Shorten one first.",
+	"error.note_changed": "This note was changed meanwhile, on another device or in another tab. Save again to replace it with yours.",
 	"error.no_text": "This article has no text to translate.",
 	"error.text_changed": "The article's text changed. Translate it again.",
 	"error.digest_writing": "A digest is being written. Stop it, or wait for it to end.",

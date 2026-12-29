@@ -903,6 +903,7 @@
 	"error.network_error": "Feedora tidak bisa dijangkau. Periksa koneksi Anda dan coba lagi.",
 	"error.not_found": "Ini sudah tidak ada.",
 	"error.notes_too_long": "Catatan sorotan ini terlalu panjang untuk digabungkan. Persingkat salah satunya dulu.",
+	"error.note_changed": "Catatan ini diubah sementara itu, di perangkat atau tab lain. Simpan lagi untuk menggantinya dengan catatan Anda.",
 	"error.no_text": "Artikel ini tidak punya teks untuk diterjemahkan.",
 	"error.text_changed": "Teks artikel berubah. Terjemahkan lagi.",
 	"error.digest_writing": "Ringkasan berita sedang ditulis. Hentikan, atau tunggu sampai selesai.",

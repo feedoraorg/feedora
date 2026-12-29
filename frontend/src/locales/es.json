@@ -946,6 +946,7 @@
 	"error.network_error": "No se puede conectar con Feedora. Comprueba tu conexión y vuelve a intentarlo.",
 	"error.not_found": "Esto ya no existe.",
 	"error.notes_too_long": "Las notas de estos resaltados son demasiado largas para unirlas. Acorta una primero.",
+	"error.note_changed": "Esta nota se cambió mientras tanto, en otro dispositivo o en otra pestaña. Guarda de nuevo para sustituirla por la tuya.",
 	"error.no_text": "Este artículo no tiene texto que traducir.",
 	"error.text_changed": "El texto del artículo cambió. Vuelve a traducirlo.",
 	"error.digest_writing": "Se está escribiendo un boletín. Detenlo o espera a que termine.",

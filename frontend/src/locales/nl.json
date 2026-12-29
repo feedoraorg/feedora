@@ -946,6 +946,7 @@
 	"error.network_error": "Feedora is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.",
 	"error.not_found": "Dit bestaat niet meer.",
 	"error.notes_too_long": "De notities van deze markeringen zijn te lang om samen te voegen. Kort er eerst een in.",
+	"error.note_changed": "Deze notitie is intussen gewijzigd, op een ander apparaat of in een ander tabblad. Sla opnieuw op om haar door de jouwe te vervangen.",
 	"error.no_text": "Dit artikel heeft geen tekst om te vertalen.",
 	"error.text_changed": "De tekst van het artikel is gewijzigd. Vertaal het opnieuw.",
 	"error.digest_writing": "Er wordt een overzicht geschreven. Stop het, of wacht tot het klaar is.",

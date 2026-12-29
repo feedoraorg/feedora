@@ -57,7 +57,8 @@ export function NoteDialog({
 		const failed = await onSave(text);
 		// Closed meanwhile: a toast says what the box no longer can.
 		if (!isOpen.current) {
-			if (failed) showToast(failed);
+			// The reason only: the note as it is now can be long.
+			if (failed) showToast(failed.split("\n")[0] ?? failed);
 			return;
 		}
 		setSaving(false);

@@ -946,6 +946,7 @@
 	"error.network_error": "Feedora est injoignable. Vérifiez votre connexion et réessayez.",
 	"error.not_found": "Ceci n’existe plus.",
 	"error.notes_too_long": "Les notes de ces surlignages sont trop longues pour être réunies. Raccourcissez-en une d’abord.",
+	"error.note_changed": "Cette note a été modifiée entre-temps, sur un autre appareil ou dans un autre onglet. Enregistrez à nouveau pour la remplacer par la vôtre.",
 	"error.no_text": "Cet article n’a pas de texte à traduire.",
 	"error.text_changed": "Le texte de l’article a changé. Traduisez-le à nouveau.",
 	"error.digest_writing": "Une synthèse est en cours d’écriture. Arrêtez-la ou attendez qu’elle se termine.",

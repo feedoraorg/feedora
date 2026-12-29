@@ -166,6 +166,9 @@
 
 .noteFailure {
 	margin: 0;
+	/* The note as it is now goes under the reason. */
+	white-space: pre-line;
+	overflow-wrap: anywhere;
 	color: var(--color-danger);
 	font-size: var(--text-sm);
 }

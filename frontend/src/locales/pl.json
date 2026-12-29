@@ -1032,6 +1032,7 @@
 	"error.network_error": "Nie można połączyć się z Feedorą. Sprawdź połączenie i spróbuj ponownie.",
 	"error.not_found": "To już nie istnieje.",
 	"error.notes_too_long": "Notatki tych zaznaczeń są zbyt długie, aby je połączyć. Najpierw skróć jedną z nich.",
+	"error.note_changed": "Ta notatka została w międzyczasie zmieniona na innym urządzeniu lub w innej karcie. Zapisz ponownie, aby zastąpić ją swoją.",
 	"error.no_text": "Ten artykuł nie ma tekstu do przetłumaczenia.",
 	"error.text_changed": "Tekst artykułu się zmienił. Przetłumacz go ponownie.",
 	"error.digest_writing": "Trwa pisanie przeglądu. Zatrzymaj je lub poczekaj, aż się skończy.",

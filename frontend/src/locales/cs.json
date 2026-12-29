@@ -991,6 +991,7 @@
 	"error.network_error": "Feedora je nedostupná. Zkontrolujte připojení a zkuste to znovu.",
 	"error.not_found": "Toto už neexistuje.",
 	"error.notes_too_long": "Poznámky těchto zvýraznění jsou na spojení příliš dlouhé. Nejprve některou zkraťte.",
+	"error.note_changed": "Tato poznámka byla mezitím změněna na jiném zařízení nebo kartě. Uložte znovu a nahradí se tou vaší.",
 	"error.no_text": "Tento článek nemá žádný text k přeložení.",
 	"error.text_changed": "Text článku se změnil. Přeložte ho znovu.",
 	"error.digest_writing": "Právě se píše přehled. Zastavte ho, nebo počkejte, až skončí.",

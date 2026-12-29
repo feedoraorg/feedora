@@ -183,7 +183,8 @@ export async function removeHighlight(
 }
 
 /** Gives the highlight `note`; an empty one removes it. Shown at once; a
-    failure is rolled back and thrown. */
+    failure is rolled back and thrown. Its `note` is what the page showed: one
+    changed since is a `note_changed`. */
 export async function changeNote(
 	queryClient: QueryClient,
 	highlight: Highlight,
@@ -204,7 +205,7 @@ export async function changeNote(
 		const stored = await sending(itemId, () =>
 			api("patch", "/api/highlights/{highlight_id}", {
 				path: { highlight_id: id },
-				body: { note: kept },
+				body: { note: kept, was: highlight.note },
 			}),
 		);
 		set(stored.note);
@@ -226,9 +227,27 @@ export async function changeNote(
 const isGone = (error: unknown) =>
 	error instanceof ApiError && error.code === "not_found";
 
+/** The highlight as the server has it, shown from now on; null when it's gone
+    or can't be read. */
+async function reread(
+	queryClient: QueryClient,
+	{ id, item_id: itemId }: Highlight,
+): Promise<Highlight | null> {
+	try {
+		const { highlights } = await api("get", "/api/items/{item_id}", {
+			path: { item_id: itemId },
+		});
+		patch(queryClient, itemId, () => highlights);
+		return highlights.find((highlight) => highlight.id === id) ?? null;
+	} catch {
+		return null;
+	}
+}
+
 /** What saves a note's text, as often as it takes: resolves to null once
     saved, else to why it wasn't. A highlight that could not be made, or was
-    removed meanwhile, is made again first. */
+    removed meanwhile, is made again first. A note changed meanwhile is given
+    with the reason, and the next save replaces it. */
 export function noteSaver(
 	queryClient: QueryClient,
 	itemId: number,
@@ -250,6 +269,17 @@ export function noteSaver(
 				// It had only its note to lose, already wanted gone.
 				if (!note.trim()) return null;
 				return t("highlights.noteGone");
+			}
+			if (
+				target &&
+				error instanceof ApiError &&
+				error.code === "note_changed"
+			) {
+				const shown = await target;
+				const current = shown && (await reread(queryClient, shown));
+				if (!current) return error.message;
+				target = current;
+				return [error.message, current.note].filter(Boolean).join("\n\n");
 			}
 			return error instanceof ApiError && isNetworkError(error)
 				? error.message

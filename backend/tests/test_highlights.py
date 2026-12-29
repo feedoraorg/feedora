@@ -138,15 +138,16 @@ def test_a_note_is_set_changed_and_removed(run, app, asgi_get):
         made = await make(app, asgi_get, headers, item_id, new("words"))
         path = f"/api/highlights/{made['id']}"
         answers = []
+        was = None
         for note in ("A thought", "  ", "Again", None):
-            answers.append(
-                await send(app, asgi_get, headers, "PATCH", path, {"note": note})
-            )
-        too_long = await send(
-            app, asgi_get, headers, "PATCH", path, {"note": "n" * 2_001}
-        )
+            change = {"note": note, "was": was}
+            answers.append(await send(app, asgi_get, headers, "PATCH", path, change))
+            was = answers[-1][1]["note"]
+        change = {"note": "n" * 2_001, "was": None}
+        too_long = await send(app, asgi_get, headers, "PATCH", path, change)
+        change = {"note": "x", "was": None}
         missing = await send(
-            app, asgi_get, headers, "PATCH", "/api/highlights/999", {"note": "x"}
+            app, asgi_get, headers, "PATCH", "/api/highlights/999", change
         )
         return answers, too_long[0], missing
 
@@ -161,6 +162,56 @@ def test_a_note_is_set_changed_and_removed(run, app, asgi_get):
     assert too_long == 422
     assert missing[0] == 404
     assert missing[1]["code"] == "not_found"
+
+
+def test_a_note_changed_since_it_was_shown_is_kept(run, app, asgi_get):
+    async def body(db, headers):
+        item_id = add_item(db, add_source(db), 1)
+        made = await make(app, asgi_get, headers, item_id, new("words", note="Old"))
+        path = f"/api/highlights/{made['id']}"
+
+        async def change(note, was):
+            status, answer = await send(
+                app, asgi_get, headers, "PATCH", path, {"note": note, "was": was}
+            )
+            [shown] = await reader_highlights(app, asgi_get, headers, item_id)
+            return status, answer.get("code"), shown["note"]
+
+        return [
+            await change("From the phone", "Old"),
+            # The same request again: its first answer was lost.
+            await change("From the phone", "Old"),
+            await change("From the computer", "Old"),
+            await change(None, "Old"),
+            # Asked again by a reader who has seen the phone's note.
+            await change("From the computer", "From the phone"),
+        ]
+
+    phone = "From the phone"
+    assert run(body) == [
+        (200, None, phone),
+        (200, None, phone),
+        (409, "note_changed", phone),
+        (409, "note_changed", phone),
+        (200, None, "From the computer"),
+    ]
+
+
+def test_the_same_passage_highlighted_again_is_one_highlight(run, app, asgi_get):
+    async def body(db, headers):
+        item_id = add_item(db, add_source(db), 1)
+        first = await make(app, asgi_get, headers, item_id, new("words", note="Mine"))
+        plain = await make(app, asgi_get, headers, item_id, new("words"))
+        resent = await make(app, asgi_get, headers, item_id, new("words", note="Mine"))
+        noted = await make(app, asgi_get, headers, item_id, new("words", note="Other"))
+        elsewhere = await make(app, asgi_get, headers, item_id, new("words", 40))
+        shown = await reader_highlights(app, asgi_get, headers, item_id)
+        return first, plain, resent, noted, elsewhere, shown
+
+    first, plain, resent, noted, elsewhere, shown = run(body)
+    assert plain == resent == first
+    assert noted["note"] == "Mine\nOther"
+    assert shown == [noted, elsewhere]
 
 
 def test_a_removed_highlight_is_gone(run, app, asgi_get):
@@ -278,7 +329,11 @@ def test_half_a_surrogate_pair_is_refused(run, app, asgi_get):
                 "POST",
                 '{"quote": "words", "prefix": "x\\ud83d", "start": 3}',
             ),
-            (f"/api/highlights/{made['id']}", "PATCH", '{"note": "\\udc00"}'),
+            (
+                f"/api/highlights/{made['id']}",
+                "PATCH",
+                '{"note": "\\udc00", "was": null}',
+            ),
         ):
             reply = await asgi_get(
                 app,
@@ -332,7 +387,8 @@ def test_another_user_s_highlights_are_out_of_reach(run, app, asgi_get):
                 (item_id,),
             ).fetchone()
         path = f"/api/highlights/{theirs}"
-        patched = await send(app, asgi_get, headers, "PATCH", path, {"note": "x"})
+        change = {"note": "x", "was": None}
+        patched = await send(app, asgi_get, headers, "PATCH", path, change)
         deleted = await send(app, asgi_get, headers, "DELETE", path)
         await make(app, asgi_get, headers, item_id, new("mine", merges=[theirs]))
         _, listed = await send(app, asgi_get, headers, "GET", "/api/highlights")
@@ -387,7 +443,8 @@ def test_a_removed_highlight_s_id_never_reaches_a_newer_one(run, app, asgi_get):
         await send(app, asgi_get, headers, "DELETE", path)
         await make(app, asgi_get, headers, item_id, new("newer", 50, note="Keep"))
         # What a page that still shows the removed one may send.
-        patched = await send(app, asgi_get, headers, "PATCH", path, {"note": "Stale"})
+        change = {"note": "Stale", "was": None}
+        patched = await send(app, asgi_get, headers, "PATCH", path, change)
         deleted = await send(app, asgi_get, headers, "DELETE", path)
         await make(app, asgi_get, headers, item_id, new("third", 90, merges=[old]))
         kept = await reader_highlights(app, asgi_get, headers, item_id)

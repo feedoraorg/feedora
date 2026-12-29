@@ -946,6 +946,7 @@
 	"error.network_error": "Feedora ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
 	"error.not_found": "Das gibt es nicht mehr.",
 	"error.notes_too_long": "Die Notizen dieser Markierungen sind zusammen zu lang. Kürze zuerst eine davon.",
+	"error.note_changed": "Diese Notiz wurde inzwischen auf einem anderen Gerät oder in einem anderen Tab geändert. Speichere erneut, um sie durch deine zu ersetzen.",
 	"error.no_text": "Dieser Artikel hat keinen Text zum Übersetzen.",
 	"error.text_changed": "Der Text des Artikels hat sich geändert. Übersetzen Sie ihn erneut.",
 	"error.digest_writing": "Ein Digest wird gerade geschrieben. Stoppe ihn oder warte, bis er fertig ist.",

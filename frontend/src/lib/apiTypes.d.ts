@@ -603,6 +603,7 @@ export type NewTopic = {
 
 export type NoteChange = {
 	note: string | null;
+	was: string | null;
 };
 
 export type OpenSignIn = {

@@ -208,7 +208,7 @@ describe("changeNote", () => {
 			"/api/highlights/{highlight_id}",
 			{
 				path: { highlight_id: 1 },
-				body: { note: "Saved " },
+				body: { note: "Saved ", was: null },
 			},
 		);
 		expect(shown()[0]?.note).toBe("Saved");
@@ -222,7 +222,7 @@ describe("changeNote", () => {
 		expect(api).toHaveBeenCalledWith(
 			"patch",
 			"/api/highlights/{highlight_id}",
-			expect.objectContaining({ body: { note: null } }),
+			expect.objectContaining({ body: { note: null, was: "old" } }),
 		);
 		expect(shown()[0]?.note).toBeNull();
 
@@ -272,6 +272,26 @@ describe("noteSaver", () => {
 		expect(await save("new")).toBeNull();
 		expect(shown()[0]?.note).toBe("new");
 		expect(showToast).not.toHaveBeenCalled();
+	});
+
+	it("gives the note changed elsewhere, then replaces it on the next try", async () => {
+		const { queryClient, shown } = setup([stored(1, 10, "old")]);
+		const save = noteSaver(queryClient, ITEM, anchor(10), stored(1, 10, "old"));
+
+		api
+			.mockRejectedValueOnce(new ApiError(409, "note_changed", "changed"))
+			.mockResolvedValueOnce({ highlights: [stored(1, 10, "theirs")] });
+		expect(await save("mine")).toBe("changed\n\ntheirs");
+		expect(shown()).toEqual([stored(1, 10, "theirs")]);
+
+		api.mockResolvedValueOnce(stored(1, 10, "mine"));
+		expect(await save("mine")).toBeNull();
+		expect(api).toHaveBeenLastCalledWith(
+			"patch",
+			"/api/highlights/{highlight_id}",
+			expect.objectContaining({ body: { note: "mine", was: "theirs" } }),
+		);
+		expect(shown()).toEqual([stored(1, 10, "mine")]);
 	});
 
 	it("makes a highlight removed elsewhere again, with the note", async () => {

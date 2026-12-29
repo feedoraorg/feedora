@@ -404,7 +404,7 @@ test("Note highlights the selection and keeps a note, which can be cleared", asy
 	await expect(dialog).toHaveCount(0);
 	await expect.poll(() => noted(page)).toEqual(["new driver"]);
 	expect(requests.map((request) => request.method)).toEqual(["POST", "PATCH"]);
-	expect(requests[1]?.body).toEqual({ note: "Check the driver" });
+	expect(requests[1]?.body).toEqual({ note: "Check the driver", was: null });
 
 	await clickOn(page, "driver");
 	await page
@@ -715,4 +715,56 @@ test("a note that can't be saved stays in its box, which says why", async ({
 	await expect(dialog).toHaveCount(0);
 	await expect.poll(() => noted(page)).toEqual(["new driver"]);
 	expect(requests.map((request) => request.method)).toEqual(["POST"]);
+});
+
+test("a note changed on another device is shown before it's replaced", async ({
+	page,
+	isMobile,
+}) => {
+	let kept: Item["highlights"][number] = {
+		id: 5,
+		item_id: 1,
+		quote: "new driver",
+		prefix: "",
+		suffix: "",
+		start: 2,
+		note: "First thought",
+		created_at: "2026-12-13T10:00:00Z",
+	};
+	await serve(page, ITEM);
+	await page.route("/api/items/1", (route) =>
+		route.fulfill({ json: { ...ITEM, highlights: [kept] } }),
+	);
+	await page.route("/api/highlights/*", (route) => {
+		const { note, was } = route.request().postDataJSON();
+		if (was !== kept.note)
+			return route.fulfill({
+				status: 409,
+				contentType: "application/problem+json",
+				json: { code: "note_changed", detail: "Changed." },
+			});
+		kept = { ...kept, note };
+		return route.fulfill({ json: kept });
+	});
+	await page.goto("/item/1");
+	await expect.poll(() => painted(page)).toEqual(["new driver"]);
+	await clickOn(page, "driver", 0, isMobile ? "touch" : "mouse");
+	await page
+		.getByRole("toolbar", { name: "Highlight" })
+		.getByRole("button", { name: "Note" })
+		.click();
+	const dialog = page.getByRole("dialog", { name: "Note" });
+	const box = dialog.getByRole("textbox", { name: "Note" });
+	await expect(box).toHaveValue("First thought");
+
+	kept = { ...kept, note: "Written on the phone" };
+	await box.fill("Written on the computer");
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog.getByRole("alert")).toContainText("Written on the phone");
+	await expect(box).toHaveValue("Written on the computer");
+	expect(kept.note).toBe("Written on the phone");
+
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(dialog).toHaveCount(0);
+	expect(kept.note).toBe("Written on the computer");
 });

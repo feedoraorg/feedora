@@ -946,6 +946,7 @@
 	"error.network_error": "Feedora går inte att nå. Kontrollera anslutningen och försök igen.",
 	"error.not_found": "Det här finns inte längre.",
 	"error.notes_too_long": "Markeringarnas anteckningar är för långa för att slås ihop. Korta ner en av dem först.",
+	"error.note_changed": "Anteckningen har ändrats under tiden, på en annan enhet eller i en annan flik. Spara igen för att ersätta den med din.",
 	"error.no_text": "Artikeln har ingen text att översätta.",
 	"error.text_changed": "Artikelns text har ändrats. Översätt den igen.",
 	"error.digest_writing": "En sammanställning skrivs. Stoppa den eller vänta tills den är klar.",

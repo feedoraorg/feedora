@@ -904,6 +904,7 @@
 	"error.network_error": "无法连接 Feedora。请检查网络连接后重试。",
 	"error.not_found": "此内容已不存在。",
 	"error.notes_too_long": "这些标注的笔记太长，无法合并。请先缩短其中一条。",
+	"error.note_changed": "此笔记在此期间已在另一台设备或另一个标签页中更改。再次保存即可用你的笔记替换它。",
 	"error.no_text": "这篇文章没有可翻译的文本。",
 	"error.text_changed": "文章内容已更改。请重新翻译。",
 	"error.digest_writing": "正在撰写一份简报。请停止它，或等待它完成。",

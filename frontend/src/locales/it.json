@@ -946,6 +946,7 @@
 	"error.network_error": "Feedora non è raggiungibile. Controlla la connessione e riprova.",
 	"error.not_found": "Non esiste più.",
 	"error.notes_too_long": "Le note di queste evidenziazioni sono troppo lunghe per essere unite. Accorciane prima una.",
+	"error.note_changed": "Questa nota è stata modificata nel frattempo, su un altro dispositivo o in un’altra scheda. Salva di nuovo per sostituirla con la tua.",
 	"error.no_text": "Questo articolo non ha testo da tradurre.",
 	"error.text_changed": "Il testo dell’articolo è cambiato. Traducilo di nuovo.",
 	"error.digest_writing": "È in corso la scrittura di una rassegna. Interrompila o attendi che finisca.",

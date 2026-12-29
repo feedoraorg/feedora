@@ -92,8 +92,10 @@ class NoteChange(BaseModel):
 
     # Empty or null removes the note.
     note: Note
+    # The note the page showed: one changed since isn't replaced unseen.
+    was: Note
 
-    _valid_text = field_validator("note")(_encodable)
+    _valid_text = field_validator("note", "was")(_encodable)
 
 
 class HighlightRow(Highlight):
@@ -168,15 +170,32 @@ def add_highlight(
     at = db_time(now)
     with transaction(db):
         check_item(db, item_id)
+        same = db.execute(
+            f"SELECT {_RETURNED} FROM highlights WHERE item_id = ? AND user_id = ?"
+            " AND start = ? AND quote = ? ORDER BY id LIMIT 1",
+            (item_id, user_id, new.start, new.quote),
+        ).fetchone()
+        touched = [*new.merges]
+        if same is not None:
+            made = _highlight(same)
+            if made.id not in touched:
+                touched.append(made.id)
         notes: list[str] = []
-        if new.merges:
-            marks = ", ".join("?" * len(new.merges))
+        if touched:
+            marks = ", ".join("?" * len(touched))
             # Merged elsewhere or removed meanwhile: gone, nothing to join.
             merged = db.execute(
                 f"SELECT id, note FROM highlights WHERE id IN ({marks})"
                 " AND user_id = ? AND item_id = ? ORDER BY start, id",
-                (*new.merges, user_id, item_id),
+                (*touched, user_id, item_id),
             ).fetchall()
+            if (
+                same is not None
+                and len(merged) == 1
+                and _note(new.note) in (None, made.note)
+            ):
+                # Sent again, or made in another tab too: already there.
+                return made
             notes = [note for _, note in merged if _note(note)]
             db.executemany(
                 "DELETE FROM highlights WHERE id = ?", [(id_,) for id_, _ in merged]
@@ -217,22 +236,35 @@ async def change_note(
     request: Request,
     session: SignedIn,
 ) -> Highlight:
-    """Sets or removes the highlight's note."""
+    """Sets or removes the highlight's note, unless it was changed since the
+    page showed it."""
+    note = _note(body.note)
     db = request.app.state.db.writer
     with transaction(db):
         row = db.execute(
-            "UPDATE highlights SET note = ?, updated_at = ?"
-            " WHERE id = ? AND user_id = ?"
+            "UPDATE highlights SET note = :note, updated_at = :at"
+            " WHERE id = :id AND user_id = :user"
+            # Also as asked already: the same request sent again.
+            " AND (note IS :was OR note IS :note)"
             f" RETURNING {_RETURNED}",
-            (
-                _note(body.note),
-                db_time(datetime.now(UTC)),
-                highlight_id,
-                session.user_id,
-            ),
+            {
+                "note": note,
+                "was": _note(body.was),
+                "at": db_time(datetime.now(UTC)),
+                "id": highlight_id,
+                "user": session.user_id,
+            },
         ).fetchone()
+        if (
+            row is None
+            and not db.execute(
+                "SELECT 1 FROM highlights WHERE id = ? AND user_id = ?",
+                (highlight_id, session.user_id),
+            ).fetchone()
+        ):
+            raise _gone()
     if row is None:
-        raise _gone()
+        raise Problem(409, "note_changed", "This note was changed meanwhile.")
     return _highlight(row)
 
 
