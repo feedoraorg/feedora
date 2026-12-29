@@ -211,6 +211,7 @@ test("Edit category renames it, and refuses another's name", async ({
 	await expect(
 		dialog.getByText("Another category has this name."),
 	).toBeVisible();
+	await expect(name).toBeFocused();
 	await name.fill("Press");
 	await dialog.getByRole("button", { name: "Save" }).click();
 	await expect(dialog).toHaveCount(0);

@@ -608,7 +608,7 @@
 	"setup.intro": "Feedora ist neu. Gib den einmaligen Einrichtungscode aus dem Log ein und wähle dann, wie du dich anmeldest.",
 	"setup.code": "Einrichtungscode",
 	"setup.codeHelp": "Beim Start in Feedoras Log ausgegeben, zum Beispiel mit docker logs feedora.",
-	"setup.rule.length": "Mindestens 15 Zeichen",
+	"setup.rule.length": "15 bis 256 Zeichen",
 	"setup.rule.not_username": "Anders als der Benutzername",
 	"setup.ruleMet": "(erfüllt)",
 	"setup.ruleNotMet": "(noch nicht)",

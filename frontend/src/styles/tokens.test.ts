@@ -67,8 +67,8 @@ const textPairs = [
 ] as const;
 
 // Icons, pressed and active icons, the focus ring, the star, the unread dot on
-// a selected row, the off switch track and radio ring, and the danger zone's
-// card edge.
+// a selected row, the off switch track and radio ring, the danger zone's card
+// edge, and a text box's.
 const nonTextPairs = [
 	["color-icon", "color-bg"],
 	["color-icon", "color-bg-subtle"],
@@ -82,6 +82,8 @@ const nonTextPairs = [
 	["color-text-read", "color-bg-subtle"],
 	// The danger zone's card edge.
 	["color-danger", "color-bg"],
+	["color-border-control", "color-bg"],
+	["color-border-control", "color-bg-subtle"],
 ] as const;
 
 describe.each(["light", "dark"] as const)("%s theme", (theme) => {

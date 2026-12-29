@@ -192,6 +192,7 @@ test("a refused address shows why, in the app's words", async ({ page }) => {
 
 	await paste(page, "https://x.com/name/status/1");
 	await expect(field).toHaveAttribute("aria-invalid", "true");
+	await expect(field).toBeFocused();
 	await expect(
 		page.getByText(
 			"This address isn't supported. Add an account, not a single post.",

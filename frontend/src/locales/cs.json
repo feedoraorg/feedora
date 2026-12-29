@@ -638,7 +638,7 @@
 	"setup.intro": "Feedora je nová. Zadejte jednorázový instalační kód z jejího logu a pak zvolte, jak se budete přihlašovat.",
 	"setup.code": "Instalační kód",
 	"setup.codeHelp": "Vypisuje se do logu Feedory při spuštění, například příkazem docker logs feedora.",
-	"setup.rule.length": "15 nebo více znaků",
+	"setup.rule.length": "15 až 256 znaků",
 	"setup.rule.not_username": "Odlišné od uživatelského jména",
 	"setup.ruleMet": "(splněno)",
 	"setup.ruleNotMet": "(zatím ne)",

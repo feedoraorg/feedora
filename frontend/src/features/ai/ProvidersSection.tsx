@@ -18,6 +18,7 @@ import {
 	DialogQuestion,
 	DialogTrigger,
 } from "../../ui/Dialog";
+import { focusInvalid } from "../../ui/focusInvalid";
 import { Link } from "../../ui/Link";
 import { Select } from "../../ui/Select";
 import { TextField } from "../../ui/TextField";
@@ -366,9 +367,10 @@ function ProviderForm({
 				? messageOf(save.error, locale)
 				: null;
 
-	const submit = (event: FormEvent) => {
+	const submit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		setSent(true);
+		focusInvalid(event.currentTarget);
 		if (save.isPending || !name.trim() || urlProblem(baseUrl)) return;
 		save.mutate();
 	};

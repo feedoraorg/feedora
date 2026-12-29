@@ -664,7 +664,7 @@
 	"setup.intro": "Feedora только что установлена. Введите одноразовый код настройки из её журнала, затем выберите, как вы будете входить.",
 	"setup.code": "Код настройки",
 	"setup.codeHelp": "Выводится в журнал Feedora при запуске, например docker logs feedora.",
-	"setup.rule.length": "Не меньше 15 символов",
+	"setup.rule.length": "От 15 до 256 символов",
 	"setup.rule.not_username": "Отличается от имени пользователя",
 	"setup.ruleMet": "(выполнено)",
 	"setup.ruleNotMet": "(ещё нет)",

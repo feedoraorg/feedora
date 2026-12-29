@@ -103,6 +103,31 @@ async function open(page: Page, stored: Provider[] = []) {
 	return { sent, section };
 }
 
+test("Add provider sent empty shows its first mistake, on a short screen too", async ({
+	page,
+}) => {
+	const { sent, section } = await open(page);
+	await page.setViewportSize({ width: 360, height: 320 });
+	await section.getByRole("button", { name: "Add provider" }).click();
+	const dialog = page.getByRole("dialog", { name: "Add provider" });
+	const add = dialog.getByRole("button", { name: "Add provider" });
+	const name = dialog.getByLabel("Name");
+	await add.press("Enter");
+	await expect(name).toBeFocused();
+	await expect(name).toHaveAccessibleDescription(/./);
+	// Above the dialog's buttons, which stay at its bottom.
+	const message = dialog.getByText("Enter a name.");
+	await expect(message).toBeVisible();
+	const box = await message.boundingBox();
+	const top = (await add.boundingBox())?.y ?? 0;
+	expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(top);
+
+	await name.fill("Mine");
+	await add.press("Enter");
+	await expect(dialog.getByLabel("Base URL")).toBeFocused();
+	expect(sent).toEqual([]);
+});
+
 test("a preset fills the name and base URL, and a Local one selects the host", async ({
 	page,
 }) => {

@@ -50,8 +50,9 @@
 	line-height: var(--leading-tight);
 }
 
-/* What takes the keyboard's focus stops above the actions, not behind them. */
-.dialog :where(a, button, input, textarea, [tabindex]) {
+/* What takes the keyboard's focus, and a field's error, stop above the
+   actions, not behind them. */
+.dialog :where(a, button, input, textarea, [tabindex], [slot="errorMessage"]) {
 	scroll-margin-block-end: calc(var(--hit-target) + var(--space-10));
 }
 

@@ -14,6 +14,7 @@ import {
 	DialogQuestion,
 	DialogTrigger,
 } from "../../ui/Dialog";
+import { focusInvalid } from "../../ui/focusInvalid";
 import { WorksInDemo } from "../../ui/InDemo";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
@@ -166,9 +167,11 @@ function UsernameForm({
 	});
 	const error = save.isError ? messageOf(save.error, locale) : null;
 	const field = fieldOf(save.error);
-	const submit = (event: FormEvent) => {
+	const submit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		if (!save.isPending) save.mutate();
+		const form = event.currentTarget;
+		if (!save.isPending)
+			save.mutate(undefined, { onError: () => focusInvalid(form) });
 	};
 	return (
 		<form className={styles.form} onSubmit={submit}>
@@ -273,10 +276,13 @@ function PasswordForm({
 	});
 	const error = save.isError ? messageOf(save.error, locale) : null;
 	const field = fieldOf(save.error);
-	const submit = (event: FormEvent) => {
+	const submit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		setSent(true);
-		if (!save.isPending && broken.size === 0) save.mutate();
+		const form = event.currentTarget;
+		if (broken.size > 0) focusInvalid(form);
+		else if (!save.isPending)
+			save.mutate(undefined, { onError: () => focusInvalid(form) });
 	};
 	return (
 		<form className={styles.form} onSubmit={submit}>

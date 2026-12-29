@@ -580,7 +580,7 @@
 	"setup.intro": "Feedora masih baru. Masukkan kode penyiapan sekali pakai dari log-nya, lalu tentukan cara Anda akan masuk.",
 	"setup.code": "Kode penyiapan",
 	"setup.codeHelp": "Dicetak di log Feedora saat dimulai, misalnya lewat docker logs feedora.",
-	"setup.rule.length": "15 karakter atau lebih",
+	"setup.rule.length": "15 sampai 256 karakter",
 	"setup.rule.not_username": "Berbeda dari nama pengguna",
 	"setup.ruleMet": "(terpenuhi)",
 	"setup.ruleNotMet": "(belum)",

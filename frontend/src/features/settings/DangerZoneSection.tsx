@@ -8,6 +8,7 @@ import { ApiError, api } from "../../lib/api";
 import { plural, t } from "../../lib/i18n";
 import { Button, DownloadButton } from "../../ui/Button";
 import { DialogActions, DialogQuestion } from "../../ui/Dialog";
+import { focusInvalid } from "../../ui/focusInvalid";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { useStatus } from "../status/useStatus";
@@ -219,9 +220,11 @@ function ResetForm({ onCancel }: { onCancel: () => void }) {
 	const wrongPassword =
 		reset.error instanceof ApiError && reset.error.code === "password_wrong";
 	const confirmed = isResetConfirmed(word);
-	const submit = (event: FormEvent) => {
+	const submit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		if (!reset.isPending && confirmed) reset.mutate();
+		const form = event.currentTarget;
+		if (!reset.isPending && confirmed)
+			reset.mutate(undefined, { onError: () => focusInvalid(form) });
 	};
 	return (
 		<form className={styles.form} onSubmit={submit}>

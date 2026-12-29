@@ -21,6 +21,7 @@ import { sentences, t } from "../../lib/i18n";
 import { whenOpened } from "../../lib/whenOpened";
 import { Button } from "../../ui/Button";
 import { DialogActions, DialogBody } from "../../ui/Dialog";
+import { focusInvalid } from "../../ui/focusInvalid";
 import { Link } from "../../ui/Link";
 import { RadioGroup } from "../../ui/RadioGroup";
 import { TextField } from "../../ui/TextField";
@@ -202,6 +203,7 @@ export function AddSourceForm({
 
 	const submit = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
+		const form = event.currentTarget;
 		const pasted = url.trim();
 		if (!pasted || pending === "adding" || pending === "saving") return;
 		clear();
@@ -227,7 +229,7 @@ export function AddSourceForm({
 				} else setUrlError(message);
 			},
 		);
-		if (!previewed) return;
+		if (!previewed) return focusInvalid(form);
 		setFound("feed");
 		setFeeds(previewed.feeds);
 		setSource(previewed.source);

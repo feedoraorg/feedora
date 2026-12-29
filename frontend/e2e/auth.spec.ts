@@ -64,7 +64,7 @@ test("a fresh install opens setup, which leads to the first sources", async ({
 
 	const rules = page.getByRole("listitem");
 	await expect(rules).toHaveText([
-		"15 characters or more (not yet)",
+		"15 to 256 characters (not yet)",
 		"Different from the username (not yet)",
 	]);
 	await page.getByLabel("Setup code").fill("abcd-efgh-jkmn");
@@ -81,6 +81,7 @@ test("a fresh install opens setup, which leads to the first sources", async ({
 	const sent = await accept(page, "/api/auth/setup");
 	await page.getByRole("button", { name: "Create the account" }).click();
 	await expect(password).toHaveAttribute("aria-invalid", "true");
+	await expect(password).toBeFocused();
 	await expect(page.getByText("doesn't follow the rules yet")).toBeVisible();
 
 	await password.fill("feedora at home");

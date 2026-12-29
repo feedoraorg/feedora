@@ -580,7 +580,7 @@
 	"setup.intro": "Feedora mới được cài. Nhập mã thiết lập dùng một lần trong nhật ký của nó, rồi chọn cách bạn sẽ đăng nhập.",
 	"setup.code": "Mã thiết lập",
 	"setup.codeHelp": "Được in trong nhật ký của Feedora khi khởi động, ví dụ bằng docker logs feedora.",
-	"setup.rule.length": "Từ 15 ký tự trở lên",
+	"setup.rule.length": "Từ 15 đến 256 ký tự",
 	"setup.rule.not_username": "Khác tên người dùng",
 	"setup.ruleMet": "(đạt)",
 	"setup.ruleNotMet": "(chưa đạt)",

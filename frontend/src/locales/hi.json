@@ -608,7 +608,7 @@
 	"setup.intro": "Feedora नया है। इसके लॉग से एक बार का सेटअप कोड डालें, फिर चुनें कि आप कैसे साइन इन करेंगे।",
 	"setup.code": "सेटअप कोड",
 	"setup.codeHelp": "स्टार्टअप पर Feedora के लॉग में छपता है, जैसे docker logs feedora से।",
-	"setup.rule.length": "15 या ज़्यादा अक्षर",
+	"setup.rule.length": "15 से 256 अक्षर",
 	"setup.rule.not_username": "यूज़रनेम से अलग",
 	"setup.ruleMet": "(पूरा)",
 	"setup.ruleNotMet": "(अभी नहीं)",

@@ -114,6 +114,8 @@
 	--color-bg-selected: light-dark(#fbf0e8, #2b1f15);
 	--color-border: light-dark(#e5e5e5, #2c2c2c);
 	--color-border-strong: light-dark(#cfcfcf, #404040);
+	/* A text box's and a select's edge, which alone shows where they are. */
+	--color-border-control: light-dark(#8c8c8c, #6e6e6e);
 	--color-text: light-dark(#171717, #dcdcdc);
 	--color-text-muted: light-dark(#5c5c5c, #a3a3a3);
 	--color-text-read: light-dark(#6b6b6b, #8f8f8f);

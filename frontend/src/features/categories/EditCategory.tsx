@@ -9,6 +9,7 @@ import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { DeleteDialog } from "../../ui/DeleteDialog";
 import { DialogActions } from "../../ui/Dialog";
+import { focusInvalid } from "../../ui/focusInvalid";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { SOURCES_KEY } from "../sources/sources";
@@ -49,9 +50,11 @@ export function EditCategory({
 			} else toastFailure(failure, t("category.saveFailed"));
 		},
 	});
-	const submit = (event: FormEvent) => {
+	const submit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		if (name.trim()) rename.mutate();
+		const form = event.currentTarget;
+		if (name.trim())
+			rename.mutate(undefined, { onError: () => focusInvalid(form) });
 	};
 
 	return (

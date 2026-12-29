@@ -5,6 +5,7 @@ import { type FormEvent, useId, useState } from "react";
 import { ApiError, api } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
+import { focusInvalid } from "../../ui/focusInvalid";
 import { Link } from "../../ui/Link";
 import { TextField } from "../../ui/TextField";
 import { AuthPage, FormError } from "./AuthPage";
@@ -31,6 +32,7 @@ export function SetupPage() {
 	const submit = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		setSent(true);
+		focusInvalid(event.currentTarget);
 		if (pending || broken.size > 0) return;
 		setPending(true);
 		setError(null);

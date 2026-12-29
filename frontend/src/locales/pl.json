@@ -664,7 +664,7 @@
 	"setup.intro": "Feedora jest nowa. Wpisz jednorazowy kod konfiguracji z jej dziennika, a potem wybierz, jak będziesz się logować.",
 	"setup.code": "Kod konfiguracji",
 	"setup.codeHelp": "Wypisywany w dzienniku Feedory przy starcie, np. przez docker logs feedora.",
-	"setup.rule.length": "Co najmniej 15 znaków",
+	"setup.rule.length": "Od 15 do 256 znaków",
 	"setup.rule.not_username": "Inne niż nazwa użytkownika",
 	"setup.ruleMet": "(spełnione)",
 	"setup.ruleNotMet": "(jeszcze nie)",

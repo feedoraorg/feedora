@@ -67,6 +67,7 @@ test("the password changes with the current one and the rules met", async ({
 	await expect(
 		dialog.getByText("Different from the username (not yet)"),
 	).toBeVisible();
+	await expect(dialog.getByLabel("New password")).toBeFocused();
 	expect(sent).toEqual([]);
 
 	await dialog.getByLabel("New password").fill("a new long password");
@@ -81,6 +82,7 @@ test("the password changes with the current one and the rules met", async ({
 		"aria-invalid",
 		"true",
 	);
+	await expect(dialog.getByLabel("Current password")).toBeFocused();
 	await settled(page);
 	const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 	expect(results.violations).toEqual([]);

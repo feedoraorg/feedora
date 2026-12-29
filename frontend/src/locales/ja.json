@@ -580,7 +580,7 @@
 	"setup.intro": "Feedora は初期状態です。ログに表示された 1 回限りのセットアップコードを入力し、サインイン方法を決めてください。",
 	"setup.code": "セットアップコード",
 	"setup.codeHelp": "起動時に Feedora のログに出力されます。例：docker logs feedora。",
-	"setup.rule.length": "15 文字以上",
+	"setup.rule.length": "15〜256 文字",
 	"setup.rule.not_username": "ユーザー名と異なる",
 	"setup.ruleMet": "（達成）",
 	"setup.ruleNotMet": "（未達成）",

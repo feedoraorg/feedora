@@ -608,7 +608,7 @@
 	"setup.intro": "Feedora is nieuw. Voer de eenmalige instelcode uit het logboek in en kies dan hoe je inlogt.",
 	"setup.code": "Instelcode",
 	"setup.codeHelp": "Bij het starten in het logboek van Feedora gezet, bijvoorbeeld met docker logs feedora.",
-	"setup.rule.length": "15 tekens of meer",
+	"setup.rule.length": "15 tot 256 tekens",
 	"setup.rule.not_username": "Anders dan de gebruikersnaam",
 	"setup.ruleMet": "(voldaan)",
 	"setup.ruleNotMet": "(nog niet)",

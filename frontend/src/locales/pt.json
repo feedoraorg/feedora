@@ -608,7 +608,7 @@
 	"setup.intro": "O Feedora é novo. Digite o código de configuração de uso único que está no log dele e escolha como você vai entrar.",
 	"setup.code": "Código de configuração",
 	"setup.codeHelp": "Impresso no log do Feedora ao iniciar, por exemplo com docker logs feedora.",
-	"setup.rule.length": "15 caracteres ou mais",
+	"setup.rule.length": "De 15 a 256 caracteres",
 	"setup.rule.not_username": "Diferente do nome de usuário",
 	"setup.ruleMet": "(ok)",
 	"setup.ruleNotMet": "(ainda não)",

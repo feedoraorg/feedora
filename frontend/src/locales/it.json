@@ -608,7 +608,7 @@
 	"setup.intro": "Feedora è nuovo. Inserisci il codice di configurazione monouso dal suo log, poi scegli come accederai.",
 	"setup.code": "Codice di configurazione",
 	"setup.codeHelp": "Stampato nel log di Feedora all’avvio, ad esempio con docker logs feedora.",
-	"setup.rule.length": "Almeno 15 caratteri",
+	"setup.rule.length": "Da 15 a 256 caratteri",
 	"setup.rule.not_username": "Diversa dal nome utente",
 	"setup.ruleMet": "(ok)",
 	"setup.ruleNotMet": "(non ancora)",
