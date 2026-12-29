@@ -3,8 +3,9 @@
 """Sessions: the cookie holds a random 256-bit token, the database only its
 SHA-256, so a copy of the database cannot be used to sign in.
 
-A session lasts 30 days from its last use. To keep requests free of writes, its
-expiry is pushed back at most once an hour, and the cookie renewed with it.
+A session lasts 30 days from its last use. Its expiry is pushed back at most
+once an hour, and the cookie renewed with it: any other request only reads, so
+that it never waits for the database's one writer.
 """
 
 import base64
@@ -43,6 +44,7 @@ _RENEW = "renew_session_cookie"
 class Session:
     token_hash: bytes
     user_id: int
+    last_seen_at: str
 
 
 def create_session(db: sqlite3.Connection, user_id: int, now: datetime) -> str:
@@ -69,15 +71,20 @@ def find_session(db: sqlite3.Connection, token: str, now: datetime) -> Session |
         return None
     token_hash = hashlib.sha256(raw).digest()
     row = db.execute(
-        "SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?",
+        "SELECT user_id, last_seen_at FROM sessions"
+        " WHERE token_hash = ? AND expires_at > ?",
         (token_hash, db_time(now)),
     ).fetchone()
-    return Session(token_hash, row[0]) if row else None
+    return Session(token_hash, *row) if row else None
 
 
 def extend_session(db: sqlite3.Connection, session: Session, now: datetime) -> bool:
     """Push the expiry back to 30 days from now, unless that was done in the last
     hour. Whether it was."""
+    due = db_time(now - EXTEND_AFTER)
+    if session.last_seen_at > due:
+        return False
+    # Asked again: another request may have done it since the session was read.
     cursor = db.execute(
         "UPDATE sessions SET expires_at = ?, last_seen_at = ?"
         " WHERE token_hash = ? AND last_seen_at <= ?",
@@ -85,7 +92,7 @@ def extend_session(db: sqlite3.Connection, session: Session, now: datetime) -> b
             db_time(now + LIFETIME),
             db_time(now),
             session.token_hash,
-            db_time(now - EXTEND_AFTER),
+            due,
         ),
     )
     return cursor.rowcount == 1

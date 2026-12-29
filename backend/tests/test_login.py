@@ -248,6 +248,23 @@ def test_a_session_used_after_an_hour_slides_with_its_cookie(
     assert "set-cookie" not in second.headers
 
 
+def test_a_request_never_waits_for_the_writer_within_the_hour(
+    env, run, asgi_get, sign_in, tmp_path
+):
+    async def scenario(app):
+        headers = sign_in(app)
+        app.state.db.writer.execute("PRAGMA busy_timeout = 0")
+        other = sqlite3.connect(tmp_path / FILE_NAME, autocommit=True)
+        try:
+            # As a command run beside the server holds it.
+            other.execute("BEGIN IMMEDIATE")
+            return await asgi_get(app, "/api/status", headers)
+        finally:
+            other.close()
+
+    assert run(scenario).status == 200
+
+
 def test_a_session_used_within_the_hour_is_not_written(env, run, asgi_get, sign_in):
     async def scenario(app):
         headers = sign_in(app)
