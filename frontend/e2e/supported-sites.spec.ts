@@ -37,10 +37,19 @@ const SITES: SupportedSiteRow[] = [
 	{
 		id: "reddit",
 		name: "Reddit",
-		group: "browser",
+		group: "best_effort",
 		kind: "web",
 		example: "reddit.com/r/name",
 		docs: "supported-sites/#reddit",
+		turned_off: false,
+	},
+	{
+		id: "signed_in",
+		name: "Sites that need a sign-in",
+		group: "browser",
+		kind: "web",
+		example: "example.com/members",
+		docs: "signed-in-browser/",
 		turned_off: false,
 	},
 	{
@@ -123,10 +132,9 @@ test("Supported sites opens over Add source, and Back keeps what was typed", asy
 		"https://feedora.org/docs/supported-sites/#youtube",
 	);
 	// Without a browser to sign in with, the documentation says how to add one.
-	await expect(row(page, "Reddit").getByRole("link")).toHaveAttribute(
-		"href",
-		"https://feedora.org/docs/supported-sites/#reddit",
-	);
+	await expect(
+		row(page, "Sites that need a sign-in").getByRole("link"),
+	).toHaveAttribute("href", "https://feedora.org/docs/signed-in-browser/");
 	await settled(page);
 	await expectAccessibleInBothSchemes(page);
 
@@ -153,7 +161,11 @@ test("a site read by the signed-in browser leads to its setting once set up", as
 }) => {
 	await serve(page, { browser: "ready" });
 	await openFromAddSource(page);
-	await row(page, "Reddit")
+	await expect(row(page, "Reddit").getByRole("link")).toHaveAttribute(
+		"href",
+		"https://feedora.org/docs/supported-sites/#reddit",
+	);
+	await row(page, "Sites that need a sign-in")
 		.getByRole("link", { name: "Signed-in browser" })
 		.click();
 	await expect(page).toHaveURL(/\/settings#browser$/);

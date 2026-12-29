@@ -33,9 +33,9 @@ SiteId = Literal[
     "signed_in",
     "mail",
 ]
-# The dialog's groups: read whatever the site, read in a way of its own, the
-# same from data the site doesn't document, read through the signed-in browser,
-# and the reader's own mailbox.
+# The dialog's groups: read whatever the site, read in a way of its own, read
+# as well as the site lets it, read through the signed-in browser, and the
+# reader's own mailbox.
 Group = Literal["any", "direct", "best_effort", "browser", "mailbox"]
 
 
@@ -138,7 +138,7 @@ SITES: tuple[SupportedSite, ...] = (
     SupportedSite(
         "reddit",
         "Reddit",
-        "browser",
+        "best_effort",
         "web",
         "reddit.com/r/name",
         "supported-sites/#reddit",
