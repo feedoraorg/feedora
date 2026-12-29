@@ -19,9 +19,8 @@ concurrency:
 permissions:
   contents: read
 
-# uv's own Python build, with its SQLite, on every runner. A self-hosted
-# runner's system Python can be older (Debian's 3.13.5 and SQLite 3.45 failed
-# two backend tests); GitHub's runners have no Python 3.13, so uv downloads it.
+# uv's own Python build, with its SQLite, so that the results don't depend on
+# the runner's Python (Debian's 3.13.5 and SQLite 3.45 failed two backend tests).
 env:
   UV_PYTHON_PREFERENCE: only-managed
 
@@ -29,13 +28,10 @@ jobs:
   # A PR's run records the tree (the files) of the merge commit it tested, once
   # ci passes (the ci job). On main, a commit whose tree a PR's run recorded has
   # exactly the files tested there, so the tests are not run again. If the check
-  # can't tell, the tests run. This job and the ci job, a few seconds each, wait
-  # their turn on the self-hosted runner like the others (they ran on GitHub's
-  # runners until 21 December); set their `runs-on` back to ubuntu-latest to
-  # skip the queue.
+  # can't tell, the tests run.
   tested:
     if: ${{ github.event_name == 'push' }}
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
@@ -63,7 +59,7 @@ jobs:
   checks:
     needs: [tested]
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.tested.outputs.passed != 'true' }}
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -102,9 +98,9 @@ jobs:
         working-directory: frontend
       - run: npm run budgets
         working-directory: frontend
-      # On the runner's 3 cores; the tests that time requests then run alone,
-      # so their readings don't share the CPU.
-      - run: uv run pytest -n 3 -m "not timing"
+      # On every core; the tests that time requests then run alone, so their
+      # readings don't share the CPU.
+      - run: uv run pytest -n auto -m "not timing"
         working-directory: backend
       - run: uv run pytest -m timing
         working-directory: backend
@@ -131,7 +127,7 @@ jobs:
   e2e:
     needs: [tested]
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.tested.outputs.passed != 'true' }}
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       # Both report, so that one run shows every failure.
@@ -171,7 +167,7 @@ jobs:
   ci:
     if: ${{ !cancelled() && !github.event.pull_request.draft }}
     needs: [tested, checks, e2e]
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - if: >-
@@ -204,7 +200,7 @@ jobs:
       ${{ !cancelled() && needs.ci.result == 'success'
       && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     needs: [ci]
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write

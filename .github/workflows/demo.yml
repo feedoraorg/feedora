@@ -29,13 +29,13 @@ permissions:
 
 jobs:
   demo:
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
       packages: read
     env:
-      CONTAINER: feedora-demo-${{ github.run_id }}
+      CONTAINER: feedora-demo
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -60,11 +60,10 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: |
-          # The app runs as user 1000, which a runner's user may not be: a
+          # The app runs as user 1000, which the runner's user may not be: a
           # container changes the data's owner, with no sudo needed.
           docker run --rm -v "$RUNNER_TEMP/data:/data" alpine chown -R 1000:1000 /data
-          # The runner keeps old images: `edge` moves, so always take the newest.
-          docker run -d --pull always --name "$CONTAINER" -p 127.0.0.1:18080:7755 -v "$RUNNER_TEMP/data:/data" \
+          docker run -d --name "$CONTAINER" -p 127.0.0.1:18080:7755 -v "$RUNNER_TEMP/data:/data" \
             -e FEEDORA_PUBLIC_URL=http://127.0.0.1:18080 "ghcr.io/feedoraorg/feedora:${TAG#v}"
           for _ in $(seq 60); do
             curl -fsS -o /dev/null http://127.0.0.1:18080/ && exit 0
@@ -101,10 +100,3 @@ jobs:
           # Wrangler takes the sign-in's Functions from `functions/` of this folder.
           workingDirectory: frontend/demo-functions
           command: pages deploy ../dist-demo --project-name=feedora-demo --branch=main --commit-dirty=true
-      # The runner keeps what a job leaves, unlike a GitHub machine: remove the
-      # container and the data (owned by user 1000, so through a container).
-      - name: Clean up
-        if: ${{ always() }}
-        run: |
-          docker rm -f "$CONTAINER" || true
-          docker run --rm -v "$RUNNER_TEMP:/t" alpine rm -rf /t/data /t/sites /t/demo-data.tar.gz /t/demo-sites.tar.gz || true

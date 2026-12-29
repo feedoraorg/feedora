@@ -8,7 +8,7 @@ const URL = `http://127.0.0.1:${PORT}`;
 // The checks that time the app, in projects of their own.
 const SOLO = ["interactions.spec.ts", "lighthouse.spec.ts"];
 
-// Their readings vary with the speed of the shared CI runner, so a failed
+// Their readings vary with the speed of the CI runner, so a failed
 // check runs once more and fails only if that run fails too.
 const TIMING_RETRIES = 1;
 
@@ -27,7 +27,7 @@ export default defineConfig({
 	workers: 2,
 	reporter: process.env.CI ? "github" : "list",
 	// The time zone of every test browser, whatever the machine's: the test server
-	// runs in UTC, and a self-hosted runner may be set to its own zone.
+	// runs in UTC, and the machine may be set to its own zone.
 	use: { baseURL: URL, timezoneId: "UTC" },
 	projects: [
 		{

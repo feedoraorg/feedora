@@ -61,7 +61,7 @@ The backend needs Python 3.13 and [uv](https://docs.astral.sh/uv/). From `backen
 ```sh
 uv sync
 uv run feedora dev   # API on 127.0.0.1:7755, auto-reload, data in ./data
-uv run pytest -n 3      # tests on 3 processes; -m timing alone after, as CI does
+uv run pytest -n auto   # tests on every core; -m timing alone after, as CI does
 ```
 
 The frontend needs Node 22. From `frontend/`:

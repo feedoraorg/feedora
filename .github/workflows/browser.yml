@@ -43,7 +43,7 @@ jobs:
   # Builds the image for amd64, checks it, then builds both platforms.
   check:
     if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -65,7 +65,7 @@ jobs:
   # from its published image's, or a release. latest is never built from main.
   publish:
     if: ${{ inputs.tags || (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') }}
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
       contents: read

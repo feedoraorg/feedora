@@ -20,7 +20,7 @@ jobs:
   # The tag is a version on main that passed ci. Its image tags: 0.9.0, 0.9 and
   # latest, or fewer.
   tag:
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       tags: ${{ steps.tags.outputs.tags }}
@@ -95,7 +95,7 @@ jobs:
   # CHANGELOG.md section. One made already, by hand, is left as it is.
   github-release:
     needs: [image, browser]
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
