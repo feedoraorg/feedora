@@ -281,7 +281,7 @@ async def _listing(fetched: Fetched, found: Rules, url: str) -> Listing:
 
 
 def _read(fetched: Fetched, found: Rules, url: str) -> Listing:
-    tree = load_html(fetched.body)
+    tree = load_html(fetched.markup())
     if tree is None:
         raise NotAFeed(f"{mask_url(url)} is not a web page")
     try:

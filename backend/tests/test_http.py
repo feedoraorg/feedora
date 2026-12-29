@@ -1121,3 +1121,35 @@ def test_a_json_post_that_times_out_is_unreachable(monkeypatch):
 
     with pytest.raises(http.Unreachable, match="No complete response"):
         post(slow, {})
+
+
+# A page's encoding
+
+
+@pytest.mark.parametrize(
+    ("body", "charset", "text"),
+    [
+        ("Déjà 50 €".encode("cp1252"), "windows-1252", "Déjà 50 €"),
+        # Browsers read Latin-1 as its larger Windows form.
+        ("Déjà 50 €".encode("cp1252"), "ISO-8859-1", "Déjà 50 €"),
+        ("Żółć".encode("iso8859-2"), '"iso-8859-2"', "Żółć"),
+        ("日本語".encode("iso2022_jp"), "iso-2022-jp", "日本語"),
+        ("日本語".encode("cp932"), "Shift_JIS", "日本語"),
+        ("été".encode("utf-16"), "iso-8859-1", "été"),
+        # A server's default over a page in UTF-8, an encoding the body doesn't
+        # fit, and names that are no page's encoding: the parser tells.
+        ("Déjà 50 €".encode(), "iso-8859-1", None),
+        (b"caf\x81", "windows-1252", None),
+        ("Déjà".encode("cp1252"), "utf-8", None),
+        ("Déjà".encode("cp1252"), "punycode", None),
+        ("Déjà".encode("cp1252"), "x-unknown", None),
+    ],
+)
+def test_a_page_is_decoded_as_its_mark_or_header_says(body, charset, text):
+    headers = httpx2.Headers({"Content-Type": f"text/html; charset={charset}"})
+
+    markup = http.Fetched("https://a.example.com/", 200, headers, body).markup()
+
+    assert (body if text is None else text) == (
+        markup.lstrip("\ufeff") if isinstance(markup, str) else markup
+    )

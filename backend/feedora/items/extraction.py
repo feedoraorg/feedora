@@ -179,7 +179,7 @@ async def fetch_page(
         again = blocked == "challenge" or fetched.status in RETRY_STATUSES
         return Page(None, again=again, blocked=blocked)
     try:
-        return await on_parsing_thread(page_text, fetched.body, fetched.url)
+        return await on_parsing_thread(page_text, fetched.markup(), fetched.url)
     except Exception as error:
         # A bug or a page trafilatura can't read: the feed text stands in.
         log.error("Page not extracted", exc_info=error, extra={"fields": fields})

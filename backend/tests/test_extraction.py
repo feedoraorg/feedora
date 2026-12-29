@@ -1765,6 +1765,67 @@ def test_a_page_keeps_its_text_when_the_feed_text_is_not_twice_as_long(world):
     assert stored(world.db, item_id)["content_from"] == "page"
 
 
+# A page whose encoding only its header tells
+
+
+def test_a_page_is_read_in_the_encoding_its_header_names(world):
+    item_id = add_item(world.db, add_source(world.db))
+    phrase = "Été à Oran : déjà coûté 50 € !"
+    body = page(f"<p>{' '.join([phrase] * 12)}</p>").decode().encode("cp1252")
+    headers = {"Content-Type": "text/html; charset=windows-1252"}
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=headers, content=body)}))
+
+    assert phrase in stored(world.db, item_id)["text"]
+
+
+# A bot check that only its page tells
+
+CHECK_SCRIPT = '<script src="/cdn-cgi/challenge-platform/x.js"></script>'
+
+
+def test_a_bot_check_without_its_header_is_no_article(world):
+    item_id = add_item(world.db, add_source(world.db))
+    notice = "<p>Checking your browser before you reach the site. " + "Wait. " * 15
+    body = (
+        f"<html><head><title>One moment</title>{CHECK_SCRIPT}</head><body>"
+        f"<a href='/'>Home</a> <a href='/help'>Help</a><main>{notice}</p></main>"
+        "</body></html>"
+    ).encode()
+    clock = Clock()
+
+    run_at(
+        world,
+        Answers({ARTICLE_URL: [httpx2.Response(200, headers=HTML, content=body), OK]}),
+        clock,
+    )
+
+    text = stored(world.db, item_id)
+    assert (text["content_from"], text["text"]) == ("none", None)
+    [blocked] = world.db.execute("SELECT page_blocked FROM items").fetchone()
+    assert blocked == "challenge"
+    assert retry(world.db, item_id) == (db_time(NOW + 30 * MINUTE), 1)
+
+
+@pytest.mark.parametrize(
+    ("text", "holder", "head"),
+    [
+        (PARAGRAPH + SECOND, "main", ""),
+        ("A short post, whole.", "article", ""),
+        ("A short post.", "main", '<meta property="og:type" content="article">'),
+    ],
+)
+def test_an_article_with_a_challenge_script_is_an_article(text, holder, head):
+    body = (
+        f"<html><head>{head}{CHECK_SCRIPT}</head><body><a href='/'>Home</a>"
+        f"<{holder}><p>{text}</p></{holder}></body></html>"
+    )
+
+    read = markdown.page_text(body, ARTICLE_URL)
+
+    assert read.blocked is None and text in (read.markdown or "")
+
+
 # Another try for a page that could not be had
 
 

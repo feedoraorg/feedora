@@ -347,11 +347,14 @@ async def _fetch(fetcher: Fetcher, url: str) -> Fetched:
         raise Unreachable(f"The page couldn't be fetched: {error}") from error
 
 
+_BOT_CHECK = "The site asked for a bot check."
+
+
 async def _read(fetched: Fetched) -> _Read:
     if answer_blocked(fetched.status, fetched.headers) == "challenge":
         # A bot check is no page to save, whatever its status, and usually
         # answers 403: it is named before the status is.
-        raise Unreachable("The site asked for a bot check.")
+        raise Unreachable(_BOT_CHECK)
     if not fetched.ok:
         raise Unreachable(f"The page answered with HTTP {fetched.status}.")
     if fetched.pdf:
@@ -359,10 +362,10 @@ async def _read(fetched: Fetched) -> _Read:
     media_type = fetched.headers.get("Content-Type", "").split(";")[0].strip().lower()
     if "html" not in media_type:
         raise NotAPage("This address isn't a web page.")
-    return await on_parsing_thread(_extract, fetched.body, fetched.url)
+    return await on_parsing_thread(_extract, fetched.markup(), fetched.url)
 
 
-def _extract(body: bytes, url: str) -> _Read:
+def _extract(body: str | bytes, url: str) -> _Read:
     """The page's text, title and publisher's date, on the parsing thread."""
     # Before the text: extraction changes the tree it reads.
     tree = load_html(body)
@@ -380,6 +383,8 @@ def _extract(body: bytes, url: str) -> _Read:
     )
     # Last: extraction changes the tree.
     page = tree_text(tree, url)
+    if page.blocked == "challenge":
+        raise Unreachable(_BOT_CHECK)
     return _Read(
         url,
         one_line(title)[:MAX_TITLE_LENGTH] or url,

@@ -279,6 +279,24 @@ def test_a_page_that_cant_be_saved_stores_nothing(run, call, url, answer, code):
     assert (problem_code, items, pages) == (code, 0, [])
 
 
+def test_saving_a_bot_check_only_its_page_tells_says_so(run, call):
+    check = httpx2.Response(
+        200,
+        headers=HTML,
+        content=b"<html><head><script src='/cdn-cgi/challenge-platform/x.js'></script>"
+        b"</head><body><p>Checking your browser.</p></body></html>",
+    )
+
+    async def body(db, headers):
+        reply = await call(headers, "POST", "/api/pages", {"url": PAGE_URL})
+        return reply, db.execute("SELECT count(*) FROM items").fetchone()
+
+    (answered, problem), count = run(Site({PAGE_URL: check}), body)
+    assert (answered, problem["code"]) == (502, "source_unreachable")
+    assert problem["detail"] == "The site asked for a bot check."
+    assert count == (0,)
+
+
 @pytest.mark.parametrize("status", [200, 403])
 def test_saving_a_bot_check_says_so_whatever_its_status(run, call, status):
     check = httpx2.Response(

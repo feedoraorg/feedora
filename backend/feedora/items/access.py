@@ -3,7 +3,7 @@
 """Whether a page is blocked, told from its structure and its answer alone, never
 from phrases on it: a subscriber article by its schema.org markup, a bot check by
 Cloudflare's `cf-mitigated` header or a challenge script on a page without
-links, a region block by a 451. A 401 or 402 is a
+links nor an article, a region block by a 451. A 401 or 402 is a
 refusal like any other: bot blocks answer them, paywalls don't.
 """
 
@@ -45,6 +45,16 @@ def challenge_page(tree: HtmlElement) -> bool:
     )
     links = sum(1 for link in tree.iter("a") if link.get("href"))
     return loads and links < CHALLENGE_LINKS
+
+
+def declared_article(tree: HtmlElement) -> bool:
+    """Whether the page says it is an article, which no bot check does: an
+    `<article>`, or `og:type`."""
+    return tree.find(".//article") is not None or any(
+        (meta.get("property") or meta.get("name") or "").strip().lower() == "og:type"
+        and "article" in (meta.get("content") or "").lower()
+        for meta in tree.iter("meta")
+    )
 
 
 def declared_paywall(tree: HtmlElement) -> bool:

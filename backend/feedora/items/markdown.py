@@ -16,7 +16,12 @@ from trafilatura.metadata import METANAME_DESCRIPTION
 from trafilatura.settings import use_config
 from trafilatura.utils import load_html
 
-from feedora.items.access import Blocked, declared_paywall
+from feedora.items.access import (
+    Blocked,
+    challenge_page,
+    declared_article,
+    declared_paywall,
+)
 from feedora.items.embeds import MAX_PAGE_ELEMENTS, prepare
 from feedora.items.feed_links import keep_links
 from feedora.items.fences import code_fences
@@ -31,6 +36,11 @@ from feedora.items.urls import MAIL_SCHEME, url_key
 # Its class makes trafilatura read the whole text: without one, it reads only the
 # first block that a class such as `quote__text-content` names as an article.
 FRAGMENT_WRAPPER = '<html><body><article class="post"><p>{}</article></body></html>'
+
+
+# A page that loads a bot check's script and gives less text than this is the
+# check: Cloudflare adds its script to ordinary pages too, short of links.
+MIN_ARTICLE_CHARS = 250
 
 
 def _config(fragment: bool):
@@ -101,7 +111,7 @@ class Page:
     picture: str | None = None
 
 
-def page_text(body: bytes, url: str) -> Page:
+def page_text(body: str | bytes, url: str) -> Page:
     """The main text of an article page at `url`, after its redirects, its
     `<html lang>` and its canonical URL."""
     tree = load_html(body)
@@ -122,9 +132,15 @@ def tree_text(tree: HtmlElement, url: str) -> Page:
     description = declared_description(tree)
     published_at = declared_date(tree)
     picture = page_picture(tree, url)
+    may_be_check = challenge_page(tree) and not declared_article(tree)
     _drop_page_marks(tree)
+    markdown = _markdown(tree, url, fragment=False)
+    if may_be_check and len(plain_text(markdown or "")) < MIN_ARTICLE_CHARS:
+        # The check's own words are no text of the article. It may pass at
+        # another try, as one told by its answer (`access.answer_blocked`).
+        return Page(None, lang, again=True, blocked="challenge")
     return Page(
-        _markdown(tree, url, fragment=False),
+        markdown,
         lang,
         canonical,
         description=description,

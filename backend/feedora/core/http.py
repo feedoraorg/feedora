@@ -35,6 +35,7 @@ hostname is checked.
 """
 
 import asyncio
+import codecs
 import functools
 import hashlib
 import ipaddress
@@ -184,6 +185,51 @@ class Fetched:
     @property
     def ok(self) -> bool:
         return 200 <= self.status < 300
+
+    def markup(self) -> str | bytes:
+        """A page's body for the parser: as text when its byte-order mark or
+        its header tells the encoding, else the bytes, whose encoding the
+        parser detects. Valid UTF-8 is that, whatever the header: servers send
+        a default of their own."""
+        if self.body.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            return self.body.decode("utf-16", "replace")
+        content_type = self.headers.get("Content-Type", "")
+        declared = _CHARSET.search(content_type)
+        try:
+            name = codecs.lookup(declared[1]).name if declared else ""
+            if not _PAGE_ENCODING.fullmatch(name):
+                return self.body
+            if name not in _LIKE_ASCII:
+                try:
+                    self.body.decode()
+                except UnicodeDecodeError:
+                    pass
+                else:
+                    return self.body
+            return self.body.decode(_READ_AS.get(name, name))
+        except (LookupError, UnicodeDecodeError):
+            return self.body
+
+
+_CHARSET = re.compile(r"charset=\s*[\"']?([\w.:-]+)", re.ASCII | re.IGNORECASE)
+# The encodings browsers read besides UTF-8, by their Python names: others,
+# such as Punycode, are no page's and may take minutes to decode.
+_PAGE_ENCODING = re.compile(
+    r"ascii|iso8859-\d+|cp125\d|cp866|cp874|cp932|cp949|koi8-[ru]|mac-\w+"
+    r"|tis-620|gbk|gb2312|gb18030|big5|euc_jp|euc_kr|shift_jis|iso2022_jp|utf-16(-[lb]e)?"
+)
+# Those whose text can also be valid UTF-8, which then says nothing.
+_LIKE_ASCII = frozenset({"iso2022_jp", "utf-16", "utf-16-le", "utf-16-be"})
+# The larger encoding browsers read some of them as.
+_READ_AS = {
+    "ascii": "cp1252",
+    "iso8859-1": "cp1252",
+    "iso8859-9": "cp1254",
+    "gb2312": "gb18030",
+    "gbk": "gb18030",
+    "shift_jis": "cp932",
+    "euc_kr": "cp949",
+}
 
 
 class Fetcher:

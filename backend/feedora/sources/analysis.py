@@ -349,7 +349,7 @@ def _outline(
     fetched: Fetched, room: int, via_browser: bool = False
 ) -> tuple[HtmlElement, Skeleton]:
     """The parsed page and its skeleton, on the parsing thread."""
-    tree = load_html(fetched.body)
+    tree = load_html(fetched.markup())
     if tree is None:
         raise _not_a_page()
     # A redirect to a login page, whose footer may pass the link check.
