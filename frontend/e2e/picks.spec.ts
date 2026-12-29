@@ -663,3 +663,24 @@ test("Pick articles…' name, Cancel and Done fit a 320 px phone in every langua
 		expect(isCut, language).toBe(false);
 	}
 });
+
+test("a pick whose answer is lost shows again once Feedora answers, sent once", async ({
+	page,
+}) => {
+	const items = await serve(page);
+	let puts = 0;
+	await page.route(/\/api\/items\/1\/state$/, (route) => {
+		puts++;
+		// Kept by the server, its answer lost on the way.
+		Object.assign(items[0], route.request().postDataJSON());
+		return route.abort();
+	});
+	await page.goto("/digests/pick");
+	const first = page.getByRole("checkbox", { name: "Article 1" });
+	await expect(first).toBeEnabled();
+	const read = page.waitForResponse(/\/api\/items\/1$/);
+	await page.getByText("Article 1", { exact: true }).click();
+	await read;
+	await expect(first).toBeChecked();
+	expect(puts).toBe(1);
+});

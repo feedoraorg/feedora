@@ -25,7 +25,7 @@ export function onRequestError(error: unknown) {
 }
 
 /** Resolves once the status answers. */
-const pollStatus = () =>
+export const pollStatus = () =>
 	queryClient.refetchQueries(
 		{ queryKey: STATUS_KEY },
 		{ cancelRefetch: false },

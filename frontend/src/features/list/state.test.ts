@@ -1,10 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { type InfiniteData, QueryClient } from "@tanstack/react-query";
-import { expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import type { Item, ItemPage, ItemRow } from "../../lib/apiTypes";
 import { itemKey, itemsKey } from "./items";
-import { knownState, patchOf, revertOf, showStoryChange } from "./state";
+import {
+	knownState,
+	patchOf,
+	readStateAgain,
+	revertOf,
+	showStoryChange,
+} from "./state";
+
+const api = vi.hoisted(() => vi.fn());
+const pollStatus = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("../../lib/api", async (actual) => ({
+	...(await actual<typeof import("../../lib/api")>()),
+	api,
+}));
+vi.mock("../../app/queryClient", () => ({ pollStatus }));
+const { ApiError } = await import("../../lib/api");
+
+beforeEach(() => {
+	api.mockReset();
+	pollStatus.mockClear();
+});
 
 test("a change shows as the fields it sets", () => {
 	expect(patchOf({ starred: true })).toEqual({ starred: true });
@@ -130,4 +150,94 @@ test("a story read or unread with an article shows in its rows and card", () => 
 	expect(
 		queryClient.getQueryData<Item>(itemKey(1))?.story.map((m) => m.read),
 	).toEqual([true, true]);
+});
+
+/** A list with articles 1 to 3 loaded, in a client of its own. */
+function loaded() {
+	const queryClient = new QueryClient();
+	const key = itemsKey(
+		{ view: "stream" },
+		{ unread: true, top: false, oldest: false },
+	);
+	queryClient.setQueryData<InfiniteData<ItemPage>>(key, {
+		pages: [
+			{ items: [row(1), row(2), row(3)], next_cursor: null, newest: null },
+		],
+		pageParams: [null],
+	});
+	const rows = () =>
+		queryClient
+			.getQueryData<InfiniteData<ItemPage>>(key)
+			?.pages[0]?.items.map(({ read, starred }) => ({ read, starred }));
+	return { queryClient, rows };
+}
+
+const kept = {
+	id: 2,
+	read: true,
+	starred: true,
+	picked: false,
+	feedback: null,
+	story: [{ id: 3, read: true }],
+} as Item;
+
+test("after a failed change, the article and its story show the server's state", async () => {
+	const { queryClient, rows } = loaded();
+	api.mockResolvedValue(kept);
+	// Two failures, one read.
+	await Promise.all([
+		readStateAgain(queryClient, 2),
+		readStateAgain(queryClient, 2),
+	]);
+	expect(api).toHaveBeenCalledOnce();
+	expect(pollStatus).toHaveBeenCalledOnce();
+	expect(rows()).toEqual([
+		{ read: false, starred: false },
+		{ read: true, starred: true },
+		{ read: true, starred: false },
+	]);
+});
+
+test("the state is read once the changes on their way have ended", async () => {
+	const { queryClient, rows } = loaded();
+	api.mockResolvedValue(kept);
+	let answer = () => {};
+	const change = queryClient
+		.getMutationCache()
+		.build(queryClient, {
+			scope: { id: "item-state" },
+			mutationFn: () =>
+				new Promise<void>((resolve) => {
+					answer = resolve;
+				}),
+		})
+		.execute(undefined);
+	const reading = readStateAgain(queryClient, 2);
+	await new Promise((resolve) => setTimeout(resolve));
+	expect(api).not.toHaveBeenCalled();
+	answer();
+	await Promise.all([change, reading]);
+	expect(rows()?.[1]).toEqual({ read: true, starred: true });
+});
+
+test("the state is asked again until Feedora answers, and not once refused", async () => {
+	vi.useFakeTimers();
+	try {
+		const { queryClient, rows } = loaded();
+		api
+			.mockRejectedValueOnce(new ApiError(0, "network_error", "offline"))
+			.mockResolvedValueOnce(kept);
+		const reading = readStateAgain(queryClient, 2);
+		await vi.advanceTimersByTimeAsync(1_999);
+		expect(api).toHaveBeenCalledOnce();
+		await vi.advanceTimersByTimeAsync(1);
+		await reading;
+		expect(rows()?.[1]).toEqual({ read: true, starred: true });
+
+		api.mockReset().mockRejectedValue(new ApiError(404, "not_found", "gone"));
+		await readStateAgain(queryClient, 2);
+		expect(api).toHaveBeenCalledOnce();
+	} finally {
+		vi.useRealTimers();
+	}
 });

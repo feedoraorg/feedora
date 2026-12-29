@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import {
-	type Mutation,
-	type QueryClient,
-	useQueryClient,
-} from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useLocale } from "react-aria-components";
 import type { ListView } from "../../app/boot";
@@ -25,7 +21,7 @@ import { useListChoice } from "../list/filter";
 import { useItems } from "../list/ItemList";
 import { patchItems } from "../list/items";
 import { ListChoices } from "../list/ListPane";
-import { useChangeState } from "../list/state";
+import { changesSent, useChangeState } from "../list/state";
 import { useLoadAhead } from "../list/useLoadAhead";
 import { isSearchable, MAX_QUERY, NO_FILTERS } from "../search/search";
 import { useSearchResults } from "../search/useSearchResults";
@@ -101,7 +97,7 @@ export function PickingView({
 	const isLeft = useRef(false);
 	const putBack = async () => {
 		// After the ticks still on their way, which would pick again.
-		await ticksSent(queryClient);
+		await changesSent(queryClient);
 		const { ids } = await api("post", "/api/picks/undo", {
 			body: { changes: [...ticked.current.values()] },
 		});
@@ -329,20 +325,4 @@ function viewOf(key: string): ListView {
 		view === "category"
 		? { view, id: Number(id) }
 		: { view: "stream" };
-}
-
-/** Resolves once every article state change sent has had its answer. */
-function ticksSent(queryClient: QueryClient): Promise<void> {
-	const filters = {
-		predicate: (mutation: Mutation<unknown, unknown, unknown, unknown>) =>
-			mutation.options.scope?.id === "item-state",
-	};
-	return new Promise((resolve) => {
-		if (queryClient.isMutating(filters) === 0) return resolve();
-		const stop = queryClient.getMutationCache().subscribe(() => {
-			if (queryClient.isMutating(filters) > 0) return;
-			stop();
-			resolve();
-		});
-	});
 }

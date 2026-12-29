@@ -2,11 +2,13 @@
 
 import {
 	type InfiniteData,
+	type Mutation,
 	type QueryClient,
 	useMutation,
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { pollStatus } from "../../app/queryClient";
 import { api } from "../../lib/api";
 import type {
 	Item,
@@ -15,7 +17,7 @@ import type {
 	StateChange,
 } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
-import { STATUS_KEY } from "../status/status";
+import { isNetworkError, retryDelay, STATUS_KEY } from "../status/status";
 import { toastFailure } from "../status/toastFailure";
 import {
 	ITEMS_KEY,
@@ -99,7 +101,8 @@ type Change = {
 /** Changes an article's state: shown at once everywhere it is loaded, and
     rolled back with a toast if the server refuses it. A lost connection
     rolls it back too, and shows its banner instead of a toast: there is no
-    offline queue. Changes reach the server one at a time, in order. */
+    offline queue. Changes reach the server one at a time, in order. After
+    any failure the article's state is read again (readStateAgain). */
 export function useChangeState() {
 	const queryClient = useQueryClient();
 	const { mutate } = useMutation({
@@ -108,8 +111,9 @@ export function useChangeState() {
 				path: { item_id: id },
 				body: change,
 			}),
-		scope: { id: "item-state" },
+		scope: { id: CHANGES },
 		onMutate: async ({ id, change }) => {
+			made++;
 			// A load of the article under way would answer with its state
 			// before the change, and undo it on arrival.
 			await queryClient.cancelQueries({ queryKey: itemKey(id) });
@@ -128,6 +132,7 @@ export function useChangeState() {
 				);
 			}
 			toastFailure(error, failed ?? t("item.changeFailed"));
+			void readStateAgain(queryClient, id);
 		},
 		onSuccess: (state, { id }) => {
 			showStoryChange(queryClient, id, state);
@@ -142,13 +147,80 @@ export function useChangeState() {
 	);
 }
 
+// The scope of the changes above, sent one at a time.
+const CHANGES = "item-state";
+const isChange = (mutation: Mutation<unknown, unknown, unknown, unknown>) =>
+	mutation.options.scope?.id === CHANGES;
+// How many changes were made: one made while a state is read makes the
+// answer too old.
+let made = 0;
+
+/** Resolves once every article state change sent has had its answer. */
+export function changesSent(queryClient: QueryClient): Promise<void> {
+	const filters = { predicate: isChange };
+	return new Promise((resolve) => {
+		if (queryClient.isMutating(filters) === 0) return resolve();
+		const stop = queryClient.getMutationCache().subscribe(() => {
+			if (queryClient.isMutating(filters) > 0) return;
+			stop();
+			resolve();
+		});
+	});
+}
+
+const reading = new Set<number>();
+
+/** After a failed change, whose answer may be all that was lost: once Feedora
+    answers and no change is on its way, sets the article's state, and its
+    story's, as the server has them wherever they are loaded. No list is
+    loaded again, so no row moves, and the change isn't sent again. */
+export async function readStateAgain(
+	queryClient: QueryClient,
+	id: number,
+): Promise<void> {
+	if (reading.has(id)) return;
+	reading.add(id);
+	try {
+		for (let failures = 0; ; ) {
+			await pollStatus();
+			await changesSent(queryClient);
+			const before = made;
+			try {
+				const item = await api("get", "/api/items/{item_id}", {
+					path: { item_id: id },
+				});
+				if (made !== before) continue;
+				const { read, starred, picked, feedback, story } = item;
+				patchItem(queryClient, id, { read, starred, picked, feedback });
+				for (const isRead of [true, false]) {
+					const members = story.filter((member) => member.read === isRead);
+					const story_changed = members.map((member) => member.id);
+					showStoryChange(queryClient, id, {
+						...item,
+						read: isRead,
+						story_changed,
+					});
+				}
+				return;
+			} catch (error) {
+				// Gone, or refused: the next load says so.
+				if (!isNetworkError(error)) return;
+				const wait = retryDelay(failures++);
+				await new Promise((resolve) => setTimeout(resolve, wait));
+			}
+		}
+	} finally {
+		reading.delete(id);
+	}
+}
+
 /** Whether a change to the article's state is on its way to the server. An
     answer loaded meanwhile may predate it, so the reader keeps its copy. */
 export function isChangingState(queryClient: QueryClient, id: number) {
 	return (
 		queryClient.isMutating({
 			predicate: (mutation) =>
-				mutation.options.scope?.id === "item-state" &&
+				isChange(mutation) &&
 				(mutation.state.variables as Change | undefined)?.id === id,
 		}) > 0
 	);
