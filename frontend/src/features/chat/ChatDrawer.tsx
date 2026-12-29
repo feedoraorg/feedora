@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+	type Dispatch,
+	type SetStateAction,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import {
 	type KeyboardEvent as TextKeyboardEvent,
 	useLocale,
@@ -39,6 +46,15 @@ import styles from "./Chat.module.css";
 type Asked =
 	{ action: "ask" | "edit"; question: string } | { action: "regenerate" };
 
+/** What was asked for but not sent: it stays when the drawer closes. */
+type Draft = {
+	question: string;
+	/** The box holds the last question, to send it again changed. */
+	isEditing: boolean;
+	/** The question a long conversation waits to send, with its size. */
+	asking: { body: Asked; text: string; size: SummarySize } | null;
+};
+
 const chatKey = (id: number) => ["chat", id] as const;
 
 /** The article's chat, a drawer at the reader's end edge (the whole screen
@@ -58,6 +74,11 @@ export function ChatDrawer({
 	isOpen: boolean;
 	onOpenChange: (isOpen: boolean) => void;
 }) {
+	const [draft, setDraft] = useState<Draft>({
+		question: "",
+		isEditing: false,
+		asking: null,
+	});
 	return (
 		<Drawer
 			label={t("chat.title")}
@@ -68,6 +89,8 @@ export function ChatDrawer({
 			<Conversation
 				item={item}
 				lang={lang}
+				draft={draft}
+				setDraft={setDraft}
 				onClose={() => onOpenChange(false)}
 			/>
 		</Drawer>
@@ -77,10 +100,14 @@ export function ChatDrawer({
 function Conversation({
 	item,
 	lang,
+	draft: { question, isEditing, asking },
+	setDraft,
 	onClose,
 }: {
 	item: Item;
 	lang: string | undefined;
+	draft: Draft;
+	setDraft: Dispatch<SetStateAction<Draft>>;
 	onClose: () => void;
 }) {
 	const queryClient = useQueryClient();
@@ -93,20 +120,25 @@ function Conversation({
 			}),
 	});
 	const stream = useChatStream();
-	const [question, setQuestion] = useState("");
+	const change = (changed: Partial<Draft>) =>
+		setDraft((draft) => ({ ...draft, ...changed }));
+	// A question that wasn't sent goes back to the box, before what was typed
+	// there meanwhile.
+	const giveBack = (text: string) =>
+		setDraft((draft) => ({
+			...draft,
+			question: draft.question ? `${text}\n\n${draft.question}` : text,
+		}));
 	// The question being answered, and whether its answer replaces the last.
 	const [pending, setPending] = useState<{
 		question: string;
 		replaces: boolean;
-	} | null>(null);
-	// The question a long conversation waits to send, with its size.
-	const [asking, setAsking] = useState<{
-		body: Asked;
-		text: string;
-		size: SummarySize;
-	} | null>(null);
-	// The box holds the last question, to send it again changed.
-	const [isEditing, setEditing] = useState(false);
+	} | null>(
+		asking && {
+			question: asking.text,
+			replaces: asking.body.action !== "ask",
+		},
+	);
 	const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
 	const end = useRef<HTMLDivElement>(null);
 	const list = useRef<HTMLDivElement>(null);
@@ -127,7 +159,7 @@ function Conversation({
 	const run = (body: Asked, text: string, confirmed = false) => {
 		const replaces = body.action !== "ask";
 		let isAsking = false;
-		setAsking(null);
+		change({ asking: null });
 		setPending({ question: text, replaces });
 		// The button pressed goes while the answer is written.
 		box.current?.focus();
@@ -135,7 +167,7 @@ function Conversation({
 			body: confirmed ? { ...body, confirmed } : body,
 			onConfirm: (data) => {
 				isAsking = true;
-				setAsking({ body, text, size: data as SummarySize });
+				change({ asking: { body, text, size: data as SummarySize } });
 			},
 			onDone: (data) => {
 				const { index, message } = data as {
@@ -145,7 +177,7 @@ function Conversation({
 				// Stored: the conversation shows it from now on, in place of
 				// what it replaced.
 				setPending(null);
-				setEditing(false);
+				change({ isEditing: false });
 				setMessages(
 					(stored) => stored.slice(0, index - 1),
 					[
@@ -165,7 +197,7 @@ function Conversation({
 					// The server keeps what was written, marked stopped, once it
 					// sees the request go: shown as such now, since reading the
 					// conversation back right away could come before that.
-					setEditing(false);
+					change({ isEditing: false });
 					setMessages(
 						(stored) => (replaces ? stored.slice(0, -2) : stored),
 						[
@@ -181,7 +213,7 @@ function Conversation({
 				} else if (status !== "done" && body.action !== "regenerate") {
 					// Nothing stored without an answer: the question can be sent
 					// again (the last answer, not replaced, shows again).
-					setQuestion((typed) => typed || text);
+					giveBack(text);
 				}
 				if (status === "failed") {
 					// The conversation may have changed meanwhile (another tab).
@@ -195,22 +227,17 @@ function Conversation({
 	};
 
 	const dontSend = () => {
-		if (asking && asking.body.action !== "regenerate") {
-			const { text } = asking;
-			setQuestion((typed) => typed || text);
-		}
-		setAsking(null);
+		if (asking && asking.body.action !== "regenerate") giveBack(asking.text);
+		change({ asking: null });
 		setPending(null);
 		box.current?.focus();
 	};
 	const edit = () => {
-		setEditing(true);
-		setQuestion(messages[last - 1]?.content ?? "");
+		change({ isEditing: true, question: messages[last - 1]?.content ?? "" });
 		box.current?.focus();
 	};
 	const cancelEdit = () => {
-		setEditing(false);
-		setQuestion("");
+		change({ isEditing: false, question: "" });
 		box.current?.focus();
 	};
 	const clear = useMutation({
@@ -219,7 +246,7 @@ function Conversation({
 				path: { item_id: item.id },
 			}),
 		onSuccess: () => {
-			setEditing(false);
+			change({ isEditing: false });
 			queryClient.setQueryData<Chat>(chatKey(item.id), {
 				messages: [],
 				text_changed: false,
@@ -230,7 +257,7 @@ function Conversation({
 	const send = () => {
 		const text = question.trim();
 		if (!text || !canAct) return;
-		setQuestion("");
+		change({ question: "" });
 		run({ action: isEditing ? "edit" : "ask", question: text }, text);
 	};
 	// Clear goes with what it cleared: the box takes the focus.
@@ -460,7 +487,7 @@ function Conversation({
 						isMultiline
 						isDisabled={IS_DEMO}
 						value={question}
-						onChange={setQuestion}
+						onChange={(question) => change({ question })}
 						autoFocus
 					/>
 				</div>

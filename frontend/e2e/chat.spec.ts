@@ -498,6 +498,7 @@ test("a long conversation asks before it is sent", async ({ page }) => {
 	const { sent } = await serve(page, { messages: [], text_changed: false }, [
 		confirm,
 		confirm,
+		confirm,
 		{ body: answer("Il consomme moins en veille.") },
 	]);
 	await page.goto("/item/1");
@@ -513,7 +514,21 @@ test("a long conversation asks before it is sent", async ({ page }) => {
 	await expect(drawer.getByText("Que change cette version ?")).toBeVisible();
 	await expectAccessibleInBothSchemes(page, { screenshot: "chat-long" });
 
-	// Not now gives the question back.
+	// Closed and opened again, it still asks.
+	await page.keyboard.press("Escape");
+	await expect(drawer).toHaveCount(0);
+	await chatButton(page).click();
+	await expect(asking).toContainText("62,000 tokens");
+	await expect(drawer.getByText("Que change cette version ?")).toBeVisible();
+
+	// Not now gives the question back, before what was typed meanwhile.
+	await question.fill("Et le prix ?");
+	await asking.getByRole("button", { name: "Not now" }).click();
+	await expect(question).toHaveValue(
+		"Que change cette version ?\n\nEt le prix ?",
+	);
+	await question.fill("Que change cette version ?");
+	await question.press("Enter");
 	await asking.getByRole("button", { name: "Not now" }).click();
 	await expect(asking).toHaveCount(0);
 	await expect(question).toHaveValue("Que change cette version ?");
@@ -524,7 +539,7 @@ test("a long conversation asks before it is sent", async ({ page }) => {
 	await expect(drawer.getByText("Il consomme moins")).toBeVisible();
 	await expect(asking).toHaveCount(0);
 	const asked = { action: "ask", question: "Que change cette version ?" };
-	expect(sent).toEqual([asked, asked, { ...asked, confirmed: true }]);
+	expect(sent).toEqual([asked, asked, asked, { ...asked, confirmed: true }]);
 });
 
 test("Regenerate replaces the last answer", async ({ page }) => {
