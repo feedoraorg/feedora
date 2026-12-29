@@ -73,6 +73,9 @@ class Server:
         self.password = password
         self.commands: list[tuple] = []
         self.sizes: dict[int, int] = {}
+        # What is answered in place of a message, by its UID.
+        self.withheld: dict[int, tuple | Exception] = {}
+        self.refuses_search = False
         self.connected: list[tuple[str, str, int]] = []
         self.logged_out = 0
 
@@ -109,11 +112,14 @@ class Session:
         assert self.folder is not None
         messages = self.folder[1]
         if command == "SEARCH":
-            low = int(args[1].split(":")[0])
-            found = [uid for uid in sorted(messages) if uid >= low]
+            *named, new = args[1].split(",")
+            low = int(new.split(":")[0])
+            found = [u for u in sorted(messages) if u >= low or str(u) in named]
             # `n:*` with n past the last UID still matches the last message.
-            if not found and messages:
-                found = [max(messages)]
+            if messages and max(messages) not in found:
+                found.append(max(messages))
+            if self.server.refuses_search:
+                return "NO", [b"Try later"]
             return "OK", [" ".join(map(str, found)).encode()]
         uids, what = args
         if what == "(RFC822.SIZE)":
@@ -124,6 +130,11 @@ class Session:
             ]
         assert what == f"(INTERNALDATE BODY.PEEK[]<0.{MAX_MESSAGE}>)", what
         uid = int(uids)
+        if uid in self.server.withheld:
+            answer = self.server.withheld[uid]
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
         head = (
             f'{uid} (UID {uid} INTERNALDATE "03-Dec-2026 10:00:00 +0000"'
             f" BODY[] {{{len(messages[uid])}}}"

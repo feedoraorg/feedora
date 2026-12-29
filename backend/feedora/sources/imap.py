@@ -14,6 +14,7 @@ session connects to, with TLS verified against the host name.
 import base64
 import contextlib
 import imaplib
+import logging
 import re
 import socket
 import ssl
@@ -29,6 +30,8 @@ import httpx2
 
 from feedora.sources.kinds import UnsupportedUrl
 
+log = logging.getLogger(__name__)
+
 SCHEME = "imaps"
 PORT = 993
 SUPPORTED = (
@@ -41,6 +44,8 @@ TIMEOUT = 30.0
 FIRST = 20
 # The new messages one fetch reads at most; the rest come at the next.
 PER_FETCH = 50
+# The messages the server didn't give that are asked again, the newest ones.
+MAX_MISSED = 50
 # A message larger than this, in bytes, is skipped.
 MAX_MESSAGE = 5 * 1024 * 1024
 
@@ -132,6 +137,8 @@ class Read:
     last_uid: int
     """The highest UID counted as read, skipped ones included."""
     messages: tuple[Message, ...]
+    missed: tuple[int, ...] = ()
+    """The UIDs the server didn't give, to ask again at the next fetch."""
 
 
 class MailError(Exception):
@@ -191,10 +198,14 @@ def read_folder(
     after: tuple[int, int] | None,
     first: int = FIRST,
     connect: Connect = Pinned,
+    missed: Sequence[int] = (),
 ) -> Read:
     """One session, on a worker thread: the messages after `after`
-    (UIDVALIDITY, last UID read), or the `first` newest when it is None or
-    the folder was renumbered. Raises MailError, OSError or imaplib's errors."""
+    (UIDVALIDITY, last UID read) with those of `missed` still in the folder,
+    or the `first` newest when `after` is None or the folder was renumbered.
+    A message the server doesn't give is `missed` in turn; when it gives none
+    of the new ones, the session fails as a whole, so that the source says so.
+    Raises MailError, OSError or imaplib's errors."""
     client = connect(address.host, ip, address.port)
     try:
         try:
@@ -209,18 +220,34 @@ def read_folder(
         validity = _validity(client)
         if after is not None and after[0] == validity:
             last = after[1]
-            uids = [uid for uid in _search(client, f"{last + 1}:*") if uid > last]
-            uids = uids[:PER_FETCH]
+            found = _search(client, ",".join(map(str, [*missed, f"{last + 1}:*"])))
+            again = [uid for uid in found if uid in missed]
+            new = [uid for uid in found if uid > last][:PER_FETCH]
         else:
-            last = 0
-            uids = _search(client, "1:*")[-first:]
-        messages = []
-        sizes = _sizes(client, uids)
-        for uid in uids:
-            if sizes.get(uid, 0) <= MAX_MESSAGE and (got := _message(client, uid)):
+            last, again = 0, []
+            new = _search(client, "1:*")[-first:]
+        messages, failed = [], []
+        sizes = _sizes(client, [*again, *new])
+        for uid in [*again, *new]:
+            if sizes.get(uid, 0) > MAX_MESSAGE:
+                continue
+            if got := _message(client, uid):
                 messages.append(got)
-        last = max([last, *uids])
-        return Read(validity=validity, last_uid=last, messages=tuple(messages))
+            else:
+                failed.append(uid)
+        if new and set(new) <= set(failed):
+            raise MailError("The server gave none of the new messages")
+        if failed:
+            log.warning(
+                "Mail messages not given: asked again at the next fetch",
+                extra={"fields": {"uids": failed}},
+            )
+        return Read(
+            validity=validity,
+            last_uid=max([last, *new]),
+            messages=tuple(messages),
+            missed=tuple(failed[-MAX_MISSED:]),
+        )
     finally:
         with contextlib.suppress(imaplib.IMAP4.error, OSError):
             client.logout()
@@ -267,7 +294,9 @@ def _validity(client: Session) -> int:
 
 def _search(client: Session, uids: str) -> list[int]:
     status, data = client.uid("SEARCH", "UID", uids)
-    if status != "OK" or not data or not data[0]:
+    if status != "OK":
+        raise MailError("The server didn't search the folder")
+    if not data or not data[0]:
         return []
     return sorted(int(uid) for uid in data[0].split() if uid.isdigit())
 
@@ -293,10 +322,16 @@ def _sizes(client: Session, uids: Sequence[int]) -> dict[int, int]:
 
 
 def _message(client: Session, uid: int) -> Message | None:
-    # The cap is asked too, for a server that gave no size.
-    status, data = client.uid(
-        "FETCH", str(uid), f"(INTERNALDATE BODY.PEEK[]<0.{MAX_MESSAGE}>)"
-    )
+    """The message, None when the server doesn't give it."""
+    try:
+        # The cap is asked too, for a server that gave no size.
+        status, data = client.uid(
+            "FETCH", str(uid), f"(INTERNALDATE BODY.PEEK[]<0.{MAX_MESSAGE}>)"
+        )
+    except imaplib.IMAP4.abort:  # The connection is lost.
+        raise
+    except imaplib.IMAP4.error:  # `BAD`, for this message alone.
+        return None
     if status != "OK":
         return None
     for part in data:

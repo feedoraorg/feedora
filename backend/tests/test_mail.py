@@ -176,7 +176,9 @@ def test_a_private_server_is_refused_before_connecting(monkeypatch):
 
 def entry_of(data: bytes, uid: int = 3):
     received = datetime(2026, 12, 3, 10, tzinfo=UTC)
-    return message_entry(Message(uid=uid, raw=data, received=received), 7, HOST)
+    return message_entry(
+        Message(uid=uid, raw=data, received=received), 7, f"0a1b2c@{HOST}"
+    )
 
 
 def test_a_message_is_an_article_with_its_subject_sender_and_date():
@@ -199,8 +201,8 @@ def test_a_message_without_id_subject_or_date_still_is_one():
     entry = entry_of(data)
 
     assert entry is not None
-    assert entry.guid == "uid:7:3"
-    assert entry.url == f"mid:7.3@{HOST}"
+    assert entry.guid == "uid:7:3:0a1b2c"
+    assert entry.url == f"mid:7.3.0a1b2c@{HOST}"
     assert entry.title == entry.author == "news@example.com"
     assert entry.published_at == datetime(2026, 12, 3, 10, tzinfo=UTC)
 
@@ -342,6 +344,93 @@ def test_a_mail_folder_is_fetched_by_the_loop_and_a_quiet_one_is_a_304(
     assert searches[-1] == ("SEARCH", "UID", "4:*")
     texts = world.db.execute("SELECT count(*) FROM item_texts").fetchone()[0]
     assert texts == 3
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        ("NO", [b"Try later"]),
+        ("OK", [None]),
+        imaplib.IMAP4.error("UID command error: BAD"),
+    ],
+)
+def test_a_message_the_server_does_not_give_is_asked_again(monkeypatch, world, answer):
+    public(monkeypatch)
+    server = Server()
+    server.withheld = {2: answer}
+    monkeypatch.setattr(mail.MAIL, "_connect", server)
+    source_id = add_source(world.db, url=URL, kind="mail", etag="imap:7:1")
+
+    world.run(Site({}))
+    assert items(world.db) == ["mid:issue-3@news.example.com"]
+    assert source(world.db, source_id)["etag"] == "imap:7:3:2"
+
+    # Still withheld, with nothing new: the place stays.
+    world.clock.now += INTERVAL
+    world.run(Site({}))
+    assert source(world.db, source_id)["etag"] == "imap:7:3:2"
+    assert source(world.db, source_id)["error_count"] == 0
+
+    server.withheld = {}
+    world.clock.now += INTERVAL
+    world.run(Site({}))
+    assert items(world.db) == [
+        "mid:issue-3@news.example.com",
+        "mid:issue-2@news.example.com",
+    ]
+    assert source(world.db, source_id)["etag"] == "imap:7:3"
+
+
+def test_a_withheld_message_since_deleted_is_forgotten(monkeypatch):
+    public(monkeypatch)
+    server = Server()
+    del server.folders[FOLDER][1][2]
+
+    polled = fetch(Mail(server), "imap:7:3:2")
+
+    assert polled.fetched.headers["ETag"] == "imap:7:3"
+
+
+@pytest.mark.parametrize("search", [True, False])
+def test_a_server_that_gives_no_new_message_fails_and_keeps_its_place(
+    monkeypatch, world, search
+):
+    public(monkeypatch)
+    server = Server()
+    server.refuses_search = search
+    server.withheld = {} if search else {3: ("NO", [b"Try later"])}
+    monkeypatch.setattr(mail.MAIL, "_connect", server)
+    source_id = add_source(world.db, url=URL, kind="mail", etag="imap:7:2")
+
+    world.run(Site({}))
+
+    stored = source(world.db, source_id)
+    assert (stored["etag"], stored["error_count"]) == ("imap:7:2", 1)
+
+
+def test_messages_without_an_id_are_told_apart_by_their_folder(monkeypatch, world):
+    public(monkeypatch)
+    other = URL.replace("News%2FLetters", "Other")
+    server = Server(
+        {
+            FOLDER: (7, {2: raw(22, message_id=None)}),
+            "Other": (7, {2: raw(23, message_id=None)}),
+        }
+    )
+    monkeypatch.setattr(mail.MAIL, "_connect", server)
+    add_source(world.db, url=URL, kind="mail")
+    add_source(world.db, url=other, kind="mail")
+
+    world.run(Site({}))
+
+    titles = [t for [t] in world.db.execute("SELECT title FROM items ORDER BY title")]
+    assert titles == ["Issue 22", "Issue 23"]
+    # A new password keeps the addresses.
+    [entry] = discover(Mail(server), other).entries
+    server.password = "new-pass"
+    [again] = discover(Mail(server), other.replace("app-pass", "new-pass")).entries
+    assert (entry.guid, entry.url) == (again.guid, again.url)
+    assert "reader" not in entry.url and "Other" not in entry.url
 
 
 # The password

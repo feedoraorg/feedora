@@ -3,19 +3,21 @@
 """Mail folders: each email in a folder of a mailbox is an article
 (architecture §7.2, Mail folders). The folder is read by `imap`; what was read
 is the source's validator, kept in its `etag` column as
-`imap:<UIDVALIDITY>:<last UID>`, so the fetch loop treats a folder with no new
-message as a 304. The messages are parsed on the parsing thread. The password
+`imap:<UIDVALIDITY>:<last UID>`, then the UIDs the server didn't give, if any
+(`:<UID>,<UID>`), so the fetch loop treats a folder with no new message as a
+304. The messages are parsed on the parsing thread. The password
 is stored apart from the address, encrypted, and put back only for a fetch.
 """
 
 import asyncio
 import email
 import email.policy
+import hashlib
 import imaplib
 import logging
 import re
 import ssl
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from email.message import EmailMessage
 from email.utils import parseaddr, parsedate_to_datetime
@@ -66,16 +68,16 @@ from feedora.sources.text import description_html
 # An image this size or less, in either dimension, is a tracking pixel.
 PIXEL = 2
 log = logging.getLogger(__name__)
-_STATE = re.compile(r"imap:([0-9]+):([0-9]+)")
+_STATE = re.compile(r"imap:([0-9]+):([0-9]+)(?::([0-9]+(?:,[0-9]+)*))?")
 
 
 def messages_feed(url: str, address: Address, read: Read) -> Feed:
     """The folder as a feed, on the parsing thread, newest first as a feed
     lists them."""
-    entries = []
+    entries, mailbox = [], _mailbox(url, address.host)
     for message in reversed(read.messages):
         try:
-            entry = message_entry(message, read.validity, address.host)
+            entry = message_entry(message, read.validity, mailbox)
         except Exception as error:
             # One message the parser chokes on must not hold the folder back:
             # its UID counts as read like the others'.
@@ -96,8 +98,16 @@ def _title(address: Address) -> str:
     return re.split(r"[/.]", address.folder)[-1] or address.folder
 
 
-def message_entry(message: Message, validity: int, host: str) -> Entry | None:
-    """A message as an article: its subject, sender, date and text."""
+def _mailbox(url: str, host: str) -> str:
+    """What tells one folder's numbers from another's in an article's address,
+    without the user or the folder in clear: `1f0c9d3e5b7a@imap.example.com`."""
+    digest = hashlib.sha256(folder_url(url).encode()).hexdigest()[:12]
+    return f"{digest}@{host}"
+
+
+def message_entry(message: Message, validity: int, mailbox: str) -> Entry | None:
+    """A message as an article: its subject, sender, date and text. `mailbox`
+    is the folder's `_mailbox`, for a message that names no id of its own."""
     try:
         parsed = email.message_from_bytes(message.raw, policy=email.policy.default)
     except Exception:  # A message the parser can't take is skipped.
@@ -108,8 +118,8 @@ def message_entry(message: Message, validity: int, host: str) -> Entry | None:
         guid = message_id
         url = f"{MAIL_SCHEME}{quote(message_id, safe='@!$&()*+,;=:.-_~')}"
     else:
-        guid = f"uid:{validity}:{message.uid}"
-        url = f"{MAIL_SCHEME}{validity}.{message.uid}@{host}"
+        guid = f"uid:{validity}:{message.uid}:{mailbox.partition('@')[0]}"
+        url = f"{MAIL_SCHEME}{validity}.{message.uid}.{mailbox}"
     name, sender = parseaddr(_header(parsed, "From"))
     author = name.strip() or sender.strip() or None
     title = " ".join(_header(parsed, "Subject").split()) or author or "(no subject)"
@@ -255,9 +265,9 @@ def _hidden(image: lxml_html.HtmlElement) -> bool:
     return False
 
 
-def _state(headers: Mapping[str, str] | None) -> tuple[int, int] | None:
-    match = _STATE.fullmatch((headers or {}).get("If-None-Match", ""))
-    return (int(match[1]), int(match[2])) if match else None
+def _state_of(read: Read) -> str:
+    state = f"imap:{read.validity}:{read.last_uid}"
+    return f"{state}:{','.join(map(str, read.missed))}" if read.missed else state
 
 
 class Mail:
@@ -278,7 +288,7 @@ class Mail:
         return url[:6].lower() in ("imaps:", "imap:/")
 
     async def _read(
-        self, url: str, after: tuple[int, int] | None
+        self, url: str, after: tuple[int, int] | None, missed: Sequence[int] = ()
     ) -> tuple[Address, Read]:
         address = address_of(url)
         try:
@@ -289,7 +299,7 @@ class Mail:
             raise SourceUnreachable(str(error)) from error
         try:
             read = await asyncio.to_thread(
-                read_folder, address, ips[0], after, FIRST, self._connect
+                read_folder, address, ips[0], after, FIRST, self._connect, missed
             )
         except LoginRefused as error:
             raise MailLoginRefused(
@@ -318,10 +328,14 @@ class Mail:
         headers: Mapping[str, str] | None = None,
         as_browser: bool = False,
     ) -> Polled:
-        after = _state(headers)
-        address, read = await self._read(url, after)
-        state = f"imap:{read.validity}:{read.last_uid}"
-        if after == (read.validity, read.last_uid):
+        known = (headers or {}).get("If-None-Match", "")
+        after, missed = None, []
+        if match := _STATE.fullmatch(known):
+            after = int(match[1]), int(match[2])
+            missed = [int(uid) for uid in (match[3] or "").split(",") if uid]
+        address, read = await self._read(url, after, missed)
+        state = _state_of(read)
+        if state == known:
             fetched = Fetched(url, 304, httpx2.Headers({"ETag": state}), b"")
             return Polled(fetched=fetched, feed=None)
         fetched = Fetched(url, 200, httpx2.Headers({"ETag": state}), b"")
