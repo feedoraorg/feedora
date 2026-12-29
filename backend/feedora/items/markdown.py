@@ -6,7 +6,7 @@ the page declares: its address, date and description."""
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import islice
 from urllib.parse import urljoin, urlsplit
 
@@ -101,6 +101,10 @@ class Page:
     canonical: str | None = None
     # Whether the page could not be had for a reason that may not last.
     again: bool = False
+    # How long the site asked to wait before that, or the pause its host is in.
+    wait: timedelta | None = None
+    # Whether the page was asked for: not while its host is left alone.
+    asked: bool = True
     # The page's declared description, which its text should share words with.
     description: str | None = None
     # Why the page gave no text, or only a part.

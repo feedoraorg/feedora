@@ -480,7 +480,9 @@ def test_a_bot_check_counts_as_a_refusal_and_youtube_is_left_alone(caplog):
     with caplog.at_level(logging.WARNING):
         outcomes = asyncio.run(run())
 
-    assert outcomes == [Transcript(again=True)] * 4
-    # Three refusals, then YouTube is left alone.
+    # Three refusals, then YouTube is left alone, which costs no try.
+    *refused, paused = outcomes
+    assert refused == [Transcript(again=True)] * 3
+    assert paused.again and not paused.asked and paused.wait
     assert len(site.requests) == 3
     assert "bot check" in caplog.text

@@ -1883,6 +1883,7 @@ MINUTE = timedelta(minutes=1)
         httpx2.Response(403),
         httpx2.Response(406),
         httpx2.Response(503),
+        httpx2.Response(520),
         httpx2.ConnectError("no route"),
         httpx2.ReadTimeout("slow"),
     ],
@@ -1911,6 +1912,23 @@ def test_a_page_refused_for_now_is_asked_again_half_an_hour_later(world, answer)
     assert found(world.db, "headings") == [item_id]
     assert retry(world.db, item_id) == (None, 0)
     assert done == Pass()
+
+
+@pytest.mark.parametrize(
+    ("asked", "wait"),
+    [
+        ("7200", timedelta(hours=2)),
+        ("60", 30 * MINUTE),
+        ("999999", timedelta(hours=12)),
+    ],
+)
+def test_a_page_is_not_asked_again_before_its_site_allows(world, asked, wait):
+    item_id = add_item(world.db, add_source(world.db))
+    busy = httpx2.Response(503, headers={"Retry-After": asked})
+
+    run_at(world, Answers({ARTICLE_URL: [busy]}), Clock())
+
+    assert retry(world.db, item_id) == (db_time(NOW + wait), 1)
 
 
 def test_a_page_that_never_comes_is_asked_three_times_in_all(world):
@@ -2021,11 +2039,58 @@ def test_a_host_that_keeps_refusing_is_left_alone_and_its_articles_wait(world):
     run_at(world, site, clock, times=4)
 
     # Three refusals, then no more requests: every article shows its feed text
-    # and waits for another try.
+    # and waits for another try, those not asked for with all of theirs left.
     assert len(site.requests) == 3
-    for item_id in ids:
-        assert stored(world.db, item_id)["content_from"] == "fallback"
-        assert retry(world.db, item_id) == (db_time(NOW + 30 * MINUTE), 1)
+    assert {stored(world.db, i)["content_from"] for i in ids} == {"fallback"}
+    waits = sorted((retry(world.db, i) for i in ids), key=lambda wait: wait[1])
+    assert waits[5:] == [(db_time(NOW + 30 * MINUTE), 1)] * 3
+    assert {tries for _, tries in waits[:5]} == {0}
+    end = NOW + 15 * MINUTE
+    assert all(end <= datetime.fromisoformat(at) <= end + MINUTE for at, _ in waits[:5])
+
+
+def visits(world, site, hours: list[float]) -> None:
+    """Passes at each of these times, with one fetcher on the same clock."""
+
+    async def passes():
+        clock, at = Clock(), 0.0
+        fetcher = world.state.fetcher = Fetcher(transport=httpx2.MockTransport(site))
+        fetcher._limiter.now = lambda: at * 3600
+        loop = ExtractLoop(world.state, now=clock)
+        try:
+            for at in hours:
+                clock.now = NOW + timedelta(hours=at)
+                for _ in range(4):
+                    await loop.run_pass()
+        finally:
+            await fetcher.aclose()
+
+    asyncio.run(passes())
+
+
+def test_every_article_of_a_paused_host_is_asked_once_the_pause_ends(world):
+    source_id = add_source(world.db)
+    urls = [f"https://busy.example.com/{n}" for n in range(8)]
+    ids = [add_item(world.db, source_id, url=url, guid=url) for url in urls]
+    busy = httpx2.Response(429, headers={"Retry-After": "21600"})
+    # The 3 asked first are asked again with the others, after the 6 hours.
+    site = Answers({url: [busy, OK] if n > 4 else [OK] for n, url in enumerate(urls)})
+
+    visits(world, site, [0, 0.5, 3.5, 6.1, 9.2])
+
+    assert {stored(world.db, i)["content_from"] for i in ids} == {"page"}
+    assert len(site.requests) == 3 + 8
+
+
+def test_a_host_that_refuses_for_good_does_not_keep_its_articles_waiting(world):
+    source_id = add_source(world.db)
+    urls = [f"https://closed.example.com/{n}" for n in range(30)]
+    ids = [add_item(world.db, source_id, url=url, guid=url) for url in urls]
+    site = Answers({url: [httpx2.Response(403)] for url in urls})
+
+    visits(world, site, [h / 2 for h in range(8 * 24)])
+
+    assert {retry(world.db, i) for i in ids} == {(None, 0)}
 
 
 # Notices that are no article

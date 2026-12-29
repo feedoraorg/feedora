@@ -4,6 +4,7 @@ import asyncio
 import gzip
 import hashlib
 import platform
+from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
 
 import httpx2
@@ -811,6 +812,25 @@ def test_a_pause_lasts_as_long_as_retry_after_asks(monkeypatch):
             await fetcher.aclose()
 
     assert asyncio.run(run()) == (["paused"], [429])
+
+
+@pytest.mark.parametrize(
+    ("asked", "seconds"),
+    [
+        ("120", 120),
+        ("Mon, 02 Nov 2026 10:02:00 GMT", 120),
+        ("Mon, 02 Nov 2026 09:00:00 GMT", 0),
+        ("9" * 5000, 10**6),
+        ("soon", None),
+        ("", None),
+    ],
+)
+def test_retry_after_is_read_in_seconds_or_as_a_date(asked, seconds):
+    now = datetime(2026, 11, 2, 10, tzinfo=UTC)
+
+    wait = http.retry_after(httpx2.Headers({"Retry-After": asked}), now)
+
+    assert wait == (None if seconds is None else timedelta(seconds=seconds))
 
 
 def test_a_success_or_another_answer_ends_the_count_of_refusals(monkeypatch):

@@ -29,10 +29,11 @@ An article left title-only comes back here once if its feed gives its text later
 (`storage`).
 
 A page that could not be had for a reason that may not last (no answer, a rate
-limit, a refusal, a host left alone) is asked again 30 minutes later, then 3
-hours after that; the feed text shows meanwhile, and stays if the page never
-comes. A pass takes at most 2 articles of one host, so that a slow or refusing
-host holds back only its own.
+limit, a refusal) is asked again 30 minutes later, then 3 hours after that, or
+later when the site says so; the feed text shows meanwhile, and stays if the
+page never comes. One whose host is left alone is asked once the pause ends,
+and has lost no try, during its first 2 days. A pass takes at most 2 articles of
+one host, so that a slow or refusing host holds back only its own.
 
 Fetches run on the event loop, the extraction itself on the parsing thread, and
 the results are written back on the event loop.
@@ -56,6 +57,7 @@ from feedora.core.http import (
     Purpose,
     Unreachable,
     mask_url,
+    retry_after,
     same_site,
     spread,
 )
@@ -85,9 +87,14 @@ PER_PASS = 20
 WINDOW = 500
 # A page asked for in vain is asked again this long after each try, then no more.
 RETRY_AFTER = (timedelta(minutes=30), timedelta(hours=3))
+# The longest a site's `Retry-After` puts such a try off.
+MAX_WAIT = timedelta(hours=12)
+# How long after an article came the pauses of its host cost it no try: a host
+# that refuses for good must not gather articles forever.
+PAUSES_FREE = timedelta(days=2)
 # The answers that may not last: a refusal or rate limit, which a burst of
-# requests brings on, and a server's own trouble.
-RETRY_STATUSES = frozenset({403, 406, 408, 429, 500, 502, 503, 504})
+# requests brings on. A server's own trouble (5xx) may not either.
+RETRY_STATUSES = frozenset({403, 406, 408, 429})
 
 # The kinds whose entry text is its post's own words (a Show HN write-up).
 _OWN_TEXT = tuple(kind.name for kind in KINDS if kind.posts_own_text)
@@ -110,9 +117,12 @@ class _Pending:
     # The page of the source read through the signed-in browser that brought
     # it: its page is never read on that site, even after a redirect.
     via_site: str | None = None
-    # The tries already made for its page: one or more for an article that
-    # shows its feed text, or none, while it waits for another.
+    # Whether it already shows its feed text, or none, while its page waits
+    # for another try, and the tries already made for it.
+    retry: bool = False
     tries: int = 0
+    # Whether it came less than PAUSES_FREE ago.
+    recent: bool = True
     # A video of a YouTube source, whose transcript follows its description.
     video: bool = False
 
@@ -160,7 +170,9 @@ async def fetch_page(
         )
     except FetchError as error:
         log.info("Page not fetched", extra={"fields": {**fields, "error": error}})
-        return Page(None, again=isinstance(error, (Unreachable, HostPaused)))
+        if isinstance(error, HostPaused):
+            return Page(None, again=True, wait=error.delay, asked=False)
+        return Page(None, again=isinstance(error, Unreachable))
     if not_on is not None and same_site(fetched.url, not_on):
         log.info(
             "Page not read: its site is read through the browser",
@@ -176,8 +188,13 @@ async def fetch_page(
             extra={"fields": {**fields, "status": fetched.status, "blocked": blocked}},
         )
         # A bot check may pass at another try, as a refusal may.
-        again = blocked == "challenge" or fetched.status in RETRY_STATUSES
-        return Page(None, again=again, blocked=blocked)
+        again = (
+            blocked == "challenge"
+            or fetched.status in RETRY_STATUSES
+            or fetched.status >= 500
+        )
+        wait = retry_after(fetched.headers, datetime.now(UTC)) if again else None
+        return Page(None, again=again, wait=wait, blocked=blocked)
     try:
         return await on_parsing_thread(page_text, fetched.markup(), fetched.url)
     except Exception as error:
@@ -279,7 +296,9 @@ class ExtractLoop:
         when the article's address is its media file."""
         rows = self._db.execute(
             "SELECT i.id, i.url, i.url_key, i.title, t.feed_content_z,"
+            " i.content_from IS NOT NULL,"
             " CASE WHEN i.content_from IS NULL THEN 0 ELSE i.page_tries END,"
+            " i.first_seen_at > ?,"
             " i.media_url IS NOT NULL AND i.media_url = i.url,"
             " (SELECT json_group_array(a.comments_url) FROM item_sources a"
             "  WHERE a.item_id = i.id AND a.comments_url IS NOT NULL),"
@@ -287,7 +306,7 @@ class ExtractLoop:
             " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
             f" LEFT JOIN sources s ON s.id = {FIRST_SOURCE_SQL}"
             f" WHERE i.id IN ({', '.join('?' * len(ids))})",
-            ids,
+            (db_time(self._now() - PAUSES_FREE), *ids),
         ).fetchall()
         by_id = {}
         for (
@@ -296,7 +315,9 @@ class ExtractLoop:
             key,
             title,
             feed_z,
+            retry,
             tries,
+            recent,
             is_file,
             comments,
             source_url,
@@ -322,7 +343,9 @@ class ExtractLoop:
                 discussions=discussions,
                 as_browser=bool(as_browser) and same_site(url, source_url),
                 via_site=via_site,
+                retry=bool(retry),
                 tries=tries,
+                recent=bool(recent),
                 video=kind == "youtube",
             )
         return [by_id[item_id] for item_id in ids if item_id in by_id]
@@ -339,7 +362,7 @@ class ExtractLoop:
                 extra={"fields": {"item": item.id}},
             )
             text = Text("none")
-        if item.tries:
+        if item.retry:
             self._store_retry(item, text)
         else:
             self._store(item, text)
@@ -377,7 +400,14 @@ class ExtractLoop:
         ):
             # The page's language and canonical URL stand for a page that is
             # not the article shown.
-            return Text("fallback", feed, again=page.again, blocked=page.blocked)
+            return Text(
+                "fallback",
+                feed,
+                again=page.again,
+                wait=page.wait,
+                asked=page.asked,
+                blocked=page.blocked,
+            )
         if page.markdown:
             return Text(
                 "page",
@@ -393,6 +423,8 @@ class ExtractLoop:
             lang=page.lang,
             canonical=page.canonical,
             again=page.again,
+            wait=page.wait,
+            asked=page.asked,
             blocked=page.blocked,
         )
 
@@ -410,19 +442,29 @@ class ExtractLoop:
             )
             found = Transcript()
         if found.markdown is None:
-            again = found.again
-            return (
-                Text("feed", feed, again=again) if feed else Text("none", again=again)
+            return Text(
+                "feed" if feed else "none",
+                feed,
+                again=found.again,
+                wait=found.wait,
+                asked=found.asked,
             )
         markdown = f"{feed}\n\n{found.markdown}" if feed else found.markdown
         return Text("feed", markdown, found.lang, transcript=True)
 
-    def _retry(self, text: Text, tries: int) -> tuple[str | None, int]:
-        """When the page is asked again after this try, the `tries`th, and the
-        tries to record; no time once the tries are spent or none is needed."""
-        if not text.again or tries > len(RETRY_AFTER):
+    def _retry(self, item: _Pending, text: Text) -> tuple[str | None, int]:
+        """When the page is asked again after this try, and the tries to record;
+        no time once the tries are spent or none is needed."""
+        if not text.again:
             return None, 0
-        return db_time(self._now() + RETRY_AFTER[tries - 1]), tries
+        wait = min(text.wait or timedelta(), MAX_WAIT)
+        if not text.asked and item.recent:
+            # Kept in whole seconds: one more, not to come before the end.
+            return db_time(self._now() + wait + timedelta(seconds=1)), item.tries
+        tries = item.tries + 1
+        if tries > len(RETRY_AFTER):
+            return None, 0
+        return db_time(self._now() + max(RETRY_AFTER[tries - 1], wait)), tries
 
     def _store(self, item: _Pending, text: Text) -> None:
         """Writes the text, its search row, length and hash. An article deleted
@@ -466,7 +508,7 @@ class ExtractLoop:
                         "UPDATE items SET url = ?, url_key = ? WHERE id = ?",
                         (text.canonical, key, item.id),
                     )
-            retry_at, tries = self._retry(text, 1)
+            retry_at, tries = self._retry(item, text)
             write_text(
                 self._db,
                 item.id,
@@ -497,7 +539,7 @@ class ExtractLoop:
                         extra={"fields": {"item": item.id, "tries": item.tries + 1}},
                     )
                 return
-            retry_at, tries = self._retry(text, item.tries + 1)
+            retry_at, tries = self._retry(item, text)
             self._db.execute(
                 "UPDATE items SET page_retry_at = ?, page_tries = ?, page_blocked = ?"
                 " WHERE id = ? AND url_key = ? AND page_retry_at IS NOT NULL",

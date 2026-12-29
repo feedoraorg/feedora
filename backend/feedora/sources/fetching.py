@@ -39,7 +39,6 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
 
 from starlette.datastructures import State
@@ -47,7 +46,7 @@ from starlette.datastructures import State
 from feedora.browser.pages import Check, shown_page
 from feedora.browser.webdriver import Availability, BrowserError
 from feedora.core.db import db_time, transaction
-from feedora.core.http import FetchError, check_public_url, mask_url
+from feedora.core.http import FetchError, check_public_url, mask_url, retry_after
 from feedora.core.jobs import Pass, seconds_until
 from feedora.filters.rules import source_filters
 from feedora.items.storage import Outcome, oldest_first, store_entries
@@ -691,16 +690,7 @@ def _server_delay(polled: Polled | None, now: datetime) -> timedelta:
         return timedelta()
     headers = polled.fetched.headers
     if polled.fetched.status in (429, 503):
-        retry = headers.get("Retry-After", "").strip()
-        if re.fullmatch(r"[0-9]+", retry):
-            return _seconds(retry)
-        try:
-            at = parsedate_to_datetime(retry)
-        except (TypeError, ValueError):
-            return timedelta()
-        if at.tzinfo is None:  # "-0000": UTC, as HTTP dates are
-            at = at.replace(tzinfo=UTC)
-        return max(at - now, timedelta())
+        return retry_after(headers, now) or timedelta()
     cache = headers.get("Cache-Control", "")
     if age := re.search(r"(?:^|[,\s])max-age\s*=\s*\"?([0-9]+)", cache, re.I):
         return _seconds(age[1])

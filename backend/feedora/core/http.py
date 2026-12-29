@@ -49,6 +49,8 @@ from collections import Counter
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from enum import Enum
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from pathlib import Path
@@ -158,7 +160,11 @@ class Unreachable(FetchError):
 
 class HostPaused(FetchError):
     """Not asked: the host refused several fetches in a row and is left alone
-    for now."""
+    for now, `delay` more."""
+
+    def __init__(self, host: str, delay: timedelta) -> None:
+        super().__init__(f"{host} refused several requests: left alone for now")
+        self.delay = delay
 
 
 @dataclass(frozen=True)
@@ -362,8 +368,7 @@ class Fetcher:
             host = httpx2.URL(url).host
         except httpx2.InvalidURL as error:
             raise FetchError(f"Invalid URL: {error}") from error
-        if self._paused(host):
-            raise HostPaused(f"{host} refused several requests: left alone for now")
+        self._refuse_paused(host)
         fetched = await self._fetch_as(url, purpose, headers, as_browser, or_browser)
         self._note(host, fetched)
         return fetched
@@ -382,8 +387,8 @@ class Fetcher:
         `fetch`, but only an error status counts: an API may refuse within a
         success, which the caller then tells (`refused`)."""
         host = _host_of(url)
-        if in_bulk and self._paused(host):
-            raise HostPaused(f"{host} refused several requests: left alone for now")
+        if in_bulk:
+            self._refuse_paused(host)
         async with self._limiter.slot(host), _mapped_errors():
             request = self._client.build_request(
                 "POST", url, headers=headers, json=payload
@@ -403,9 +408,11 @@ class Fetcher:
         an in-bulk refusal is counted."""
         self._count_refusal(_host_of(url), None)
 
-    def _paused(self, host: str) -> bool:
+    def _refuse_paused(self, host: str) -> None:
+        """Raises HostPaused while the host is left alone."""
         state = self._refusals.get(host)
-        return state is not None and state.until > self._limiter.now()
+        if state is not None and (left := state.until - self._limiter.now()) > 0:
+            raise HostPaused(host, timedelta(seconds=left))
 
     def _note(self, host: str, fetched: Fetched) -> None:
         """Counts an in-bulk answer: the host is left alone after
@@ -416,16 +423,15 @@ class Fetcher:
         if fetched.status not in REFUSALS:
             self._refusals.setdefault(host, _Refusals()).count = 0
             return
-        self._count_refusal(host, fetched.headers.get("Retry-After"))
+        self._count_refusal(host, retry_after(fetched.headers, datetime.now(UTC)))
 
-    def _count_refusal(self, host: str, retry_after: str | None) -> None:
+    def _count_refusal(self, host: str, asked: timedelta | None) -> None:
         state = self._refusals.setdefault(host, _Refusals())
         state.count += 1
         if state.count < REFUSALS_BEFORE_PAUSE:
             return
-        asked = (retry_after or "").strip()
-        if asked.isascii() and asked.isdigit() and len(asked) <= 6:
-            delay = float(asked)
+        if asked is not None:
+            delay = asked.total_seconds()
         else:
             delay = PAUSE * 2**state.pauses
         state.count = 0
@@ -515,6 +521,22 @@ class Fetcher:
             finally:
                 await response.aclose()
         raise FetchError(f"More than {MAX_REDIRECTS} redirects")
+
+
+def retry_after(headers: Mapping[str, str], now: datetime) -> timedelta | None:
+    """How long a refusal's `Retry-After` asks to wait, in seconds or as a
+    date; None when it asks nothing that can be read."""
+    asked = headers.get("Retry-After", "").strip()
+    if re.fullmatch(r"[0-9]+", asked):
+        # Past any wait Feedora keeps, however many digits it has.
+        return timedelta(seconds=min(int(asked[:7]), 10**6))
+    try:
+        at = parsedate_to_datetime(asked)
+    except (TypeError, ValueError):
+        return None
+    if at.tzinfo is None:  # "-0000": UTC, as HTTP dates are
+        at = at.replace(tzinfo=UTC)
+    return max(at - now, timedelta())
 
 
 def _of_browser_site(url: str) -> bool:

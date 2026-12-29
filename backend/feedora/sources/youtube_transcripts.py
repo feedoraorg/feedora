@@ -15,10 +15,19 @@ import logging
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
-from feedora.core.http import Fetcher, FetchError, HostPaused, Purpose, Unreachable
+from feedora.core.http import (
+    Fetched,
+    Fetcher,
+    FetchError,
+    HostPaused,
+    Purpose,
+    Unreachable,
+    retry_after,
+)
 from feedora.core.threads import on_parsing_thread
 from feedora.items.storage import primary_subtag
 from feedora.sources.sites import json_at, string
@@ -80,11 +89,13 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class Transcript:
     """The transcript as Markdown, or None; `again` when it may come at a
-    later try."""
+    later try, `wait` and `asked` as a page's (`Page`)."""
 
     markdown: str | None = None
     lang: str | None = None
     again: bool = False
+    wait: timedelta | None = None
+    asked: bool = True
 
 
 async def transcript(fetcher: Fetcher, url: str) -> Transcript:
@@ -102,7 +113,7 @@ async def transcript(fetcher: Fetcher, url: str) -> Transcript:
             in_bulk=True,
         )
         if not answer.ok:
-            return _refused(answer.status, fields)
+            return _refused(answer, fields)
         player = _json(answer.body)
         status = string(json_at(player, "playabilityStatus", "status"))
         if status == _REFUSED:
@@ -127,14 +138,13 @@ async def transcript(fetcher: Fetcher, url: str) -> Transcript:
             return Transcript(again=True)
         url, lang, name = track
         captions = await fetcher.fetch(url, Purpose.FEED, HEADERS, in_bulk=True)
-    except (Unreachable, HostPaused) as error:
-        log.info("Transcript not fetched", extra={"fields": {**fields, "error": error}})
-        return Transcript(again=True)
     except FetchError as error:
         log.info("Transcript not fetched", extra={"fields": {**fields, "error": error}})
-        return Transcript()
+        if isinstance(error, HostPaused):
+            return Transcript(again=True, wait=error.delay, asked=False)
+        return Transcript(again=isinstance(error, Unreachable))
     if not captions.ok:
-        return _refused(captions.status, fields)
+        return _refused(captions, fields)
     try:
         cues = await on_parsing_thread(srv3_cues, captions.body)
     except ET.ParseError as error:
@@ -168,11 +178,15 @@ def transcript_word(tag: str) -> str:
     return TRANSCRIPT.get(language, TRANSCRIPT["en"])
 
 
-def _refused(status: int, fields: dict[str, object]) -> Transcript:
+def _refused(answer: Fetched, fields: dict[str, object]) -> Transcript:
+    status = answer.status
     log.warning(
         "YouTube gave no transcript", extra={"fields": {**fields, "status": status}}
     )
-    return Transcript(again=status in _AGAIN or status >= 500)
+    return Transcript(
+        again=status in _AGAIN or status >= 500,
+        wait=retry_after(answer.headers, datetime.now(UTC)),
+    )
 
 
 def choose_track(player: Any) -> tuple[str, str, str] | None:

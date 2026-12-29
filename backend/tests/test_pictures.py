@@ -386,7 +386,7 @@ def test_a_host_left_alone_keeps_its_pictures_waiting(tmp_path, monkeypatch):
     world.article(1, "https://paused.example.com/1.jpg")
 
     async def left_alone(self, url, purpose, **options):
-        raise HostPaused("Left alone")
+        raise HostPaused("example.com", timedelta(minutes=15))
 
     monkeypatch.setattr(Fetcher, "fetch", left_alone)
     done = world.run()

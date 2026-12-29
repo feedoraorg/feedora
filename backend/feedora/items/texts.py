@@ -7,7 +7,7 @@ import logging
 import re
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
 from feedora.core.db import db_time, transaction
@@ -84,6 +84,10 @@ class Text:
     canonical: str | None = None
     # Whether the page is worth another try later.
     again: bool = False
+    # How long to wait at least before it, and whether the page was asked for
+    # at all (`Page`).
+    wait: timedelta | None = None
+    asked: bool = True
     # Why the page read gave no text, or only a part. A text from the feed by
     # choice ("feed") leaves the stored reason as it is.
     blocked: Blocked | None = None
