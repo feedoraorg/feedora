@@ -45,7 +45,7 @@ Then run `docker compose up -d` again. Nothing else needs to be set: Feedora fin
 
 Open Settings › Account & sign-ins › Signed-in browser and enter the site's address. The site opens in the browser's window, inside Feedora. Sign in as usual, then press **Done**.
 
-Sign in only for what an account alone can see: a public page needs no sign-in. Once you are signed in to a site, Feedora reads its pages with that account, public ones included; X is the exception. [Supported sites](supported-sites.md) says what needs a sign-in on each site.
+Sign in only for what an account alone can see: a public page needs no sign-in. Once you are signed in to a site, Feedora usually reads its pages with that account, public ones included.
 
 A site can ask you to prove that you are human. Open it in the same window, answer, then press **Done**.
 

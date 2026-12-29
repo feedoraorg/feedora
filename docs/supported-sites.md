@@ -53,37 +53,29 @@ These pages link to no feed, but their site keeps one that Feedora knows:
 - a Steam game (`store.steampowered.com/app/…`)
 - a Lemmy community or a Discourse category (`/c/…`)
 
-## Best effort
+## Pages that need the signed-in browser
 
-X and Facebook offer no feed. Feedora reads what they show to visitors without an account, and either can change it at any time. Their terms forbid reading them with a program without permission: [check them first](signed-in-browser.md#terms-of-the-sites).
+Any page that asks you to sign in, refuses feed readers or loads its articles with JavaScript can be read through the optional [signed-in browser](signed-in-browser.md). Many sites forbid reading them with a program: [check the site's terms](signed-in-browser.md#terms-of-the-sites) first.
+
+## X, Facebook and Reddit
+
+What these sites show, and what they ask for, can change at any time. Their terms forbid reading them with a program without permission: [check them first](signed-in-browser.md#terms-of-the-sites).
 
 ### X
 
 An account: `x.com/name` or `twitter.com/name`. A single post is no source.
 
-Since December 2026, X's page loads its posts with scripts, so Feedora reads it through the [signed-in browser](signed-in-browser.md), at most once an hour. No X account is needed, and a sign-in to X in that browser isn't used.
-
-X shows visitors only 5 posts, the pinned one and the newest, so posts between two fetches can be missed. Reposts and replies never show.
+Only the latest posts are read, so some can be missed. Reposts and replies never show.
 
 ### Facebook
 
 A Page or a professional profile: `facebook.com/name`. A group, a personal profile or a single post is no source.
 
-Facebook shows a Page's 5 latest posts, so posts between two fetches can be missed. It gives no link to a single post, so a post opens the Page, and images stop loading after a few days.
-
-## Through the signed-in browser
-
-These need the optional [signed-in browser](signed-in-browser.md).
+Only the latest posts are read, so some can be missed. A post opens the Page, and its images stop loading after a few days.
 
 ### Reddit
 
-A subreddit or a user's page is read without a Reddit account. Feedora reads it as a page without a feed, so it needs an AI provider too. Reddit's terms forbid reading it with a program without permission: [check them first](signed-in-browser.md#terms-of-the-sites).
-
-The summary of a discussion, a private or over-18 subreddit, an over-18 post you save, and the posts of all the subreddits you joined (`reddit.com`) need a Reddit sign-in in that browser.
-
-### Other sites
-
-Any page that asks you to sign in, refuses feed readers or loads its articles with JavaScript. Many sites forbid reading them with a program: [check the site's terms](signed-in-browser.md#terms-of-the-sites) first.
+A subreddit or a user's page. It needs an AI provider.
 
 ## Your mailbox
 

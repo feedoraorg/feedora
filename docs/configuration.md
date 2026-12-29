@@ -29,7 +29,7 @@ If the key changes or is lost, Feedora can no longer read what it encrypted. The
 
 ## The name sites see
 
-Feedora tells the sites whose feeds it reads its name, `Feedora/<version>`. A page without a feed, X, Facebook and Reddit are asked with a browser's User-Agent instead. Every site still sees your server's IP address.
+Feedora tells the sites whose feeds it reads its name, `Feedora/<version>`. For pages without a feed and for some sites, it uses a browser's User-Agent instead. Every site still sees your server's IP address.
 
 Some sites refuse every client that isn't a browser (they answer 403). When a feed does, Feedora asks once more with a browser's User-Agent. If that works, it keeps reading that source this way: its feed, and its articles on the same site, never another site. The System page says which sources are read as a browser.
 
