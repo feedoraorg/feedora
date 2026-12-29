@@ -518,7 +518,7 @@ test("Pick articles… fits a phone's width whatever a row's source is called", 
 	for (const right of rights) expect(right).toBeLessThanOrEqual(412);
 });
 
-test("Pick articles…' Cancel and Done fit a 320 px phone in every language", async ({
+test("Pick articles…' name, Cancel and Done fit a 320 px phone in every language", async ({
 	page,
 	isMobile,
 }) => {
@@ -545,5 +545,9 @@ test("Pick articles…' Cancel and Done fit a 320 px phone in every language", a
 				320,
 			);
 		}
+		const isCut = await page
+			.locator("main header h1")
+			.evaluate((title) => title.scrollWidth > title.clientWidth);
+		expect(isCut, language).toBe(false);
 	}
 });

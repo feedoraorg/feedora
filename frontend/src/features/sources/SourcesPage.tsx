@@ -268,7 +268,7 @@ function SourceRow({
 					<SourceIcon kind={source.kind} src={source.icon_url} />{" "}
 					<span dir="auto">{sourceName(source)}</span>
 				</span>
-				<span className={list.meta}>
+				<span className={`${list.meta} ${list.wrapping}`}>
 					{[fetched, source.unread > 0 && plural("list.new", source.unread)]
 						.filter(Boolean)
 						.join(" · ")}

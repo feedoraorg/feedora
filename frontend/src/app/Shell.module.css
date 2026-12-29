@@ -164,6 +164,27 @@
 
 .contents {
 	display: contents;
+
+	/* The controls go under the name where the two don't fit on one line. */
+	& > .header {
+		flex-wrap: wrap;
+		row-gap: var(--space-1);
+		block-size: auto;
+		min-block-size: var(--bar-height);
+		padding-block: var(--space-1);
+	}
+
+	/* Never on a line of its own, under the sidebar button. */
+	& .title {
+		max-inline-size: calc(100% - var(--hit-target) - var(--space-2));
+	}
+}
+
+@media (width < 480px) {
+	/* Two lines of header. */
+	.contents :where(a, button, input, textarea, [tabindex]) {
+		scroll-margin-block-start: calc(2 * var(--bar-height) + var(--space-1));
+	}
 }
 
 /* One pane, below the room for both (and on a phone): the list or the open

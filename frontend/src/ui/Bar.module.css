@@ -27,7 +27,7 @@
 
 /* Across the phone's bottom: its first and last buttons under the top
    bar's, the edges narrowing where 8 buttons of 44 px leave no room: they
-   fit a 360 px screen only without gaps. */
+   fit a 352 px screen only without gaps or edges. */
 .bottom {
 	justify-content: space-between;
 	gap: 0;

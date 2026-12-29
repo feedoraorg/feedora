@@ -260,6 +260,9 @@ export function Article({
 					item={item}
 					route={route}
 					pane={pane}
+					onSummarize={onSummarize}
+					onChat={onChat}
+					onListen={onListen}
 					onWhy={onWhy}
 					translation={translation}
 				/>

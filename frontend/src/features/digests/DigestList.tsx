@@ -40,7 +40,7 @@ export function DigestList({
 							<BasketIcon />
 							{t("digests.basket")}
 						</span>
-						<span className={list.meta}>
+						<span className={`${list.meta} ${list.wrapping}`}>
 							{picks
 								? plural("digests.basket.picks", picks)
 								: t("digests.basket.empty")}

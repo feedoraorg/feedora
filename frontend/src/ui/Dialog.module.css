@@ -106,4 +106,23 @@
 	& .actions {
 		margin-block-start: calc(-1 * var(--space-3));
 	}
+
+	/* A phone on its side, with its keyboard open: what stays in view would
+	   leave the body no room, so the whole dialog scrolls. */
+	@media (height < 30rem) {
+		display: block;
+		overflow-y: auto;
+
+		& .dialog {
+			grid-template-rows: auto;
+		}
+
+		& .body {
+			overflow: visible;
+		}
+
+		& .actions {
+			position: static;
+		}
+	}
 }

@@ -305,7 +305,11 @@ for (const [width, height, keyboards] of [
 		);
 		await serve(page, { messages: lines, text_changed: false });
 		await page.goto("/item/1");
-		await chatButton(page).click();
+		// Under 352 px, Chat is in ⋯.
+		if (width < 352) {
+			await page.getByRole("button", { name: "More actions" }).click();
+			await page.getByRole("menuitem", { name: "Chat" }).click();
+		} else await chatButton(page).click();
 		const drawer = page.getByRole("dialog", { name: "Chat" });
 		const box = drawer.getByRole("textbox", { name: "Question" });
 		const newest = drawer.getByText(/^Ligne 12\./);

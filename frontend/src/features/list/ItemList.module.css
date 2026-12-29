@@ -156,6 +156,12 @@
 	white-space: nowrap;
 }
 
+/* What a source's or a basket's line says matters to its end. */
+.wrapping {
+	flex-wrap: wrap;
+	white-space: normal;
+}
+
 .source {
 	min-inline-size: 0;
 	overflow: hidden;

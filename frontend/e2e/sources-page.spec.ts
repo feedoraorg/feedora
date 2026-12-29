@@ -200,3 +200,34 @@ test("Settings and the sidebar lead to the Sources page", async ({
 	await page.getByRole("button", { name: "Manage sources" }).click();
 	await expect(page).toHaveURL("/sources");
 });
+
+test("a failing source's line shows to its end on a narrow phone", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "a phone's width");
+	await page.setViewportSize({ width: 320, height: 568 });
+	await serve(page);
+	await serveStatus(page, {}, [
+		source(2, {
+			title: "Go Blog",
+			unread: 128,
+			error_since: new Date(NOW - 3 * DAY).toISOString(),
+			last_error: "The feed answered 404 Not Found.",
+			in_stream: false,
+			auto_summaries: true,
+		}),
+	]);
+	await page.goto("/sources");
+	const row = page.getByRole("main").getByRole("link", { name: /Go Blog/ });
+	await expect(row).toContainText("Auto summary");
+	const ends = await row
+		.locator("span")
+		.evaluateAll((spans) =>
+			spans.map((span) => span.getBoundingClientRect().right),
+		);
+	expect(Math.max(...ends)).toBeLessThanOrEqual(320);
+	expect(
+		await row.evaluate((link) => link.scrollWidth - link.clientWidth),
+	).toBeLessThanOrEqual(0);
+});

@@ -11,7 +11,7 @@ import { expectAccessibleInBothSchemes } from "./axe";
 import { mediaTitle, pressMedia, recordMediaSession } from "./mediaSession";
 import { serveMp3 } from "./mp3";
 import { spoken, stubSpeech } from "./speech";
-import { serveStatus } from "./status";
+import { DEFAULT_SETTINGS, serveStatus } from "./status";
 
 const DIGEST: Digest = {
 	id: 5,
@@ -596,3 +596,46 @@ test("the phone's bottom bar fits a 360px screen with Listen", async ({
 		expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
 	}
 });
+
+for (const language of ["en", "ar"]) {
+	test(`a touch screen under 352 px keeps every action, some in ⋯ (${language})`, async ({
+		page,
+		isMobile,
+	}) => {
+		test.skip(!isMobile, "a touch screen");
+		await stubSpeech(page);
+		await serveArticle(page);
+		await page.route("/api/settings", (route) =>
+			route.fulfill({
+				json: { ...DEFAULT_SETTINGS, interface_language: language },
+			}),
+		);
+		const bars = page.locator("main").getByRole("toolbar");
+		const bottom = bars.last().getByRole("button");
+		for (const [width, count] of [
+			[320, 5],
+			[351, 5],
+			[352, 8],
+		] as const) {
+			await page.setViewportSize({ width, height: 568 });
+			await page.goto("/item/1");
+			await expect(page.locator("html")).toHaveAttribute("lang", language);
+			await expect(bottom).toHaveCount(count);
+			for (const button of await bottom.all()) {
+				const box = await button.boundingBox();
+				expect(box?.x).toBeGreaterThanOrEqual(0);
+				expect(box?.width).toBe(44);
+				expect((box?.x ?? 0) + 44).toBeLessThanOrEqual(width);
+			}
+		}
+		if (language !== "en") return;
+		// Turned or resized with the article open.
+		await page.setViewportSize({ width: 320, height: 568 });
+		await expect(bottom).toHaveCount(5);
+		await page.getByRole("button", { name: "More actions" }).click();
+		for (const name of ["Summarize", "Chat", "Open original"])
+			await expect(page.getByRole("menuitem", { name })).toBeVisible();
+		await page.getByRole("menuitem", { name: "Listen" }).click();
+		await expect(page.getByRole("region", { name: "Player" })).toBeVisible();
+	});
+}

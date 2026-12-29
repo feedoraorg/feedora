@@ -16,6 +16,7 @@ import { viewName } from "../../app/title";
 import type { Item, StateChange } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";
 import { t } from "../../lib/i18n";
+import { useMediaQuery } from "../../lib/media";
 import { useEscape, useShortcut } from "../../lib/shortcuts";
 import { Bar } from "../../ui/Bar";
 import { IconButton, IconLink, IconToggle } from "../../ui/IconButton";
@@ -186,19 +187,29 @@ function ArticleBarMiddle({
 	);
 }
 
+// Under this width the bottom bar's eight 44 px touch buttons don't fit: a
+// mouse's 32 px ones do.
+const TINY_PHONE = "(width < 352px) and (pointer: coarse)";
+
 /** The phone's top bar: Back to the list, the title area, Open original
-    and ⋯. */
+    and ⋯. On the narrowest, ⋯ takes Summarize, Chat, Listen and Open
+    original. */
 export function PhoneTopBar({
 	item,
 	route,
 	pane,
+	onSummarize,
+	onChat,
+	onListen,
 	onWhy,
 	translation,
 }: ToolbarProps &
+	SummarizeProps &
 	MenuProps & {
 		route: ListRoute;
 		pane: RefObject<HTMLElement | null>;
 	}) {
+	const isTiny = useMediaQuery(TINY_PHONE);
 	const back = useCallback(() => goBack({ ...route, itemId: null }), [route]);
 	// A narrow window with a keyboard: Esc closes the reader here too.
 	useEscape(back);
@@ -211,6 +222,7 @@ export function PhoneTopBar({
 				close={back}
 				onWhy={onWhy}
 				translation={translation}
+				folded={isTiny ? { onSummarize, onChat, onListen } : null}
 			/>
 		</Bar>
 	);
@@ -295,6 +307,7 @@ export function PhoneBottomBar({
 	onListen,
 }: BottomBarProps) {
 	const hidden = useHiddenOnScroll(pane);
+	const isTiny = useMediaQuery(TINY_PHONE);
 	const steps = useSteps(item, route);
 	const { previous, next } = steps.neighbor;
 	const hint = useRef<HTMLDivElement>(null);
@@ -317,6 +330,7 @@ export function PhoneBottomBar({
 						onSummarize={onSummarize}
 						onChat={onChat}
 						onListen={onListen}
+						isFolded={isTiny}
 					/>
 					<StepButton step="next" steps={steps} />
 				</Bar>
