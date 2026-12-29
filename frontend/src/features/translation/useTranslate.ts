@@ -29,7 +29,8 @@ export type Target = { language: OutputLanguage | null; tag: string };
     `target`, run by run, and puts the stored one in the article once it
     ends. Pressed again while it streams, it does nothing; leaving the
     article stops it and the server keeps nothing. A long one asks first:
-    `asking` holds its size until `confirm` runs it or `cancel` drops it.
+    `asking` holds its size until `confirm` runs it or `cancel` drops it;
+    what the device wrote is kept meanwhile and sent again.
     A failed run hides no stored translation, and choosing one ends it.
     `chosen` is the translation shown: a tag, `null` for the original, or
     undefined for the newest.
@@ -54,6 +55,8 @@ export function useTranslate(id: number, lang: string | null) {
 	// write the runs it couldn't, in place.
 	const [isChecking, setChecking] = useState(false);
 	const onDevice = useRef<AbortController | null>(null);
+	// What the device wrote of the translation last sent, for `confirm`.
+	const made = useRef<DeviceTranslation | null>(null);
 	const [isChosen] = useDeviceTranslation();
 	// The status counts topic suggestions only once a text model is set up.
 	const isOnDevice = useStatus().data?.topic_suggestions === null || isChosen;
@@ -76,13 +79,14 @@ export function useTranslate(id: number, lang: string | null) {
 				(given) => setSources(given.runs.map((each) => each.text)),
 				() => {},
 			);
-			const send = (made: DeviceTranslation | null) => {
-				setChecking(made !== null);
+			const send = (device: DeviceTranslation | null) => {
+				made.current = device;
+				setChecking(device !== null);
 				startStream(`/api/items/${id}/translation`, {
 					body: {
 						...(next.language && { language: next.language }),
 						...(confirmed && { confirmed }),
-						...(made && { device: made }),
+						...(device && { device }),
 					},
 					onConfirm: (data) => setAsking(data as SummarySize),
 					onPart: (data) => setParts((shown) => withPart(shown, data as Part)),
@@ -110,7 +114,11 @@ export function useTranslate(id: number, lang: string | null) {
 					},
 				});
 			};
-			if (confirmed || !isOnDevice || !hasDeviceTranslator()) {
+			if (confirmed) {
+				send(made.current);
+				return;
+			}
+			if (!isOnDevice || !hasDeviceTranslator()) {
 				send(null);
 				return;
 			}
@@ -136,12 +144,12 @@ export function useTranslate(id: number, lang: string | null) {
 					}),
 				)
 				.then(
-					live((made) => {
+					live((device) => {
 						onDevice.current = null;
 						setDevice(null);
 						// The provider translates it all: what the device wrote goes.
-						if (!made) setParts([]);
-						send(made);
+						if (!device) setParts([]);
+						send(device);
 					}),
 					() => {},
 				);
@@ -152,7 +160,10 @@ export function useTranslate(id: number, lang: string | null) {
 	const confirm = useCallback(() => {
 		if (target) run(target, true);
 	}, [run, target]);
-	const cancel = useCallback(() => setAsking(null), []);
+	const cancel = useCallback(() => {
+		made.current = null;
+		setAsking(null);
+	}, []);
 	// Stop, or leaving the article: what the device wrote goes away.
 	const stopDevice = useCallback(() => {
 		onDevice.current?.abort();

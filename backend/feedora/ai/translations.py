@@ -21,7 +21,8 @@ then `done` (tokens, cost and the stored translation) or `error`. Over
 
 A translation made on the reader's device (`device`) brings its runs, as
 `GET …/translation/runs` gives them: each one that keeps its addresses is
-kept, the others go to the provider, and nothing asks first."""
+kept, the others go to the provider, which asks first in the same way when
+they are big."""
 
 import logging
 import re
@@ -301,7 +302,7 @@ async def translate(
     )
     if asked and asked.device:
         article = (title, text, text_hash)
-        return _from_device(request, session, item_id, article, language, asked.device)
+        return _from_device(request, session, item_id, article, language, asked)
     target, setting = read_target(db, state.secrets, TRANSLATION.model)
     plan = planned(
         item_id, title, text, language, setting.extra_instructions, text_hash
@@ -329,11 +330,13 @@ def _from_device(
     item_id: int,
     article: tuple[str, str, str | None],
     language: Language,
-    device: DeviceTranslation,
+    asked: Asked,
 ) -> EventStream:
     """Keeps each device run that keeps its source's addresses; the others
     go to the provider, without the title, or stay as written when no Text
     generation model is set up. The title is the device's, else as written."""
+    device = asked.device
+    assert device is not None
     state = request.app.state
     db = state.db.writer
     title, text, text_hash = article
@@ -350,15 +353,14 @@ def _from_device(
         else None
         for run, answer in zip(found, device.runs, strict=True)
     ]
-    target, extra, limit = None, "", 0
+    target, setting = None, None
     if None in done:
         try:
             target, setting = read_target(db, state.secrets, TRANSLATION.model)
         except Problem as error:
             if error.code != "ai_not_configured":
                 raise
-        else:
-            extra, limit = setting.extra_instructions, setting.max_input_tokens
+    extra = setting.extra_instructions if setting else ""
     prompts_: list[str | None] = []
     for index, run in enumerate(found):
         if done[index] is None and target is None:
@@ -373,12 +375,18 @@ def _from_device(
                 extra_instructions=extra,
             ).text
         )
-    for run, prompt in zip(found, prompts_, strict=True):
-        if (
-            prompt is not None
-            and estimate_tokens(prompt) + TRANSLATION.output_room(run.source) > limit
-        ):
-            raise LimitTooSmall("text")
+    if setting:
+        tokens = 0
+        for run, prompt in zip(found, prompts_, strict=True):
+            if prompt is None:
+                continue
+            sent = estimate_tokens(prompt)
+            if sent + TRANSLATION.output_room(run.source) > setting.max_input_tokens:
+                raise LimitTooSmall("text")
+            tokens += sent
+        size = sized(setting, tokens)
+        if not asked.confirmed and asks(size):
+            return EventStream(ask(size))
     plan = Plan(
         item_id=item_id,
         title=" ".join(device.title.split()) or title,

@@ -414,6 +414,39 @@ def test_a_device_run_that_loses_an_address_goes_to_the_provider(app, run, asgi_
     assert rows[0][4] == "gpt-4.1-mini" and rows[0][5] == 12
 
 
+def test_a_long_rest_of_a_device_translation_asks_first(app, run, asgi_get):
+    seen = []
+
+    async def body(db, headers):
+        text = "\n\n".join(f"Absatz {n} " + "Wort " * 800 for n in range(48))
+        item = prepared(app, translating(seen), text=text, price_in=1, price_out=4)
+        _, given = await runs_of(app, asgi_get, headers, item)
+        whole = on_device(given)
+        # The browser's translator stopped after the first paragraph.
+        device = {**whole, "runs": whole["runs"][:1] + [None] * 94}
+        asking = {"language": FRENCH, "device": device}
+        _, asked = await translate(app, asgi_get, headers, item, asking)
+        unsent, before = len(seen), stored(db)
+        _, answer = await translate(
+            app, asgi_get, headers, item, {**asking, "confirmed": True}
+        )
+        sent = len(seen)
+        # Nothing left to the provider: nothing to ask.
+        _, free = await translate(
+            app, asgi_get, headers, item, {"language": FRENCH, "device": whole}
+        )
+        return asked, unsent, before, answer, sent, free, len(seen)
+
+    asked, unsent, before, answer, sent, free, after = run(body)
+    [(event, size)] = asked
+    assert event == "confirm" and size["tokens"] > 50_000
+    assert size["cost"] == size["tokens"] / 1_000_000
+    assert (unsent, before) == (0, [])
+    assert answer[-1][0] == free[-1][0] == "done"
+    assert answer[0][1]["text"].startswith("paragraphe 0 ")
+    assert sent == after == 47
+
+
 def test_without_a_text_model_a_failing_device_run_stays_as_written(app, run, asgi_get):
     async def body(db, headers):
         item = prepared(app, translating())

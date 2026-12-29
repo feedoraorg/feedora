@@ -511,6 +511,27 @@ for (const hasModel of [false, true]) {
 	});
 }
 
+test("a long rest asks first, and what the device wrote is sent again", async ({
+	page,
+}) => {
+	await fakeTranslator(page);
+	const confirm = `event: confirm\ndata: ${JSON.stringify({ tokens: 67_000, cost: 0.067 })}\n\n`;
+	const bodies = await serve(page, ITEM, confirm, stream());
+	await serveRuns(page);
+	await page.goto("/item/1");
+	const article = reader(page);
+	await menu(page, "Translate to French");
+	await expect(article.getByText(/Downloading/)).toBeVisible();
+	await page.evaluate("window.finishDownload()");
+	await article.getByRole("button", { name: "Translate", exact: true }).click();
+	await expect(article.getByRole("heading", { level: 2 })).toHaveText(
+		TRANSLATION.title,
+	);
+	expect(bodies).toHaveLength(2);
+	expect(bodies[0]).toHaveProperty("device.runs.0");
+	expect(bodies[1]).toEqual({ ...(bodies[0] as object), confirmed: true });
+});
+
 test("Stop during the download ends the translation and sends nothing", async ({
 	page,
 }) => {

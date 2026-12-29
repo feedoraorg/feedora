@@ -72,6 +72,9 @@ class ChatMessage(BaseModel):
     created_at: datetime
     # The oldest turns were left out of this answer's request, to fit the limit.
     trimmed: bool = False
+    # The estimated size of this answer's request; null for questions and for
+    # answers from before it was kept.
+    request_tokens: int | None = None
 
 
 _MESSAGES = TypeAdapter(list[ChatMessage])
@@ -169,7 +172,7 @@ async def post_chat(
     if key in _answering:
         raise Problem(409, "chat_busy", "A question on this article is being answered.")
     messages, started_with, stored = _conversation(db, session.user_id, item_id)
-    last_request = messages[:-1]
+    last_request, last_answer = messages[:-1], messages[-1:]
     # Asking and editing always bring a question (ChatRequest).
     last_question = ""
     if body.action != "ask":
@@ -199,7 +202,9 @@ async def post_chat(
     size = sized(setting, prompt.tokens + _tokens(turns))
     if not body.confirmed and asks(size):
         # The answer to a request as big was agreed to already.
-        before = prompt.tokens + _tokens(_fitted(last_request, room))
+        before = last_answer[0].request_tokens if last_answer else None
+        if before is None:
+            before = prompt.tokens + _tokens(_fitted(last_request, room))
         if not last_request or not asks(sized(setting, before)):
             return EventStream(ask(size))
     mark_ai_action(state, session.user_id, item_id)
@@ -210,6 +215,7 @@ async def post_chat(
         text_hash=started_with if messages else article.text_hash,
         kept=kept,
         trimmed=len(turns) < len(kept),
+        request_tokens=size.tokens,
         stored=stored,
     )
     sent = [
@@ -232,6 +238,7 @@ class _Conversation(BaseModel):
     # The messages up to the question answered.
     kept: list[ChatMessage]
     trimmed: bool
+    request_tokens: int
     # The conversation as read when the question came, None when there was none.
     stored: str | None
 
@@ -304,6 +311,7 @@ def _answer(
         cost=usage.cost,
         created_at=_now(),
         trimmed=conversation.trimmed,
+        request_tokens=conversation.request_tokens,
     )
 
 

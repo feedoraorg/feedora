@@ -636,3 +636,20 @@ def test_a_conversation_that_grows_long_asks_when_it_does(app, run):
         return [answer[-1][0] for answer in (first, second, third)]
 
     assert run(body) == ["done", "confirm", "confirm"]
+
+
+def test_an_article_that_grew_since_the_last_answer_asks(app, run):
+    provider = Provider("Mardi.", "Demain.", "Oui.")
+
+    async def body(db, headers):
+        item = set_up(app, provider, limit=400_000)
+        first = await ask(app, headers, item, "Quand ?")
+        set_text(db, item, "Le texte de la loi. " * 9_000)
+        second = await ask(app, headers, item, "Et la loi ?")
+        _, third = await post(
+            app, headers, item, _question("Et la loi ?", confirmed=True)
+        )
+        fourth = await ask(app, headers, item, "Et demain ?")
+        return [answer[-1][0] for answer in (first, second, third, fourth)]
+
+    assert run(body) == ["done", "confirm", "done", "done"]
