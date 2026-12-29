@@ -254,6 +254,21 @@ test("the reader shows the article", async ({ page }) => {
 	});
 });
 
+test("code wider than its box is in the Tab order, code that fits isn't", async ({
+	page,
+}) => {
+	const long = "word ".repeat(80);
+	await serveItems(page, [
+		item(1, { text: `\`\`\`\nshort\n\`\`\`\n\n\`\`\`\n${long}\n\`\`\`` }),
+	]);
+	await page.goto("/item/1");
+	const blocks = reader(page).locator("pre");
+	await expect(blocks).toHaveCount(2);
+	// Asked for by name: Safari, unlike Chrome, doesn't do it by itself.
+	await expect(blocks.nth(1)).toHaveAttribute("tabindex", "0");
+	await expect(blocks.nth(0)).not.toHaveAttribute("tabindex");
+});
+
 test("on a wide window the article's lines stay at about 100 characters", async ({
 	page,
 	isMobile,

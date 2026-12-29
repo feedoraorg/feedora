@@ -202,10 +202,31 @@ function EpisodeRow({ digest, audio }: { digest: Digest; audio: Episode }) {
 	}, [making, queued, queryClient, id]);
 
 	// The pressed Create or Cancel goes away: the focus moves to the other
-	// once it shows and can be pressed.
+	// once it shows and can be pressed. Cancel also goes once the audio is
+	// ready or failed: a focus it had moves to Play or Create.
+	const row = useRef<HTMLDivElement>(null);
+	const hadCancel = useRef(false);
+	const active = making || queued;
+	const wasActive = useRef(active);
+	useEffect(() => {
+		const ended = wasActive.current && !active;
+		wasActive.current = active;
+		if (!ended || !hadCancel.current) return;
+		hadCancel.current = false;
+		if (document.activeElement !== document.body) return;
+		if (audio.status === "ready") row.current?.querySelector("button")?.focus();
+		else setRefocus("create");
+	});
 	const cancelBox = useRef<HTMLSpanElement>(null);
 	const createBox = useRef<HTMLSpanElement>(null);
 	const estimateId = useId();
+	const nameId = useId();
+	const actionId = useId();
+	// "Create Overview": of several episodes, each row's button names its own.
+	const named = digest.episodes.length > 1 && {
+		id: actionId,
+		"aria-labelledby": `${actionId} ${nameId}`,
+	};
 	const [refocus, setRefocus] = useState<"cancel" | "create" | null>(null);
 	useEffect(() => {
 		if (!refocus) return;
@@ -319,7 +340,7 @@ function EpisodeRow({ digest, audio }: { digest: Digest; audio: Episode }) {
 	return (
 		<li className={styles.episode}>
 			<Fold isOpen={isOpen} onOpenChange={setOpen}>
-				<div className={styles.episodeRow}>
+				<div ref={row} className={styles.episodeRow}>
 					<span className={styles.lead}>
 						{playable && (
 							<IconButton
@@ -331,7 +352,7 @@ function EpisodeRow({ digest, audio }: { digest: Digest; audio: Episode }) {
 						)}
 					</span>
 					<span className={styles.episodeText}>
-						<span dir="auto" className={styles.episodeName}>
+						<span id={nameId} dir="auto" className={styles.episodeName}>
 							{name}
 						</span>
 						{below}
@@ -345,6 +366,14 @@ function EpisodeRow({ digest, audio }: { digest: Digest; audio: Episode }) {
 					{(making || queued) && (
 						<span ref={cancelBox} className={styles.episodeAction}>
 							<Button
+								{...named}
+								onFocus={() => {
+									hadCancel.current = true;
+								}}
+								// Gone from the page, it keeps the focus it had.
+								onBlur={() => {
+									if (cancelBox.current) hadCancel.current = false;
+								}}
 								isDisabled={IS_DEMO || cancel.isPending}
 								onPress={() => cancel.mutate()}
 							>
@@ -355,6 +384,7 @@ function EpisodeRow({ digest, audio }: { digest: Digest; audio: Episode }) {
 					{offered && !estimate.isError && (
 						<span ref={createBox} className={styles.episodeAction}>
 							<Button
+								{...named}
 								isDisabled={IS_DEMO || !estimateLabel || start.isPending}
 								onPress={() => start.mutate()}
 								aria-describedby={estimateLabel ? estimateId : undefined}

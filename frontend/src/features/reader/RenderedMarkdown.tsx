@@ -5,6 +5,7 @@ import { openUrl } from "../../app/router";
 import { t } from "../../lib/i18n";
 import { copyText } from "./clipboard";
 import { loadMarkdown, markdownModule } from "./reader";
+import { tabToScrollers } from "./scrollers";
 
 /** A model's Markdown, as chat answers and summaries show it: rendered
     with the reader's renderer, without images, so that what a hostile
@@ -51,6 +52,10 @@ export function RenderedMarkdown({
 			}) ?? null,
 		[module, markdown, url, items],
 	);
+	useEffect(() => {
+		if (html !== null && !isStreaming && body.current)
+			return tabToScrollers(body.current);
+	}, [html, isStreaming]);
 	useEffect(() => {
 		const element = body.current;
 		if (!element) return;

@@ -11,6 +11,7 @@ import {
 import type { Source, SourceCount } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";
 import { t } from "../../lib/i18n";
+import { areShortcutsOn } from "../../lib/shortcuts";
 import { IconButton } from "../../ui/IconButton";
 import {
 	ActivityIcon,
@@ -460,8 +461,9 @@ export function Sidebar({
 						)}
 					</>,
 				)}
-				{/* Shortcuts need a keyboard, which touch screens rarely have. */}
-				<li className={styles.keyboardOnly}>
+				{/* Shortcuts need a keyboard, which touch screens rarely have. Turned
+				    off, this is the only way back to their switch. */}
+				<li className={areShortcutsOn() ? styles.keyboardOnly : undefined}>
 					<NavButton icon={<KeyboardIcon />} onPress={onShortcuts}>
 						<span>{t("shortcuts.title")}</span>
 					</NavButton>

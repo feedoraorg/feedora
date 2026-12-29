@@ -18,6 +18,7 @@ import { pausePlayer, play } from "../player/player";
 import { copyText } from "./clipboard";
 import styles from "./Reader.module.css";
 import { isWebUrl, loadMarkdown, markdownModule } from "./reader";
+import { tabToScrollers } from "./scrollers";
 
 // How long a Copy button shows "Copied", in milliseconds.
 const COPIED_FOR = 2000;
@@ -107,6 +108,10 @@ export const ArticleBody = memo(function ArticleBody({
 	useLayoutEffect(() => {
 		if (html !== null && body.current) onRender?.(body.current);
 	}, [html, onRender]);
+
+	useEffect(() => {
+		if (html !== null && body.current) return tabToScrollers(body.current);
+	}, [html]);
 
 	// Before the browser runs anything else, so that no image fails unseen.
 	useLayoutEffect(() => {

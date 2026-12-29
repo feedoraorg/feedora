@@ -1210,6 +1210,8 @@ test("an audio digest is made, with its progress, a toast and the transcript", a
 	});
 	await expect(toast).toBeVisible();
 	await expect(progress).toHaveCount(0);
+	// Cancel is gone too: the focus is on Play.
+	await expect(audio.getByRole("button", { name: /^Play/ })).toBeFocused();
 	await expect(audio.getByText("12 min", { exact: true })).toBeVisible();
 	await expect(audio.getByRole("button", { name: /Create/ })).toHaveCount(0);
 	await audio.getByRole("button", { name: /^Transcript of / }).click();
@@ -1363,9 +1365,11 @@ test("a themed digest's episodes are one row each, created one by one or all at 
 	// One row per episode, its estimate under its name, Create at its end;
 	// then Create all with the total.
 	await expect(card.getByRole("listitem")).toHaveCount(4);
-	await expect(
-		card.getByRole("button", { name: "Create", exact: true }),
-	).toHaveCount(3);
+	for (const name of ["Overview", "Budget", "Other stories"]) {
+		await expect(
+			card.getByRole("button", { name: `Create ${name}`, exact: true }),
+		).toBeVisible();
+	}
 	await expect(card.getByText("Estimated 3 min, $0.01")).toHaveCount(3);
 	await expect(card.getByText("Estimated 9 min, $0.04")).toBeVisible();
 	for (const name of ["Overview", "Budget", "Other stories"]) {
@@ -1414,7 +1418,7 @@ test("Create all's total follows the episodes left to make", async ({
 	const all = card.getByRole("button", { name: "Create all" });
 	await expect(all).toHaveAccessibleDescription("Estimated 13 min");
 	await card
-		.getByRole("button", { name: "Create", exact: true })
+		.getByRole("button", { name: /^Create (?!all)/ })
 		.first()
 		.click();
 	await expect(card.getByRole("button", { name: "Play all" })).toBeVisible();

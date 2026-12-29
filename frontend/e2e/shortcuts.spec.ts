@@ -285,6 +285,16 @@ test("? and the sidebar link open the shortcuts, ? closes them", async ({
 		await expect(
 			drawer.getByRole("button", { name: "Keyboard shortcuts" }),
 		).toBeHidden();
+		// Turned off with a keyboard, the link is the way to turn them on.
+		await page.keyboard.press("Escape");
+		await expect(drawer).toBeHidden();
+		await page.keyboard.press("?");
+		await help.getByText("Single-key shortcuts", { exact: true }).click();
+		await page.keyboard.press("Escape");
+		await expect(help).toBeHidden();
+		await page.getByRole("button", { name: "Show sidebar" }).click();
+		await drawer.getByRole("button", { name: "Keyboard shortcuts" }).click();
+		await expect(help.getByRole("switch")).not.toBeChecked();
 		return;
 	}
 	await page.getByRole("button", { name: "Keyboard shortcuts" }).click();

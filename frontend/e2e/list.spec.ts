@@ -137,6 +137,26 @@ test("the list shows each article's state", async ({ page }) => {
 	await expectAccessibleInBothSchemes(page);
 });
 
+test("the keyboard's focus shows on a row, in forced colors too", async ({
+	page,
+}) => {
+	await serveList(page, () => itemPage(ROWS));
+	await page.goto("/");
+	const link = list(page).getByRole("link").nth(1);
+	await expect(link).toBeVisible();
+	for (const forcedColors of ["none", "active"] as const) {
+		await page.emulateMedia({ forcedColors });
+		await list(page).getByRole("link").nth(0).focus();
+		const before = await link.screenshot();
+		await page.keyboard.press("Tab");
+		await expect(link).toBeFocused();
+		// What is painted, not the style: the row clips what is outside it.
+		expect((await link.screenshot()).equals(before)).toBe(false);
+		await page.keyboard.press("Shift+Tab");
+		expect((await link.screenshot()).equals(before)).toBe(true);
+	}
+});
+
 test("a row shows the date the list is sorted by, not a later publisher's date", async ({
 	page,
 }) => {

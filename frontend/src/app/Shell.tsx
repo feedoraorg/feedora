@@ -523,10 +523,9 @@ function Panes({ route }: { route: Route }) {
 				<Sidebar
 					autoFocusSearch={sidebar.isDrawerSearch}
 					onNavigate={() => sidebar.setDrawerOpen(false)}
-					onShortcuts={() => {
-						sidebar.setDrawerOpen(false);
-						setHelpOpen(true);
-					}}
+					// Over the drawer, as Add source: closing both at once would
+					// take the list's Back step for the drawer's and close it too.
+					onShortcuts={() => setHelpOpen(true)}
 				/>
 			</Drawer>
 			<ShortcutsDialog isOpen={isHelpOpen} onOpenChange={setHelpOpen} />
