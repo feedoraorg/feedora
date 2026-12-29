@@ -700,6 +700,10 @@ def test_a_thread_whose_page_can_t_be_read_is_saved_as_its_post(
         content_from,
         "I built this." if text else None,
     )
+    # The post's text is whole however short, and its page was asked for.
+    assert item["own_text"] is (text is not None)
+    assert item["hacker_news"]["text"] == ("post" if text else None)
+    assert item["hacker_news"]["link"] == "unreadable"
     assert rows == [("pages", THREAD_URL)]
 
 

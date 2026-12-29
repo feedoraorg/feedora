@@ -12,6 +12,7 @@ import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
 import { ITEMS_KEY, itemKey } from "../list/items";
 import { isNetworkError } from "../status/status";
+import { summarySizeKey } from "../summary/summary";
 
 export type TextChange = "refetch" | "useFeedText";
 
@@ -53,8 +54,15 @@ export function withNewText(loaded: Item | undefined, changed: Item): Item {
 
 /** Replaces the article's text: the reader shows the new one when it comes,
     and a toast says so when it doesn't, the old text staying. `onChanged`
-    follows a text that came. */
-export function useTextChange(onChanged?: () => void) {
+    follows a text that came; `refetchFailed` is what a page without a text
+    is said to be, under a button of another name. */
+export function useTextChange({
+	onChanged,
+	refetchFailed = "reader.refetchFailed",
+}: {
+	onChanged?: () => void;
+	refetchFailed?: "reader.refetchFailed" | "reader.hackerNews.unreadable";
+} = {}) {
 	const queryClient = useQueryClient();
 	const { mutate, isPending } = useMutation({
 		mutationFn: ({ id, change }: { id: number; change: TextChange }) =>
@@ -77,16 +85,16 @@ export function useTextChange(onChanged?: () => void) {
 						})),
 					},
 			);
+			// What a summary of it would cost follows the text.
+			void queryClient.invalidateQueries({
+				queryKey: summarySizeKey(changed.id),
+			});
 			onChanged?.();
 		},
 		onError: (error, { change }) => {
 			if (isNetworkError(error)) return;
 			showToast(
-				t(
-					change === "refetch"
-						? "reader.refetchFailed"
-						: "reader.feedTextFailed",
-				),
+				t(change === "refetch" ? refetchFailed : "reader.feedTextFailed"),
 			);
 		},
 	});

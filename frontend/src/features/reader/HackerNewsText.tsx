@@ -40,7 +40,10 @@ export function LinkCard({
 	/** The page's text came, and this card goes with its focused button. */
 	onLoaded: () => void;
 }) {
-	const { change, isPending } = useTextChange(onLoaded);
+	const { change, isPending } = useTextChange({
+		onChanged: onLoaded,
+		refetchFailed: "reader.hackerNews.unreadable",
+	});
 	const link = item.hacker_news?.link;
 	if (!link) return null;
 	return (

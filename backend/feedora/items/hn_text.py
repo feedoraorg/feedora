@@ -61,10 +61,12 @@ def hacker_news(
     content_from: ContentFrom | None,
     kinds: Sequence[str],
     asks_page: bool,
+    page_failed: bool,
 ) -> HackerNews:
     """What to say of an article with a thread on Hacker News. `kinds` are its
     sources', in the order they brought it; `asks_page` is whether its page is
-    asked for by itself."""
+    asked for by itself; `page_failed`, whether it was asked for in vain before
+    the post's text was kept."""
     is_post = thread(url) is not None
     only_hn = is_post or set(kinds) <= _ONLY_HN
     from_hn = only_hn or kinds[0] == "hn"
@@ -78,7 +80,7 @@ def hacker_news(
     elif content_from == "page":
         shows = "both" if page_link(url) in text.split("\n") else "page"
     elif only_hn:
-        shows, link = "post", "not_loaded"
+        shows, link = "post", "unreadable" if page_failed else "not_loaded"
     return HackerNews(
         author=author if from_hn else None,
         posted_at=published_at if kinds[0] == "hn" else None,

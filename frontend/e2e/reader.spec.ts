@@ -1142,6 +1142,11 @@ test("a Hacker News post says so, and its page loads under it", async ({
 }) => {
 	await serveItems(page, [item(1, POST)]);
 	let answer: "fail" | "ok" = "fail";
+	await page.route("/api/items/1/summary/size", (route) =>
+		route.fulfill({
+			json: { tokens: answer === "ok" ? 1631 : 352, cost: null },
+		}),
+	);
 	await page.route(/\/api\/items\/1\/refetch$/, (route) =>
 		answer === "ok"
 			? route.fulfill({
@@ -1182,9 +1187,10 @@ test("a Hacker News post says so, and its page loads under it", async ({
 	const load = article.getByRole("button", { name: "Load page" });
 	await load.click();
 	await expect(page.getByRole("alertdialog")).toContainText(
-		"Couldn't re-fetch the article",
+		"The page couldn't be read",
 	);
 	await expect(load).toBeVisible();
+	await expect(article).toContainText("about 352 tokens");
 
 	answer = "ok";
 	await load.click();
@@ -1192,6 +1198,7 @@ test("a Hacker News post says so, and its page loads under it", async ({
 	await expect(own).toBeVisible();
 	await expect(article).toContainText("I kept losing track of my backups.");
 	await expect(article).toContainText("Ferry copies a folder over SSH.");
+	await expect(article).toContainText("about 1,631 tokens");
 	await expect(load).toHaveCount(0);
 	await expect(
 		article.getByRole("heading", { level: 2, name: /Ferry/ }),
@@ -1228,6 +1235,16 @@ test("a link-only Hacker News story names its page and who shared it", async ({
 				link: "unreadable",
 			},
 		}),
+		item(3, {
+			...POST,
+			expected_seconds: 2,
+			hacker_news: {
+				author: "ada",
+				posted_at: null,
+				text: "post",
+				link: "unreadable",
+			},
+		}),
 	]);
 	await page.goto("/item/1");
 	const article = reader(page);
@@ -1246,6 +1263,15 @@ test("a link-only Hacker News story names its page and who shared it", async ({
 	await expect(article.getByRole("button", { name: "Load page" })).toHaveCount(
 		0,
 	);
+
+	// A saved post's own text, whose page refused.
+	await page.goto("/item/3");
+	await expect(article).toContainText("I kept losing track of my backups.");
+	await expect(article).toContainText("The page couldn't be read");
+	await expect(article).not.toContainText("Shortened version");
+	await expect(
+		article.getByRole("article").getByRole("link", { name: "Open original" }),
+	).toHaveCount(1);
 });
 
 test("Use feed text shows the feed's own text", async ({ page }) => {

@@ -80,6 +80,9 @@ export function outputTag(settings: Settings | undefined): string | undefined {
 	return shown === "auto" ? "en" : shown;
 }
 
+/** What a summary of the article would cost, asked of the server. */
+export const summarySizeKey = (id: number) => ["summary-size", id] as const;
+
 export type SummaryDetail = Settings["summary_detail"];
 
 /** The Summary detail setting's levels, shortest first. */

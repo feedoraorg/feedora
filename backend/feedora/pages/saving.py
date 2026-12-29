@@ -138,7 +138,7 @@ async def _save_thread(
         except PageError:
             # The post is known all the same: its title, its discussion and its
             # own text, if any, at the page's address.
-            return _save_post(db, post)
+            return _save_post(db, post, page_failed=True)
     # The post is the article, at its thread's address.
     return _save_post(db, replace(post, url=post.comments_url))
 
@@ -207,13 +207,14 @@ async def _save_read(
     return Saved(stored.item_id, False, source_id)
 
 
-def _save_post(db: sqlite3.Connection, post: Entry) -> Saved:
+def _save_post(db: sqlite3.Connection, post: Entry, page_failed: bool = False) -> Saved:
     """Saves a post as its own article, such as an Ask HN question or one whose
     page can't be read: its text is the post's, if any, converted as a feed's
-    (fragment mode)."""
+    (fragment mode). `page_failed` counts that page's try, which tells the
+    reader that it was asked for."""
     key = url_key(post.url)
     if saved := _attach(db, key, post.comments_url):
-        _fill_text(db, saved.item_id, post)
+        _fill_text(db, saved.item_id, post, page_failed)
         return saved
     now = datetime.now(UTC)
     source_id = _source(db, now)
@@ -231,12 +232,19 @@ def _save_post(db: sqlite3.Connection, post: Entry) -> Saved:
         saved = _attach(db, key, post.comments_url) or Saved(
             stored.item_id, True, source_id
         )
-        _fill_text(db, saved.item_id, post)
+        _fill_text(db, saved.item_id, post, page_failed)
         return saved
     markdown = _post_text(post)
     text = Text("feed", markdown) if markdown else Text("none")
     with transaction(db):
-        write_text(db, stored.item_id, entry.title, text, pending_only=False)
+        write_text(
+            db,
+            stored.item_id,
+            entry.title,
+            text,
+            pending_only=False,
+            tries=int(page_failed),
+        )
     return Saved(stored.item_id, False, source_id)
 
 
@@ -275,7 +283,9 @@ def _post_text(post: Entry) -> str | None:
     return fragment_text(post.content, post.url, discussions)
 
 
-def _fill_text(db: sqlite3.Connection, item_id: int, post: Entry) -> None:
+def _fill_text(
+    db: sqlite3.Connection, item_id: int, post: Entry, page_failed: bool
+) -> None:
     """Gives an article stored without text, or not yet extracted (a
     subreddit's post read from its list, title only), the text of the post
     saved as it. A text it has keeps."""
@@ -289,7 +299,14 @@ def _fill_text(db: sqlite3.Connection, item_id: int, post: Entry) -> None:
             (item_id,),
         ).fetchone()
         if row is not None:
-            write_text(db, item_id, row[0], Text("feed", markdown), pending_only=False)
+            write_text(
+                db,
+                item_id,
+                row[0],
+                Text("feed", markdown),
+                pending_only=False,
+                tries=int(page_failed),
+            )
 
 
 def _attach(

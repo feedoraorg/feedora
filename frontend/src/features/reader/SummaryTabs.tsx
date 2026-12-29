@@ -17,7 +17,7 @@ import {
 	SummaryActions,
 	SummaryPanel,
 } from "../summary/SummaryCard";
-import { sizeLabel } from "../summary/summary";
+import { sizeLabel, summarySizeKey } from "../summary/summary";
 import type { useSummarize } from "../summary/useSummarize";
 import styles from "./Reader.module.css";
 
@@ -192,7 +192,7 @@ function ArticleLine({
 }) {
 	const { locale } = useLocale();
 	const size = useQuery({
-		queryKey: ["summary-size", itemId],
+		queryKey: summarySizeKey(itemId),
 		queryFn: ({ signal }) =>
 			api("get", "/api/items/{item_id}/summary/size", {
 				path: { item_id: itemId },

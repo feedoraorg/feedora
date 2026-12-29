@@ -154,7 +154,7 @@ def find_item(
         " i.text_hash, i.text_removed_at IS NOT NULL, s.read_at IS NOT NULL,"
         " s.starred_at IS NOT NULL, s.feedback, i.page_blocked,"
         " s.picked_at IS NOT NULL,"
-        " i.media_url, i.media_type, i.media_seconds"
+        " i.media_url, i.media_type, i.media_seconds, i.page_tries > 0"
         " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
         " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = ?"
         " WHERE i.id = ?",
@@ -183,6 +183,7 @@ def find_item(
         media_url,
         media_type,
         media_seconds,
+        page_failed,
     ) = row
     text = decompress(text_z) if text_z is not None else None
     language = output_language(db, user_id)
@@ -234,7 +235,8 @@ def find_item(
         text_removed=bool(text_removed),
         page_blocked=page_blocked,
         has_feed_text=bool(has_feed_text),
-        own_text=content_from == "feed" and own_kind,
+        # A saved page has no feed text but its post's.
+        own_text=content_from == "feed" and (own_kind or set(kinds) == {"pages"}),
         hacker_news=hacker_news(
             url,
             author,
@@ -244,6 +246,7 @@ def find_item(
             kinds,
             # As the extract loop decides it.
             asks_page=texts_from[0] != "feed" and not (own_kind and has_feed_text),
+            page_failed=bool(page_failed),
         )
         if on_hacker_news
         else None,
