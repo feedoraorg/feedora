@@ -314,6 +314,7 @@ export function ListPane({
 				timeZone={status?.time_zone ?? "UTC"}
 				scrollRoot={pane}
 				onShowAll={() => setUnread(false)}
+				onRefresh={refresh}
 			/>
 			<BackToTop />
 		</section>

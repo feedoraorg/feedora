@@ -140,6 +140,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
         ],
         "next_cursor": None,
         "newest": ANY,
+        "reranked": False,
     }
 
 

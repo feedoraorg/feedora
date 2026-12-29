@@ -110,6 +110,7 @@
 	"list.new.other": "{count} yeni",
 	"list.newRegion": "Yeni makaleler",
 	"list.refresh": "Yenile",
+	"list.reranked": "Bu liste yüklenirken sıralama değişti: bazı makaleler yukarı çıkmış olabilir.",
 	"list.caughtUp": "Hepsini okudunuz",
 	"list.firstFetch": "İlk makaleler getiriliyor…",
 	"list.showAll": "Tüm makaleleri göster",

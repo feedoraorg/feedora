@@ -105,6 +105,7 @@
 	"list.new.other": "{count} baru",
 	"list.newRegion": "Artikel baru",
 	"list.refresh": "Segarkan",
+	"list.reranked": "Peringkat berubah saat daftar ini dimuat: beberapa artikel mungkin naik.",
 	"list.caughtUp": "Semua sudah dibaca",
 	"list.firstFetch": "Mengambil artikel pertama…",
 	"list.showAll": "Tampilkan semua artikel",

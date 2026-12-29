@@ -207,6 +207,9 @@ class ItemPage(BaseModel):
     # The newest article when the page was read, in any view: passed back as
     # `since` to the status poll, which counts what arrived after it.
     newest: str | None
+    # Whether Top's ranking changed since the page before was read: articles that
+    # moved up past the cursor are on neither page.
+    reranked: bool = False
 
 
 class Neighbor(BaseModel):
@@ -289,7 +292,23 @@ def find_page(
             rows += _rows(db, listing, Rank.UNSCORED, None, limit - len(rows))
     else:
         rows = _rows(db, listing, Rank.UNSCORED, after, limit)
-    return _page(db, rows, stories=listing.view is not View.TREND)
+    page = _page(db, rows, stories=listing.view is not View.TREND)
+    if order is ListOrder.TOP and after:
+        page.reranked = _reranked(db, listing.user_id, *after)
+    return page
+
+
+def _reranked(
+    db: sqlite3.Connection, user_id: int, key: str | float, item_id: int
+) -> bool:
+    """Whether the article of a Top cursor no longer has the cursor's score: a
+    retrain gives every article a new one. Among the unscored its key is a
+    date, and it has none."""
+    row = db.execute(
+        "SELECT score FROM item_scores WHERE user_id = ? AND item_id = ?",
+        (user_id, item_id),
+    ).fetchone()
+    return (row[0] if row else None) != (key if isinstance(key, float) else None)
 
 
 class Rank(Enum):

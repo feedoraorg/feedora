@@ -382,6 +382,7 @@ export type ItemPage = {
 	items: ItemRow[];
 	next_cursor: string | null;
 	newest: string | null;
+	reranked?: boolean;
 };
 
 export type ItemRow = {

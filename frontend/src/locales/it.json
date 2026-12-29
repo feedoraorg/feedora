@@ -110,6 +110,7 @@
 	"list.new.other": "{count} nuovi",
 	"list.newRegion": "Nuovi articoli",
 	"list.refresh": "Aggiorna",
+	"list.reranked": "La classifica è cambiata durante il caricamento di questo elenco: alcuni articoli potrebbero essere saliti.",
 	"list.caughtUp": "Sei in pari",
 	"list.firstFetch": "Recupero dei primi articoli…",
 	"list.showAll": "Mostra tutti gli articoli",

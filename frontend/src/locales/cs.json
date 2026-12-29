@@ -115,6 +115,7 @@
 	"list.new.few": "{count} nové",
 	"list.newRegion": "Nové články",
 	"list.refresh": "Obnovit",
+	"list.reranked": "Pořadí se během načítání tohoto seznamu změnilo: některé články se mohly posunout výš.",
 	"list.caughtUp": "Vše přečteno",
 	"list.firstFetch": "Načítají se první články…",
 	"list.showAll": "Zobrazit všechny články",

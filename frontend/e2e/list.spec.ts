@@ -431,6 +431,43 @@ test("Unread | All is remembered per view on this device", async ({ page }) => {
 	await expect(filter(page)).toHaveCount(0);
 });
 
+test("Most relevant says when its order changed while the list loaded", async ({
+	page,
+}) => {
+	const pages = (first: number) =>
+		Array.from({ length: 50 }, (_, n) => row(first + n));
+	let learned = true;
+	const requests = await serveList(page, (query) =>
+		query.has("cursor")
+			? itemPage(pages(51), { reranked: learned })
+			: itemPage(pages(1), { next_cursor: "50" }),
+	);
+	const cursors = () => requests.filter((query) => query.has("cursor")).length;
+	const toEnd = async (loads: number) => {
+		await expect(
+			list(page).getByText("Article 1", { exact: true }),
+		).toBeVisible();
+		await list(page).evaluate((pane) => pane.scrollTo(0, pane.scrollHeight));
+		await expect.poll(cursors).toBe(loads);
+		await list(page).evaluate((pane) => pane.scrollTo(0, pane.scrollHeight));
+		await expect(
+			list(page).getByText("Article 100", { exact: true }),
+		).toBeInViewport();
+	};
+	const note = page.getByText(/some articles may have moved up/);
+	await page.goto("/");
+	await toEnd(1);
+	await expect(note).toBeInViewport();
+	await expectAccessibleInBothSchemes(page);
+
+	learned = false;
+	await list(page)
+		.getByRole("button", { name: "Refresh", exact: true })
+		.click();
+	await toEnd(2);
+	await expect(note).toHaveCount(0);
+});
+
 test("the Order menu is remembered per view and said above the rows, Starred has none", async ({
 	page,
 }) => {

@@ -110,6 +110,7 @@
 	"list.new.other": "{count} neue",
 	"list.newRegion": "Neue Artikel",
 	"list.refresh": "Aktualisieren",
+	"list.reranked": "Die Rangfolge hat sich geändert, während diese Liste geladen wurde: Einige Artikel können nach oben gerückt sein.",
 	"list.caughtUp": "Alles gelesen",
 	"list.firstFetch": "Die ersten Artikel werden abgerufen…",
 	"list.showAll": "Alle Artikel anzeigen",

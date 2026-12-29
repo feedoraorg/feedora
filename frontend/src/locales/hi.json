@@ -110,6 +110,7 @@
 	"list.new.other": "{count} नए",
 	"list.newRegion": "नए लेख",
 	"list.refresh": "रीफ़्रेश करें",
+	"list.reranked": "यह सूची लोड होते समय रैंकिंग बदल गई: हो सकता है कुछ लेख ऊपर चले गए हों।",
 	"list.caughtUp": "सब पढ़ लिया",
 	"list.firstFetch": "पहले लेख लाए जा रहे हैं…",
 	"list.showAll": "सभी लेख दिखाएँ",

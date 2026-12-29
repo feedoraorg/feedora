@@ -130,6 +130,7 @@
 	"list.new.many": "{count} جديدًا",
 	"list.newRegion": "مقالات جديدة",
 	"list.refresh": "تحديث",
+	"list.reranked": "تغيّر الترتيب أثناء تحميل هذه القائمة: ربما انتقلت بعض المقالات إلى الأعلى.",
 	"list.caughtUp": "قرأت كل شيء",
 	"list.firstFetch": "جارٍ جلب المقالات الأولى…",
 	"list.showAll": "عرض كل المقالات",

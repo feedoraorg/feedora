@@ -110,6 +110,7 @@
 	"list.new.other": "{count} nya",
 	"list.newRegion": "Nya artiklar",
 	"list.refresh": "Uppdatera",
+	"list.reranked": "Rangordningen ändrades medan listan lästes in: vissa artiklar kan ha flyttats upp.",
 	"list.caughtUp": "Allt är läst",
 	"list.firstFetch": "Hämtar de första artiklarna…",
 	"list.showAll": "Visa alla artiklar",

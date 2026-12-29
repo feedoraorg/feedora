@@ -110,6 +110,7 @@
 	"list.new.other": "{count} nieuw",
 	"list.newRegion": "Nieuwe artikelen",
 	"list.refresh": "Vernieuwen",
+	"list.reranked": "De rangschikking is veranderd terwijl deze lijst laadde: sommige artikelen kunnen omhoog zijn gegaan.",
 	"list.caughtUp": "Helemaal bij",
 	"list.firstFetch": "De eerste artikelen worden opgehaald…",
 	"list.showAll": "Alle artikelen tonen",

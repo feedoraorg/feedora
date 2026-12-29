@@ -105,6 +105,7 @@
 	"list.new.other": "{count} bài mới",
 	"list.newRegion": "Bài viết mới",
 	"list.refresh": "Làm mới",
+	"list.reranked": "Thứ hạng đã thay đổi trong khi danh sách này tải: một số bài viết có thể đã lên trên.",
 	"list.caughtUp": "Đã đọc hết",
 	"list.firstFetch": "Đang lấy những bài viết đầu tiên…",
 	"list.showAll": "Hiện tất cả bài viết",

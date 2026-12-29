@@ -105,6 +105,7 @@
 	"list.new.other": "새 기사 {count}개",
 	"list.newRegion": "새 기사",
 	"list.refresh": "새로 고침",
+	"list.reranked": "목록을 불러오는 동안 순위가 바뀌었습니다. 일부 기사가 위로 올라갔을 수 있습니다.",
 	"list.caughtUp": "모두 읽었습니다",
 	"list.firstFetch": "첫 기사를 가져오는 중…",
 	"list.showAll": "모든 기사 보기",

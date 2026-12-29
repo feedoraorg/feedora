@@ -110,6 +110,7 @@
 	"list.new.other": "{count} novos",
 	"list.newRegion": "Novos artigos",
 	"list.refresh": "Atualizar",
+	"list.reranked": "A classificação mudou enquanto esta lista carregava: alguns artigos podem ter subido.",
 	"list.caughtUp": "Tudo em dia",
 	"list.firstFetch": "Buscando os primeiros artigos…",
 	"list.showAll": "Mostrar todos os artigos",

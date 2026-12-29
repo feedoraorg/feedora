@@ -241,6 +241,36 @@ def test_a_story_with_an_unscored_member_is_listed_once(run, app, asgi_get):
     ]
 
 
+@pytest.mark.parametrize("scored", [True, False])
+def test_a_page_says_when_the_ranking_changed_since_the_one_before(
+    run, app, asgi_get, scored
+):
+    async def body(db, headers):
+        items = articles(db, 60)
+        for n, item in enumerate(items if scored else []):
+            score(db, item, n / 100)
+
+        async def read(cursor=""):
+            path = f"/api/items?view=stream&order=top{cursor}"
+            return json.loads((await asgi_get(app, path, headers)).body)
+
+        first = await read()
+        after = f"&cursor={first['next_cursor']}"
+        same = await read(after)
+        db.execute("DELETE FROM item_scores")
+        for n, item in enumerate(items):
+            score(db, item, 1 - n / 100)
+        return first, same, await read(after), await read()
+
+    first, same, changed, again = run(body)
+    assert [page["reranked"] for page in (first, same, changed, again)] == [
+        False,
+        False,
+        True,
+        False,
+    ]
+
+
 def test_starred_ignores_top(run, app, asgi_get):
     async def body(db, headers):
         items = articles(db, 3)

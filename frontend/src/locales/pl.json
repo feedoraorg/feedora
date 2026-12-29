@@ -120,6 +120,7 @@
 	"list.new.many": "{count} nowych",
 	"list.newRegion": "Nowe artykuły",
 	"list.refresh": "Odśwież",
+	"list.reranked": "Ranking zmienił się podczas wczytywania tej listy: niektóre artykuły mogły przesunąć się w górę.",
 	"list.caughtUp": "Wszystko przeczytane",
 	"list.firstFetch": "Pobieranie pierwszych artykułów…",
 	"list.showAll": "Pokaż wszystkie artykuły",

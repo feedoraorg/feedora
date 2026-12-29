@@ -105,6 +105,7 @@
 	"list.new.other": "{count} 篇新文章",
 	"list.newRegion": "新文章",
 	"list.refresh": "刷新",
+	"list.reranked": "加载此列表期间排名有变：有些文章可能已上移。",
 	"list.caughtUp": "全部读完了",
 	"list.firstFetch": "正在获取第一批文章…",
 	"list.showAll": "显示所有文章",

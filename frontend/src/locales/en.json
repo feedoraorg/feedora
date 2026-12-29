@@ -110,6 +110,7 @@
 	"list.new.other": "{count} new",
 	"list.newRegion": "New articles",
 	"list.refresh": "Refresh",
+	"list.reranked": "The ranking changed while this list loaded: some articles may have moved up.",
 	"list.caughtUp": "All caught up",
 	"list.firstFetch": "Getting the first articles…",
 	"list.showAll": "Show all articles",

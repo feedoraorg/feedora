@@ -79,6 +79,7 @@ export type ItemListProps = {
 	/** The pane that scrolls the list. */
 	scrollRoot: RefObject<HTMLElement | null>;
 	onShowAll: () => void;
+	onRefresh: () => void;
 };
 
 export function ItemList({
@@ -88,6 +89,7 @@ export function ItemList({
 	timeZone,
 	scrollRoot,
 	onShowAll,
+	onRefresh,
 }: ItemListProps) {
 	const queryClient = useQueryClient();
 	const query = useItems(view, choice);
@@ -142,6 +144,14 @@ export function ItemList({
 			timeZone={timeZone}
 			scrollRoot={scrollRoot}
 			mark={isMarkView(view) ? view.view : undefined}
+			note={
+				query.data?.pages.some((page) => page.reranked) && (
+					<>
+						<p>{t("list.reranked")}</p>
+						<Button onPress={onRefresh}>{t("list.refresh")}</Button>
+					</>
+				)
+			}
 		/>
 	);
 }
@@ -179,6 +189,8 @@ export type RowsProps = {
 	/** Starred or Picked: unstarred or unpicked rows leave it (markedPages());
 	    Starred's rows show no star. */
 	mark?: "starred" | "picked";
+	/** Shown after the last row. */
+	note?: ReactNode;
 };
 
 /** The rows of a paged query, with the next page loading as the end comes
@@ -190,6 +202,7 @@ export function Rows({
 	timeZone,
 	scrollRoot,
 	mark,
+	note,
 }: RowsProps) {
 	const { data, hasNextPage, isFetching, fetchNextPage } = query;
 	const open = route.itemId;
@@ -266,6 +279,7 @@ export function Rows({
 						{t("list.retry")}
 					</Button>
 				)}
+				{!hasNextPage && note}
 			</div>
 		</>
 	);
