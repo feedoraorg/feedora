@@ -79,7 +79,7 @@ def article(db, source, n, score=0.9, text=LONG, days=0, published=None):
     set_text(db, item_id, text)
     if score is not None:
         db.execute(
-            "INSERT INTO item_scores VALUES (1, ?, ?, ?, 0)", (item_id, score, score)
+            "INSERT INTO item_scores VALUES (1, ?, ?, ?, 0, 0)", (item_id, score, score)
         )
     return item_id
 

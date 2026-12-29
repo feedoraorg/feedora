@@ -16,7 +16,8 @@ The embed loop scores each newly embedded article (`score_items`); the retrain
 loop rescores the archive after each retrain, which a topic's new prototype also
 brings, in cold start too (`rescore_in_steps`: the scores are computed on the
 embedding thread and written STEP articles at a time, so the event loop is never
-held for long). `first_score` is written once; a rescore changes only `score`.
+held for long). `first_score` is written once, with `first_opened`, whether the
+article had been opened by then; a rescore changes only `score`.
 """
 
 import sqlite3
@@ -54,8 +55,12 @@ STORY_SCORE = (
 STEP = 2048
 
 _UPSERT = (
-    "INSERT INTO item_scores (user_id, item_id, score, first_score, model_version)"
-    " VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, item_id) DO UPDATE"
+    "INSERT INTO item_scores"
+    " (user_id, item_id, score, first_score, model_version, first_opened)"
+    " VALUES (?1, ?2, ?3, ?3, ?4, EXISTS (SELECT 1 FROM item_state"
+    "  WHERE user_id = ?1 AND item_id = ?2"
+    "  AND (read_via = 'open' OR read_seconds > 0)))"
+    " ON CONFLICT (user_id, item_id) DO UPDATE"
     " SET score = excluded.score, model_version = excluded.model_version"
 )
 
@@ -199,7 +204,7 @@ async def rescore_in_steps(
             db.executemany(
                 _UPSERT,
                 (
-                    (user_id, item_id, score, score, version)
+                    (user_id, item_id, score, version)
                     for item_id, score in zip(
                         part.tolist(), values.tolist(), strict=True
                     )
@@ -275,7 +280,7 @@ def _store(
     db.executemany(
         _UPSERT,
         (
-            (user_id, int(item_id), float(score), float(score), version)
+            (user_id, int(item_id), float(score), version)
             for item_id, score in zip(ids, scores, strict=True)
         ),
     )

@@ -8,7 +8,9 @@ A story, as Top lists it, is counted once: its best `first_score`, the week
 its first article was seen (weeks start on Monday in the app's time zone), and
 read if one of its articles was. Read means opened in the reader and not
 bounced (< 10 s and < 30% of its expected time); an article whose text was
-removed counts as read once opened. Hidden articles are left out. The top 10%
+removed counts as read once opened. Hidden articles are left out, and so is a
+story with an article opened before its first score, which could have learned
+from that. The top 10%
 of a week are its best stories, at least one.
 """
 
@@ -33,8 +35,10 @@ WITH weeks AS (
     SELECT key AS week, value ->> 0 AS start, value ->> 1 AS end
     FROM json_each(:weeks)
 ),
-members AS (
+-- Materialized, or `read` is computed again wherever it is used.
+members AS MATERIALIZED (
     SELECT coalesce(i.cluster_id, i.id) AS story, i.first_seen_at, s.first_score,
+        s.first_opened,
         coalesce(st.read_via = 'open' OR st.read_seconds > 0, 0)
         -- In a CASE, so that only a short stay reads its text.
         AND NOT coalesce(CASE WHEN st.read_seconds < 10 AND i.text_removed_at IS NULL
@@ -50,7 +54,7 @@ members AS (
 stories AS (
     SELECT story, min(first_seen_at) AS seen, max(first_score) AS score,
         max(read) AS read
-    FROM members GROUP BY story
+    FROM members GROUP BY story HAVING NOT max(first_opened)
 ),
 ranked AS (
     SELECT w.week, s.read,
@@ -128,7 +132,8 @@ def print_ranking_quality(config: Config, now: datetime) -> int:
         users = db.execute("SELECT id, username FROM users ORDER BY id").fetchall()
         print(
             f"Ranking quality by the week stories arrived ({tz.key}): read"
-            " means opened and not left right away. At 1.5x or more, Most relevant puts"
+            " means opened and not left right away; stories opened before they were"
+            " ranked are left out. At 1.5x or more, Most relevant puts"
             " what you read first."
         )
         for user_id, username in users:

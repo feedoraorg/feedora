@@ -75,7 +75,7 @@ def test_top_lists_best_score_first_then_the_unscored_newest_first(run, app, asg
             " VALUES ('other', 'x', 'admin', '2026-11-01T09:00:00Z') RETURNING id"
         ).fetchone()
         db.execute(
-            "INSERT INTO item_scores VALUES (?, ?, 0.99, 0.99, 0)", (other, items[4])
+            "INSERT INTO item_scores VALUES (?, ?, 0.99, 0.99, 0, 0)", (other, items[4])
         )
         return items, await every_page(app, asgi_get, headers, "view=stream&order=top")
 

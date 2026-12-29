@@ -45,7 +45,7 @@ This command shows how well the Most relevant order works for you:
 docker exec -it feedora feedora ranking-quality
 ```
 
-For each of the last 8 weeks, it prints how many stories you read among the top 10%, how many among all of them, and the ratio of the two. A ratio of 1.5x or more means that Most relevant puts what you read first.
+For each of the last 8 weeks, it prints how many stories you read among the top 10%, how many among all of them, and the ratio of the two. Stories you opened before Feedora ranked them are left out. A ratio of 1.5x or more means that Most relevant puts what you read first.
 
 ## Use another model
 

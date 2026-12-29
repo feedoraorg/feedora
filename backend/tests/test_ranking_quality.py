@@ -7,12 +7,16 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
+import numpy as np
 from articles import add_item, add_source, hide, set_text
 
 from feedora import cli
 from feedora.core.config import load_config
+from feedora.core.db import transaction
+from feedora.embeddings.vectors import Vectors
 from feedora.ranking import labels
 from feedora.ranking.quality import WEEKS, print_ranking_quality, ranking_quality
+from feedora.ranking.scores import score_items
 
 PARIS = ZoneInfo("Europe/Paris")
 # A Wednesday: this week started on Monday 16 November.
@@ -23,7 +27,8 @@ LONG = "Une phrase sur la loi votée mardi au parlement. " * 100
 def scored(db, source, n, score, seen, user_id=1):
     item_id = add_item(db, source, n, seen=seen)
     db.execute(
-        "INSERT INTO item_scores VALUES (?, ?, ?, ?, 0)",
+        "INSERT INTO item_scores (user_id, item_id, score, first_score,"
+        " model_version) VALUES (?, ?, ?, ?, 0)",
         # Today's score ranks them the other way: only the first one counts.
         (user_id, item_id, 1 - score, score),
     )
@@ -78,7 +83,8 @@ def test_the_command_prints_each_week_with_its_ratio(run, app, capsys):
     assert run(body) == 0
     assert capsys.readouterr().out.splitlines() == [
         "Ranking quality by the week stories arrived (Europe/Paris): read means"
-        " opened and not left right away. At 1.5x or more, Most relevant puts"
+        " opened and not left right away; stories opened before they were"
+        " ranked are left out. At 1.5x or more, Most relevant puts"
         " what you read first.",
         "Week of        Top 10%         All  Ratio",
         "2026-11-16  2/2 (100%)  3/20 (15%)   6.7x",
@@ -244,3 +250,38 @@ def test_a_story_counts_once_read_if_one_of_its_articles_was(run):
 
     # 10 stories: the top one is the story, read.
     assert run(body) == ((1, 1, 10, 1), (1, 0, 1, 0))
+
+
+def test_a_story_opened_before_its_first_score_is_left_out(run):
+    """Ten articles read, then the first ranking, learned from them: it foresaw
+    none of it. What is opened after it counts."""
+
+    async def body(db, headers):
+        source = add_source(db)
+        items = [add_item(db, source, n, seen=NOW) for n in range(30)]
+        vectors = Vectors(4)
+        for n, item_id in enumerate(items):
+            vectors.add(item_id, np.eye(4, dtype=np.float32)[0 if n < 15 else 1])
+        for item_id in items[:10]:
+            state(db, item_id, read_via="open")
+        db.execute(
+            "INSERT INTO item_state (user_id, item_id, feedback) VALUES (1, ?, 1)",
+            (items[10],),
+        )
+        # Its story was read through another article.
+        db.execute(
+            "UPDATE items SET cluster_id = ? WHERE id = ?", (items[0], items[11])
+        )
+        with transaction(db):
+            score_items(db, vectors, items)
+        first = weeks(db)
+        state(db, items[12], read_via="open")
+        # A rescore changes nothing of it.
+        with transaction(db):
+            score_items(db, vectors, items)
+        return next(iter(first.values())), next(iter(weeks(db).values()))
+
+    first, later = run(body)
+    # The 19 stories left: the 10 opened are out, with the article of one.
+    assert first == (2, 0, 19, 0)
+    assert later == (2, 1, 19, 1)
