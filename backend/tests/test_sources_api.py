@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx2
 import pytest
-from articles import add_too_old_rule
+from articles import add_item, add_source, add_too_old_rule
 
 from feedora.ai import thread_sites
 from feedora.app import create_app
@@ -1446,6 +1446,22 @@ def test_delete_removes_the_source_and_its_own_articles(run, call):
         "embeddings": [(shared,)],
     }
     assert gone == 404
+
+
+def test_a_stale_delete_leaves_the_source_added_since(run, call):
+    """The page still shows a source deleted elsewhere; another one came after."""
+
+    async def body(db, headers):
+        stale = add_source(db, "Amber")
+        add_item(db, stale, 1)
+        await call(headers, "DELETE", f"/api/sources/{stale}")
+        add_item(db, add_source(db, "Lime"), 2)
+        again = await call(headers, "DELETE", f"/api/sources/{stale}")
+        star = await call(headers, "PUT", "/api/items/1/state", {"starred": True})
+        titles = db.execute("SELECT s.title, i.title FROM sources s, items i")
+        return again[0], star[0], titles.fetchall()
+
+    assert run(Site({}), body) == (404, 404, [("Lime", "A2")])
 
 
 def test_delete_removes_the_source_from_filter_scopes(run, call):

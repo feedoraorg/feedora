@@ -265,16 +265,13 @@ def test_deleting_the_first_member_hands_the_story_to_the_next(db):
     one, other = add_source(db, "One"), add_source(db, "Other")
     later = add_item(db, other, 3, seen=NOW + timedelta(hours=2))
     second = add_item(db, other, 2, seen=NOW + timedelta(hours=1))
-    # The newest id, so the next article gets it once it is deleted.
     first = add_item(db, one, 1, seen=NOW)
     story(db, first, later, second)
 
     db.execute("DELETE FROM items WHERE id = ?", (first,))
 
     assert (story_of(db, second), story_of(db, later)) == (second, second)
-    reused = add_item(db, one, 4)
-    assert reused == first
-    assert story_of(db, reused) is None
+    assert story_of(db, add_item(db, one, 4)) is None
     assert (story_of(db, second), story_of(db, later)) == (second, second)
 
 

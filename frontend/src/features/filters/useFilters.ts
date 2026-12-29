@@ -188,8 +188,7 @@ export function useDeleteRule(id: number, onSaved: () => void) {
 			queryClient.setQueryData<Rules>(RULES_KEY, (rules) =>
 				rules?.filter((r) => r.id !== id),
 			);
-			// Kept hidden, its articles name no rule from now on, and a new rule
-			// can take the same id.
+			// Kept hidden, its articles name no rule from now on.
 			void queryClient.invalidateQueries({ queryKey: HIDDEN_KEY });
 			if (restore) {
 				for (const queryKey of [ITEMS_KEY, STATUS_KEY]) {

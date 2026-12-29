@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import httpx2
 import pytest
-from articles import NOW, set_texts
+from articles import NOW, forget_ids, set_texts
 
 from feedora.core.http import Fetcher
 from feedora.items.storage import Entry, compress, decompress, store_entry
@@ -249,6 +249,7 @@ def test_a_late_text_leaves_a_new_article_with_the_same_id_alone(app, sign_in, p
             def answer(request):
                 db.execute("DELETE FROM items_fts WHERE rowid = 1")
                 db.execute("DELETE FROM items WHERE id = 1")
+                forget_ids(db)
                 [source_id] = db.execute("SELECT id FROM sources").fetchone()
                 entry = Entry(guid="g2", url=f"{URL}/other", title="Other")
                 assert store_entry(db, source_id, entry, NOW).item_id == 1

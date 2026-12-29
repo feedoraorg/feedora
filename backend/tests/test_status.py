@@ -278,7 +278,7 @@ def test_jobs_show_their_backlog_and_whether_they_fail(run, app, asgi_get):
     ]
 
 
-def test_an_article_that_takes_a_deleted_ones_id_is_new(run, app, asgi_get):
+def test_an_article_that_follows_a_deleted_newest_one_is_new(run, app, asgi_get):
     async def body(db, headers):
         source = add_source(db)
         add_item(db, source, 1)
@@ -290,8 +290,7 @@ def test_an_article_that_takes_a_deleted_ones_id_is_new(run, app, asgi_get):
         return source, deleted, later, status
 
     source, deleted, later, status = run(body)
-    # SQLite reuses the id of a deleted newest row.
-    assert later == deleted
+    assert later > deleted
     assert status["new"] == {
         "stream": 1,
         "today": 0,

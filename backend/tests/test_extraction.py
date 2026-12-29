@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
-from articles import NOW, hide
+from articles import NOW, forget_ids, hide
 from starlette.datastructures import State
 
 from feedora.core.db import db_time, start_database
@@ -1043,10 +1043,10 @@ OTHER_URL = "https://blog.example.com/posts/2"
 
 
 def replace_with_another(world, item_id, source_id):
-    """Deletes the article, then stores another one, which SQLite gives the
-    freed id."""
+    """Deletes the article, then stores another one under the freed id."""
     world.db.execute("DELETE FROM items_fts WHERE rowid = ?", (item_id,))
     world.db.execute("DELETE FROM items WHERE id = ?", (item_id,))
+    forget_ids(world.db)
     other = add_item(world.db, source_id, url=OTHER_URL, guid="g9", title="Other")
     assert other == item_id
 

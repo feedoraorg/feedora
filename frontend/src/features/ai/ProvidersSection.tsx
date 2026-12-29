@@ -154,7 +154,6 @@ function ProviderCard({
 		// Newly in use, or already gone: either way the list has changed.
 		onError: () => queryClient.invalidateQueries({ queryKey: PROVIDERS_KEY }),
 		onSuccess: async () => {
-			// A later provider may take its id.
 			queryClient.removeQueries(testOf(provider.id));
 			await queryClient.invalidateQueries({ queryKey: PROVIDERS_KEY });
 			onDeleted();

@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 import asyncio
+import re
 import shutil
 import sqlite3
 from pathlib import Path
 from typing import cast
 
 import pytest
+from articles import add_item, add_source
 
 from feedora.app import create_app
 from feedora.core.config import load_config
@@ -435,3 +437,41 @@ def test_the_kinds_table_holds_every_source_kind(tmp_path, db):
     stored = {name for [name] in db.writer.execute("SELECT name FROM source_kinds")}
 
     assert stored == {*BY_NAME, PAGES_KIND}
+
+
+def test_an_upgraded_database_never_gives_a_deleted_row_s_id_again(
+    tmp_path, db, migrations
+):
+    """0084, on a database of the last 0.9 with its newest article deleted
+    right after the upgrade."""
+    shutil.copy(MIGRATIONS_DIR / "0083_schema.sql", migrations)
+    migrate(db.writer, tmp_path / "backups", migrations)
+    source_id = add_source(db.writer)
+    add_item(db.writer, source_id, 1)
+    newest = add_item(db.writer, source_id, 2)
+
+    migrate(db.writer, tmp_path / "backups")
+
+    db.writer.execute("DELETE FROM items WHERE id = ?", (newest,))
+    assert add_item(db.writer, source_id, 3) > newest
+    # The rows, indexes and triggers are as they were.
+    assert db.writer.execute("SELECT id FROM items").fetchall() == [
+        (1,),
+        (newest + 1,),
+    ]
+    assert db.writer.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+
+
+def test_only_ids_no_request_names_may_be_given_again(tmp_path, db):
+    migrate(db.writer, tmp_path / "backups")
+
+    again = {
+        name
+        for name, sql in db.writer.execute(
+            "SELECT name, sql FROM sqlite_schema WHERE type = 'table'"
+        )
+        if re.search(r"^\s*id INTEGER PRIMARY KEY(?! AUTOINCREMENT)", sql or "", re.M)
+    }
+
+    # Users can't be deleted, and nothing names a usage row.
+    assert again == {"users", "llm_usage"}

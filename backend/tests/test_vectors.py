@@ -8,7 +8,7 @@ import logging
 
 import numpy as np
 import pytest
-from articles import NOW, add_item, add_source
+from articles import NOW, add_item, add_source, forget_ids
 
 from feedora import cli
 from feedora.auth.accounts import create_account
@@ -499,6 +499,7 @@ def test_a_reused_id_doesnt_keep_the_deleted_article_s_vector(db):
     vectors = Vectors.load(db, DIM)
     with transaction(db):
         db.execute("DELETE FROM items WHERE id = ?", (a,))
+        forget_ids(db)
     [reused] = items(db, 1)
     assert reused == a
 

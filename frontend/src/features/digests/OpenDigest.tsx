@@ -114,8 +114,7 @@ export function OpenDigest({
 			api("delete", "/api/digests/{digest_id}", { path: { digest_id: id } }),
 		onSuccess: () => {
 			stopWatching(id);
-			// Its audio is gone, and a new digest may take its id: its position
-			// mustn't carry over.
+			// Its audio is gone, and its position with it.
 			if (playing?.kind === "digest" && playing.id === id) closePlayer();
 			for (const { number } of digest.data?.episodes ?? [])
 				clearPosition({ kind: "digest", id, part: number });

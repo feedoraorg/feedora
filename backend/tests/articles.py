@@ -45,6 +45,12 @@ def add_item(db, source_id, n, seen=NOW, url=None, title=None, published=None) -
     return store_entry(db, source_id, entry, seen).item_id
 
 
+def forget_ids(db) -> None:
+    """Lets the next article take the id of a deleted newest one, which the
+    schema prevents: the guards against it must hold by themselves."""
+    db.execute("DELETE FROM sqlite_sequence WHERE name = 'items'")
+
+
 def add_too_old_rule(db) -> None:
     """Rule 1: Too old when first seen, as Add rule makes it, unless there is
     one already."""
