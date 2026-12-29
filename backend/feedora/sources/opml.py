@@ -14,6 +14,7 @@ import html
 import logging
 import re
 import sqlite3
+import sys
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from email.utils import format_datetime
@@ -195,20 +196,43 @@ async def export_opml(request: Request) -> Response:
     )
 
 
-# A bare `&`, or an entity XML has no name for (`&nbsp;`).
-_LOOSE_AMPERSAND = re.compile(
-    r"&(?!(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);)(\w+;)?"
+# A bare `&`, an entity XML has no name for (`&nbsp;`) or a character's number.
+_AMPERSAND = re.compile(
+    r"&(?!(?:amp|lt|gt|quot|apos);)"
+    r"(?:#(?P<number>[0-9]{1,9}|[xX][0-9a-fA-F]{1,8});|\w+;)?"
+)
+# Where a bare `<` can be: in a tag's values, or before no name in a text.
+# Comments and CDATA sections hold any.
+_LESS_THAN = re.compile(
+    r"<!--.*?(?:-->|\Z)|<!\[CDATA\[.*?(?:\]\]>|\Z)"
+    r"|(?P<tag><[\w:.-]++(?:\s++[\w:.-]++\s*+=\s*+(?:\"[^\"]*+\"|'[^']*+'))++)"
+    r"|(?P<bare><(?![\w:/!?]))",
+    re.DOTALL,
 )
 
 
 def _well_formed(text: str) -> str:
     """The file's text without what stops an XML parser but is plain to read:
-    other readers write bare `&`s, HTML's entities and control characters."""
+    other readers write bare `&`s and `<`s, HTML's entities and control
+    characters, as such or by their numbers."""
 
-    def meant(match: re.Match[str]) -> str:
+    def ampersand(match: re.Match[str]) -> str:
+        if number := match["number"]:
+            code = int(number[1:], 16) if number[0] in "xX" else int(number)
+            is_xml = 0 < code <= sys.maxunicode and not (
+                0xD800 <= code <= 0xDFFF or NOT_XML.match(chr(code))
+            )
+            return f"&#{code};" if is_xml else ""
         return html.escape(html.unescape(match[0]))
 
-    return _LOOSE_AMPERSAND.sub(meant, NOT_XML.sub("", text)).lstrip("\ufeff \t\r\n")
+    def less_than(match: re.Match[str]) -> str:
+        if match["bare"]:
+            return "&lt;"
+        tag = match["tag"]
+        return f"<{tag[1:].replace('<', '&lt;')}" if tag else match[0]
+
+    text = _AMPERSAND.sub(ampersand, NOT_XML.sub("", text))
+    return _LESS_THAN.sub(less_than, text).lstrip("\ufeff \t\r\n")
 
 
 def feed_outlines(text: str) -> dict[str, str]:

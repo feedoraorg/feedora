@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from pathlib import Path
@@ -163,6 +164,11 @@ def test_entities_are_refused():
         ("&#233;&#xE9;&lt;", "éé<"),
         ("A\x08\x0bB", "AB"),
         ("&lt", "&lt"),
+        ("A&#0;&#x1F;&#8;B", "AB"),
+        ("A&#xD83D;&#xFFFE;&#x110000;B", "AB"),
+        ("&#X41;&#9731;", "A☃"),
+        ("a < b, <3 & <b>c</b>", "a < b, <3 & <b>c</b>"),
+        ("a<!-- b", "a<!-- b"),
     ],
 )
 def test_a_malformed_value_is_read_as_meant(written, read):
@@ -173,6 +179,25 @@ def test_a_malformed_value_is_read_as_meant(written, read):
         "</outline></body></opml>"
     )
     assert feed_outlines(text) == {"https://example.com/feed?a=1&b=2&copy=3": read}
+
+
+def test_a_bare_less_than_is_read_only_where_it_is_a_character():
+    url = "https://example.com/feed"
+    text = (
+        '<opml version="2.0"><head><title>1 < 2, a="</title></head><body>'
+        '<!-- <outline text="no --><![CDATA[ a < b <x y=" ]]>'
+        '<outline title=\'<"A">\'\n text = ""><outline type="rss"'
+        f' xmlUrl="{url}" text="x < y"/></outline></body></opml>'
+    )
+    assert feed_outlines(text) == {url: '<"A">'}
+
+
+def test_a_large_malformed_file_is_read_at_once():
+    began = time.perf_counter()
+    for part in ("<!--", '<a b="', "<a b='c'", "<a ", "&#", "<![CDATA[", "< "):
+        with pytest.raises(Problem):
+            feed_outlines(part * (2_000_000 // len(part)))
+    assert time.perf_counter() - began < 10
 
 
 def test_a_declared_encoding_doesnt_apply_to_the_decoded_text():
