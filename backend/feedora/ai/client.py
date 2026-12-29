@@ -28,7 +28,14 @@ import asyncio
 import json
 import math
 import re
-from collections.abc import AsyncGenerator, Generator, Mapping, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Generator,
+    Mapping,
+    Sequence,
+)
 from contextlib import aclosing, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -95,6 +102,8 @@ IDLE_TIMEOUT = 60.0
 MAX_STREAM_TEXT = 4 * 1024 * 1024
 MAX_STREAM_BYTES = 64 * 1024 * 1024
 MAX_LINE_BYTES = 256 * 1024
+# The failures of a connection never made: the request can't have gone out.
+NEVER_SENT = (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.ProxyError)
 # Read of an error answer, to tell an unknown model.
 MAX_ERROR_BYTES = 64 * 1024
 # Of a provider's own reason, as shown after Feedora's message.
@@ -142,10 +151,13 @@ class ProviderError(Problem):
         detail: str,
         retry_after: int | None = None,
         said: str | None = None,
+        maybe_taken: bool = False,
     ):
         headers = {"Retry-After": str(retry_after)} if retry_after else None
         super().__init__(502, code, detail, headers, said)
         self.retry_after = retry_after
+        # The provider may have taken the call all the same, and bill it.
+        self.maybe_taken = maybe_taken
 
 
 @dataclass(frozen=True)
@@ -261,6 +273,7 @@ class Client:
         *,
         usage: Usage,
         priority: Priority = Priority.USER,
+        check: Callable[[], None] = lambda: None,
     ) -> AsyncGenerator[str]:
         """`POST {base}/chat/completions`, streamed: yields the text as it
         comes. No temperature or output limit is sent, since reasoning models
@@ -268,7 +281,8 @@ class Client:
         extra JSON can add them. Once the provider has accepted the call,
         `usage` holds what was used when the generator ends, also when the
         consumer stops early (close it with `contextlib.aclosing`), which
-        cancels the request."""
+        cancels the request. `check` runs once the call's turn comes, just
+        before it goes out: what it raises leaves the call unsent."""
         body = {
             "messages": list(messages),
             "stream": True,
@@ -284,6 +298,7 @@ class Client:
                     timeout=FIRST_TOKEN_TIMEOUT,
                     priority=priority,
                     usage=usage,
+                    check=check,
                 ) as (response, deadline),
                 aclosing(_deltas(response, usage, deadline)) as deltas,
             ):
@@ -302,23 +317,31 @@ class Client:
         *,
         usage: Usage,
         priority: Priority = Priority.USER,
+        check: Callable[[], None] = lambda: None,
     ) -> bytes:
         """`POST {base}/audio/speech`: the MP3 of `text` in `voice`, whole, or
         a WAV for a model that returns only PCM. A model that refuses MP3 is
         asked once more for PCM, and asked for PCM from then on if it takes
         that. Once the provider has accepted the call, `usage` holds its
         characters as input and their cost at the setting's price per 1M
-        characters, also when the audio then fails to arrive."""
+        characters, also when the audio then fails to arrive. `check` is as
+        for `stream_chat`."""
+
+        def spoken(audio_format: Literal["mp3", "pcm"]) -> Awaitable[bytes]:
+            return self._speech(
+                target, text, voice, audio_format, usage, priority, check
+            )
+
         model = (target.base_url, target.model)
         if model in self._pcm_models:
-            return await self._speech(target, text, voice, "pcm", usage, priority)
+            return await spoken("pcm")
         try:
-            return await self._speech(target, text, voice, "mp3", usage, priority)
+            return await spoken("mp3")
         except ProviderError as refused:
             if refused.code != "ai_refused":
                 raise
             try:
-                audio = await self._speech(target, text, voice, "pcm", usage, priority)
+                audio = await spoken("pcm")
             except ProviderError:
                 raise refused from None
         self._pcm_models.add(model)
@@ -332,6 +355,7 @@ class Client:
         audio_format: Literal["mp3", "pcm"],
         usage: Usage,
         priority: Priority,
+        check: Callable[[], None],
     ) -> bytes:
         body = {"input": text, "voice": voice, "response_format": audio_format}
         try:
@@ -343,6 +367,7 @@ class Client:
                 timeout=SPEECH_TIMEOUT,
                 priority=priority,
                 usage=usage,
+                check=check,
             ) as (response, deadline):
                 async with asyncio.timeout_at(deadline):
                     return await _audio(response, audio_format)
@@ -364,10 +389,12 @@ class Client:
         timeout: float,
         priority: Priority,
         usage: Usage,
+        check: Callable[[], None],
     ) -> AsyncGenerator[tuple[httpx2.Response, float]]:
         """The provider's answer to a call, once it has accepted it, and the
         loop time by which it must have come. The call waits for its turn
-        first; the setting's extra JSON goes over the task's own `body`."""
+        first, then `check` may drop it; the setting's extra JSON goes over the
+        task's own `body`."""
         limits = self.limits
         _check_pause(limits, target)
         request = self._client.build_request(
@@ -381,6 +408,7 @@ class Client:
             async with limits.slot(target.provider_id, priority):
                 # Queued calls don't go out once the provider asked for a pause.
                 _check_pause(limits, target)
+                check()
                 deadline = asyncio.get_running_loop().time() + timeout
                 async with asyncio.timeout_at(deadline):
                     response = await self._client.send(request, stream=True)
@@ -428,10 +456,13 @@ def _provider_errors() -> Generator[None]:
     except httpx2.DecodingError:
         raise _bad_response("Its answer can't be decoded.") from None
     except TimeoutError:
-        raise _unreachable("It didn't answer in time.") from None
+        raise _unreachable("It didn't answer in time.", maybe_taken=True) from None
     except httpx2.HTTPError as error:
         # Its type only: a message may quote the request.
-        raise _unreachable(f"It can't be reached ({type(error).__name__}).") from None
+        raise _unreachable(
+            f"It can't be reached ({type(error).__name__}).",
+            maybe_taken=not isinstance(error, NEVER_SENT),
+        ) from None
 
 
 def paused_model(target: Target) -> str | None:
@@ -837,8 +868,8 @@ def _incomplete() -> ProviderError:
     return ProviderError("ai_incomplete", "It cut its answer short: try again.")
 
 
-def _unreachable(detail: str) -> ProviderError:
-    return ProviderError("ai_unreachable", detail)
+def _unreachable(detail: str, maybe_taken: bool = False) -> ProviderError:
+    return ProviderError("ai_unreachable", detail, maybe_taken=maybe_taken)
 
 
 def _bad_response(detail: str) -> ProviderError:

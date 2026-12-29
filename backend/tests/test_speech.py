@@ -242,17 +242,28 @@ def test_another_voice_gets_its_own_preview(run, app, asgi_get):
     assert calls == ["george", "sarah"]
 
 
-def test_a_failed_preview_stores_nothing(run, app, asgi_get):
+@pytest.mark.parametrize(
+    ("answer", "code"),
+    [
+        (httpx2.Response(401), "ai_bad_key"),
+        # No MP3 in it: kept, it would play nothing from then on.
+        (
+            httpx2.Response(
+                200, content=b"broken", headers={"Content-Type": "audio/mpeg"}
+            ),
+            "ai_bad_response",
+        ),
+    ],
+)
+def test_a_failed_preview_stores_nothing(run, app, asgi_get, answer, code):
     async def body(db, headers):
-        app.state.ai_client = Client(
-            transport=httpx2.MockTransport(lambda r: httpx2.Response(401))
-        )
+        app.state.ai_client = Client(transport=httpx2.MockTransport(lambda r: answer))
         _speech_setting(db, voice="george")
         reply = await asgi_get(app, PREVIEW, headers, method="POST")
         return reply, app.state.config.data_dir / "audio"
 
     reply, audio_dir = run(body)
-    assert (reply.status, json.loads(reply.body)["code"]) == (502, "ai_bad_key")
+    assert (reply.status, json.loads(reply.body)["code"]) == (502, code)
     assert not audio_dir.exists()
 
 

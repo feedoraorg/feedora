@@ -13,7 +13,7 @@ from articles import add_item, add_source
 from test_summaries import chunks
 
 from feedora.ai.client import Client
-from feedora.ai.limits import ProviderLimits
+from feedora.ai.limits import Priority, ProviderLimits
 from feedora.ai.models import read_target
 from feedora.audio import job
 from feedora.audio.files import audio_dir
@@ -657,6 +657,115 @@ def test_cancel_during_the_wait_stops_the_job(app, run, asgi_get, monkeypatch):
     assert len(provider.spoken) == 1
 
 
+class Cut(httpx2.AsyncByteStream):
+    """An answer whose connection is lost after 100 bytes."""
+
+    async def __aiter__(self):
+        yield MP3[:100]
+        raise httpx2.ReadError("interrupted")
+
+
+def _cut(request):
+    return httpx2.Response(200, stream=Cut(), headers={"Content-Type": "audio/mpeg"})
+
+
+def _raising(error):
+    def speak(request):
+        raise error
+
+    return speak
+
+
+@pytest.mark.parametrize(
+    ("speak", "sent", "billed"),
+    [
+        (_cut, 1, 1),
+        # Lost before an answer: taken or not, nobody knows.
+        (_raising(httpx2.ReadError("lost")), 1, 0),
+        (_raising(httpx2.ReadTimeout("late")), 1, 0),
+        # Never sent: tried again.
+        (_raising(httpx2.ConnectError("refused")), 4, 0),
+    ],
+)
+def test_speech_that_may_be_billed_is_not_sent_again(
+    app, run, asgi_get, monkeypatch, speak, sent, billed
+):
+    provider = Provider(speak=speak)
+
+    async def body(db, headers):
+        set_up(app, provider)
+        Clock(app, monkeypatch)
+        digest_id = add_digest(db)
+        await call(
+            app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
+        )
+        return await made(db, digest_id), usage_rows(db)
+
+    status, rows = run(body)
+    assert status == "failed"
+    assert len(provider.spoken) == sent
+    assert [task for task, _ in rows].count("speech") == billed
+
+
+@pytest.mark.parametrize("change", [None, "voice"])
+def test_a_retry_speaks_only_the_segments_left(app, run, asgi_get, change):
+    first, second = SCRIPT.split("\n\n")
+    failing = [True]
+
+    def speak(request):
+        if failing and json.loads(request.content)["input"] == second:
+            failing.clear()
+            return httpx2.Response(402, json={})
+        return httpx2.Response(200, content=MP3, headers={"Content-Type": "audio/mpeg"})
+
+    provider = Provider(speak=speak)
+
+    async def body(db, headers):
+        set_up(app, provider)
+        digest_id = add_digest(db)
+        path = f"/api/digests/{digest_id}/episodes/1/audio"
+        await call(app, asgi_get, headers, path, "POST")
+        failed = await made(db, digest_id)
+        if change:
+            db.execute("UPDATE ai_models SET voice = 'nova' WHERE kind = 'speech'")
+        await call(app, asgi_get, headers, path, "POST")
+        status = await made(db, digest_id)
+        return failed, status, (await call(app, asgi_get, headers, path)).body
+
+    failed, status, audio = run(body)
+    assert (failed, status) == ("failed", "ready")
+    # Another voice says it all again.
+    again = [first, second] if change else [second]
+    assert provider.spoken == [first, second, *again]
+    assert audio == join([MP3, MP3])
+
+
+def test_a_job_cancelled_while_its_call_waits_sends_nothing(app, run, asgi_get):
+    provider = Provider()
+
+    async def body(db, headers):
+        set_up(app, provider)
+        digest_id = add_digest(db)
+        db.execute("UPDATE digest_episodes SET script = ?", (SCRIPT,))
+        path = f"/api/digests/{digest_id}/episodes/1/audio"
+        limits = app.state.ai_client.limits
+        async with limits.slot(1, Priority.USER), limits.slot(1, Priority.USER):
+            await call(app, asgi_get, headers, path, "POST")
+            waiting = limits._slots[1]._waiting[Priority.USER]
+            while not waiting:
+                await asyncio.sleep(0)
+            await call(app, asgi_get, headers, f"{path}/cancel", "POST")
+        # Its place comes, then goes to the next call.
+        async with limits.slot(1, Priority.BACKGROUND):
+            pass
+        while waiting:
+            await asyncio.sleep(0)
+        return await made(db, digest_id), usage_rows(db)
+
+    assert run(body) == ("cancelled", [])
+    assert provider.spoken == []
+
+
 def test_another_refusal_fails_at_once(app, run, asgi_get, monkeypatch):
     provider = Provider(speak=refusing(2, 400))
 
@@ -711,14 +820,14 @@ def test_a_pcm_only_speech_model_makes_a_wav_digest(app, run, asgi_get):
 
 def test_audio_that_cant_be_read_fails_with_its_reason(app, run, asgi_get):
     broken = from_pcm(bytes(100))[:20]
-
-    def speak(request):
-        return httpx2.Response(
+    provider = Provider(
+        speak=lambda request: httpx2.Response(
             200, content=broken, headers={"Content-Type": "audio/wav"}
         )
+    )
 
     async def body(db, headers):
-        set_up(app, Provider(speak=speak))
+        set_up(app, provider)
         digest_id = add_digest(db)
         path = f"/api/digests/{digest_id}"
         await call(app, asgi_get, headers, f"{path}/episodes/1/audio", "POST")
@@ -728,6 +837,8 @@ def test_audio_that_cant_be_read_fails_with_its_reason(app, run, asgi_get):
 
     status, error = run(body)
     assert (status, error["code"]) == ("failed", "ai_bad_response")
+    # Found before the second segment is paid for.
+    assert len(provider.spoken) == 1
 
 
 def narrator(seen, skip=(), cost=None, pasted=()):

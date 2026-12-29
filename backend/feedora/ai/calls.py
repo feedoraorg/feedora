@@ -21,6 +21,7 @@ from feedora.ai.client import Client, ProviderError, Target, Usage, paused_for
 from feedora.ai.limits import Priority
 from feedora.ai.tasks.answers import looping
 from feedora.ai.tasks.base import LlmTask
+from feedora.audio.formats import seconds
 from feedora.core.db import db_time, transaction
 from feedora.core.settings import read_settings
 
@@ -38,16 +39,20 @@ async def call(
     item_id: int | None = None,
     priority: Priority = Priority.USER,
     automatic: bool = False,
+    check: Callable[[], None] = lambda: None,
 ) -> AsyncGenerator[str]:
     """The answer's text as it comes, on the writer connection `db`. Close it
     with `contextlib.aclosing`; `usage`, new for each call, then holds what
     was used. An `automatic` call is one no person asked for, such as an
-    automatic summary."""
+    automatic summary. `check` runs once the call's turn comes: what it raises
+    leaves it unsent."""
     if usage != Usage():
         raise ValueError("Each call needs a new Usage")
     try:
         async with aclosing(
-            client.stream_chat(target, messages, usage=usage, priority=priority)
+            client.stream_chat(
+                target, messages, usage=usage, priority=priority, check=check
+            )
         ) as stream:
             async for delta in stream:
                 yield delta
@@ -115,8 +120,8 @@ async def answer(
     its answer, stopped once it loops, sent once more after a failure in
     `SENT_AGAIN` (a rate limit once its pause ends). Each try first waits
     out a pause of `MAX_PAUSE_WAITED` at most. Each try's usage goes to
-    `usages`; `check` runs before each try and while it waits; `seen` gets
-    the try's answer so far as each chunk comes."""
+    `usages`; `check` runs before each try, while it waits and as it goes out;
+    `seen` gets the try's answer so far as each chunk comes."""
     whole = True
     for tried in (False, True):
         # A pause another call set is waited out first: refused before it
@@ -128,7 +133,7 @@ async def answer(
         messages = [{"role": "user", "content": prompt}]
         try:
             async with aclosing(
-                call(client, db, task, target, messages, usage=usage)
+                call(client, db, task, target, messages, usage=usage, check=check)
             ) as deltas:
                 async for delta in deltas:
                     parts.append(delta)
@@ -177,14 +182,24 @@ async def speak(
     voice: str,
     *,
     priority: Priority = Priority.USER,
+    check: Callable[[], None] = lambda: None,
 ) -> bytes:
     """The audio of `text` (MP3, or WAV from a PCM-only model), with its usage
-    row on the writer connection `db`."""
+    row on the writer connection `db`. Audio that can't be read is an error
+    here, before it is stored or the next segment is paid for. `check` is as
+    for `call`."""
     usage = Usage()
     try:
-        return await client.speech(target, text, voice, usage=usage, priority=priority)
+        audio = await client.speech(
+            target, text, voice, usage=usage, priority=priority, check=check
+        )
     finally:
         _record(db, SPEECH_TASK, target, usage)
+    # Off the event loop: an answer that is no MP3 is searched for one byte by
+    # byte.
+    if not await asyncio.to_thread(seconds, audio):
+        raise ProviderError("ai_bad_response", "Its audio can't be read.")
+    return audio
 
 
 def mark_ai_action(state: State, user_id: int, item_id: int) -> None:

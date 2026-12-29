@@ -18,7 +18,9 @@ marked ready with its voice and length.
 A speech call refused for a rate limit, or failing on the provider's side, is
 tried again after the provider's pause, up to 3 times, before the job fails:
 a background job can wait, and five long calls in a row meet a provider's
-limits more often than one.
+limits more often than one. One the provider may have taken (no answer in time,
+audio cut mid-way) may be billed, so it isn't sent again unasked: the job fails.
+The segments spoken stay in memory for a retry, which speaks only the others.
 
 A job cut short by a restart starts again with the speech of its script."""
 
@@ -59,7 +61,7 @@ log = logging.getLogger(__name__)
 SPEECH_TRIES = 4
 """A speech call and up to 3 more after a rate limit or a server error."""
 RETRIED = frozenset({"ai_rate_limited", "ai_unreachable"})
-"""Worth trying again: a refusal for now, a server error or no answer."""
+"""Worth trying again: a refusal for now, a server error or no connection."""
 SERVER_WAIT_SECONDS = 5.0
 """The first wait after a server error, doubling; a rate limit waits for the
 provider's pause."""
@@ -87,6 +89,15 @@ class _Asked:
         return self.digest_id, self.number, self.job
 
 
+@dataclass(frozen=True)
+class _Spoken:
+    """The segments spoken so far of the last episode made, for its retry."""
+
+    # The episode, its segments and what speaks them.
+    key: tuple
+    audio: list[bytes]
+
+
 class _Stopped(Exception):
     """Cancelled, or deleted, while it was being made."""
 
@@ -96,6 +107,7 @@ class AudioLoop:
 
     def __init__(self, state: State) -> None:
         self._state = state
+        self._spoken: _Spoken | None = None
 
     @property
     def _db(self) -> sqlite3.Connection:
@@ -128,7 +140,7 @@ class AudioLoop:
         try:
             await self._make(asked)
         except _Stopped:
-            pass
+            self._spoken = None
         except Problem as error:
             self._failed(asked, error)
         except Exception:
@@ -150,8 +162,15 @@ class AudioLoop:
         steps = written + len(pieces)
         if written:
             self._progress(asked, 1 / steps, script)
-        audio = []
-        for done, piece in enumerate(pieces, start=written + 1):
+        key = (
+            (asked.digest_id, asked.number, pieces),
+            (target.base_url, target.model, target.extra_json, voice),
+        )
+        if self._spoken is None or self._spoken.key != key:
+            self._spoken = _Spoken(key, [])
+        audio = self._spoken.audio
+        left = pieces[len(audio) :]
+        for done, piece in enumerate(left, start=written + len(audio) + 1):
             audio.append(await self._speak(asked, target, piece, voice))
             self._progress(asked, done / steps)
         try:
@@ -159,11 +178,13 @@ class AudioLoop:
             # byte by byte.
             data = await asyncio.to_thread(join, audio)
         except ValueError:
+            self._spoken = None
             raise ProviderError(
                 "ai_bad_response", "Its audio can't be read, or changes format."
             ) from None
         path = audio_path(state.config.data_dir, *asked.key, suffix(data))
         await asyncio.to_thread(store_whole, path, data)
+        self._spoken = None
         length = seconds(data)
         with transaction(db):
             stored = db.execute(
@@ -214,13 +235,24 @@ class AudioLoop:
         self, asked: _Asked, target: Target, text: str, voice: str
     ) -> bytes:
         """One segment's MP3, tried again after a rate limit or a server
-        error."""
+        error, unless the provider may have taken the call."""
         client = self._state.ai_client
         for attempt in range(1, SPEECH_TRIES + 1):
             try:
-                return await speak(client, self._db, target, text, voice)
+                return await speak(
+                    client,
+                    self._db,
+                    target,
+                    text,
+                    voice,
+                    check=lambda: self._check(asked),
+                )
             except ProviderError as error:
-                if error.code not in RETRIED or attempt == SPEECH_TRIES:
+                if (
+                    error.code not in RETRIED
+                    or error.maybe_taken
+                    or attempt == SPEECH_TRIES
+                ):
                     raise
                 # A rate limit paused the provider: its pause is the wait.
                 wait = 0.0
