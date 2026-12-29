@@ -642,7 +642,7 @@
 	"listen.table": "Pominięto tabelę.",
 	"listen.caption": "Pominięto podpis.",
 	"voices.title": "Głosy urządzenia",
-	"voices.help": "Odsłuchaj czyta głosami twojej przeglądarki: za darmo, a nic nie opuszcza tego urządzenia. Wybierz głos dla każdego języka na tym urządzeniu. Szybkość ustawia odtwarzacz.",
+	"voices.help": "Odsłuchaj czyta głosami twojej przeglądarki, za darmo. Niektóre głosy działają online: czytany tekst jest wtedy wysyłany do usługi głosu. Wybierz głos dla każdego języka na tym urządzeniu. Szybkość ustawia odtwarzacz.",
 	"voices.default": "Wybór przeglądarki",
 	"voices.preview": "Posłuchaj próbki",
 	"voices.previewOf": "Próbka: {language}",

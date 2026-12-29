@@ -616,7 +616,7 @@
 	"listen.table": "Tabulka přeskočena.",
 	"listen.caption": "Popisek přeskočen.",
 	"voices.title": "Hlasy zařízení",
-	"voices.help": "Poslech čte vlastními hlasy prohlížeče: zdarma a nic neopustí toto zařízení. Vyberte hlas pro každý jazyk, pro toto zařízení. Rychlost je rychlost přehrávače.",
+	"voices.help": "Poslech čte vlastními hlasy prohlížeče, zdarma. Některé hlasy fungují online: čtený text se pak odesílá službě daného hlasu. Vyberte hlas pro každý jazyk, pro toto zařízení. Rychlost je rychlost přehrávače.",
 	"voices.default": "Výběr prohlížeče",
 	"voices.preview": "Náhled",
 	"voices.previewOf": "Náhled: {language}",

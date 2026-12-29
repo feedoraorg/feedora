@@ -586,7 +586,7 @@
 	"listen.table": "Tabela ignorada.",
 	"listen.caption": "Legenda ignorada.",
 	"voices.title": "Vozes do dispositivo",
-	"voices.help": "Ouvir lê com as vozes do seu próprio navegador: grátis, e nada sai deste dispositivo. Escolha uma voz para cada idioma, neste dispositivo. A velocidade é a do player.",
+	"voices.help": "Ouvir lê com as vozes do seu próprio navegador, grátis. Algumas vozes funcionam online: o texto lido é então enviado ao serviço da voz. Escolha uma voz para cada idioma, neste dispositivo. A velocidade é a do player.",
 	"voices.default": "Escolha do navegador",
 	"voices.preview": "Ouvir amostra",
 	"voices.previewOf": "Ouvir amostra em {language}",

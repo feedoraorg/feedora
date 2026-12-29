@@ -586,7 +586,7 @@
 	"listen.table": "Tabell överhoppad.",
 	"listen.caption": "Bildtext överhoppad.",
 	"voices.title": "Enhetens röster",
-	"voices.help": "Lyssna läser med din webbläsares egna röster: gratis, och inget lämnar den här enheten. Välj en röst för varje språk, för den här enheten. Hastigheten är spelarens.",
+	"voices.help": "Lyssna läser med din webbläsares egna röster, gratis. Vissa röster fungerar online: texten som läses skickas då till röstens tjänst. Välj en röst för varje språk, för den här enheten. Hastigheten är spelarens.",
 	"voices.default": "Webbläsarens val",
 	"voices.preview": "Provlyssna",
 	"voices.previewOf": "Provlyssna {language}",

@@ -586,7 +586,7 @@
 	"listen.table": "Tabella saltata.",
 	"listen.caption": "Didascalia saltata.",
 	"voices.title": "Voci del dispositivo",
-	"voices.help": "Ascolta legge con le voci del tuo browser: gratis, e nulla lascia questo dispositivo. Scegli una voce per ogni lingua, per questo dispositivo. La velocità è quella del lettore.",
+	"voices.help": "Ascolta legge con le voci del tuo browser, gratis. Alcune voci funzionano online: il testo letto viene allora inviato al servizio della voce. Scegli una voce per ogni lingua, per questo dispositivo. La velocità è quella del lettore.",
 	"voices.default": "Scelta del browser",
 	"voices.preview": "Ascolta un’anteprima",
 	"voices.previewOf": "Anteprima in {language}",

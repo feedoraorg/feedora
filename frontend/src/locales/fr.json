@@ -586,7 +586,7 @@
 	"listen.table": "Tableau ignoré.",
 	"listen.caption": "Légende ignorée.",
 	"voices.title": "Voix de l’appareil",
-	"voices.help": "Lire à voix haute lit avec les voix de votre navigateur : c’est gratuit, et rien ne quitte cet appareil. Choisissez une voix pour chaque langue, pour cet appareil. La vitesse est celle du lecteur.",
+	"voices.help": "Lire à voix haute lit avec les voix de votre navigateur, gratuitement. Certaines voix fonctionnent en ligne : le texte lu est alors envoyé au service de la voix. Choisissez une voix pour chaque langue, pour cet appareil. La vitesse est celle du lecteur.",
 	"voices.default": "Choix du navigateur",
 	"voices.preview": "Écouter",
 	"voices.previewOf": "Écouter : {language}",

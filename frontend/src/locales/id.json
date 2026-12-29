@@ -558,7 +558,7 @@
 	"listen.table": "Tabel dilewati.",
 	"listen.caption": "Keterangan dilewati.",
 	"voices.title": "Suara perangkat",
-	"voices.help": "Dengarkan membaca dengan suara bawaan browser Anda: gratis, dan tidak ada yang keluar dari perangkat ini. Pilih suara untuk setiap bahasa, untuk perangkat ini. Kecepatannya mengikuti pemutar.",
+	"voices.help": "Dengarkan membaca dengan suara bawaan browser Anda, gratis. Sebagian suara bekerja secara online: teks yang dibaca lalu dikirim ke layanan suara itu. Pilih suara untuk setiap bahasa, untuk perangkat ini. Kecepatannya mengikuti pemutar.",
 	"voices.default": "Pilihan browser",
 	"voices.preview": "Pratinjau",
 	"voices.previewOf": "Pratinjau {language}",

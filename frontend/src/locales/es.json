@@ -586,7 +586,7 @@
 	"listen.table": "Tabla omitida.",
 	"listen.caption": "Pie de imagen omitido.",
 	"voices.title": "Voces del dispositivo",
-	"voices.help": "Escuchar lee con las voces de tu propio navegador: gratis, y nada sale de este dispositivo. Elige una voz para cada idioma, en este dispositivo. La velocidad es la del reproductor.",
+	"voices.help": "Escuchar lee con las voces de tu propio navegador, gratis. Algunas voces funcionan en línea: el texto leído se envía entonces al servicio de la voz. Elige una voz para cada idioma, en este dispositivo. La velocidad es la del reproductor.",
 	"voices.default": "Elección del navegador",
 	"voices.preview": "Escuchar muestra",
 	"voices.previewOf": "Escuchar muestra en {language}",

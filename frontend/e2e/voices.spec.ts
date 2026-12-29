@@ -36,6 +36,7 @@ test("Settings › Audio chooses a voice per language, with a Preview at the pla
 	const voices = await openAudio(page, {
 		ai_output_language: { tag: "fr", name: "French" },
 	});
+	await expect(voices).toContainText("Some voices work online");
 	// The picker, named by its value then its language.
 	const french = voices.getByRole("button", { name: /^(?!Preview).* French$/ });
 	await expect(french).toContainText("Browser's choice");

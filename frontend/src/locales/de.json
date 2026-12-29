@@ -586,7 +586,7 @@
 	"listen.table": "Tabelle übersprungen.",
 	"listen.caption": "Bildunterschrift übersprungen.",
 	"voices.title": "Gerätestimmen",
-	"voices.help": "„Vorlesen“ nutzt die eigenen Stimmen deines Browsers: kostenlos, und nichts verlässt dieses Gerät. Wähle für jede Sprache eine Stimme, für dieses Gerät. Die Geschwindigkeit ist die des Players.",
+	"voices.help": "„Vorlesen“ nutzt die eigenen Stimmen deines Browsers, kostenlos. Manche Stimmen arbeiten online: Der vorgelesene Text wird dann an den Dienst der Stimme gesendet. Wähle für jede Sprache eine Stimme, für dieses Gerät. Die Geschwindigkeit ist die des Players.",
 	"voices.default": "Wahl des Browsers",
 	"voices.preview": "Probehören",
 	"voices.previewOf": "{language} probehören",

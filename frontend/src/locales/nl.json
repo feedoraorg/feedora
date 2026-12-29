@@ -586,7 +586,7 @@
 	"listen.table": "Tabel overgeslagen.",
 	"listen.caption": "Bijschrift overgeslagen.",
 	"voices.title": "Apparaatstemmen",
-	"voices.help": "Voorlezen gebruikt de eigen stemmen van je browser: gratis, en niets verlaat dit apparaat. Kies een stem per taal, voor dit apparaat. De snelheid is die van de speler.",
+	"voices.help": "Voorlezen gebruikt de eigen stemmen van je browser, gratis. Sommige stemmen werken online: de voorgelezen tekst gaat dan naar de dienst van de stem. Kies een stem per taal, voor dit apparaat. De snelheid is die van de speler.",
 	"voices.default": "Keuze van de browser",
 	"voices.preview": "Beluisteren",
 	"voices.previewOf": "{language} beluisteren",

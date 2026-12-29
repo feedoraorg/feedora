@@ -559,7 +559,7 @@
 	"listen.table": "已跳過表格。",
 	"listen.caption": "已跳過圖注。",
 	"voices.title": "裝置語音",
-	"voices.help": "「朗讀」使用瀏覽器自帶的語音：免費，且所有內容都不會離開此裝置。請為每種語言選擇一個語音，僅對此裝置有效。速度與播放器相同。",
+	"voices.help": "「朗讀」使用瀏覽器自帶的語音，免費。部分語音需要連線：此時朗讀的文字會傳送到該語音的服務。請為每種語言選擇一個語音，僅對此裝置有效。速度與播放器相同。",
 	"voices.default": "由瀏覽器決定",
 	"voices.preview": "試聽",
 	"voices.previewOf": "試聽{language}",

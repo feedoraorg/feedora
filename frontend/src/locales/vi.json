@@ -558,7 +558,7 @@
 	"listen.table": "Đã bỏ qua bảng.",
 	"listen.caption": "Đã bỏ qua chú thích.",
 	"voices.title": "Giọng đọc trên thiết bị",
-	"voices.help": "Nghe đọc bằng giọng có sẵn của trình duyệt: miễn phí, và không có gì rời khỏi thiết bị này. Chọn giọng cho từng ngôn ngữ, trên thiết bị này. Tốc độ theo trình phát.",
+	"voices.help": "Nghe đọc bằng giọng có sẵn của trình duyệt, miễn phí. Một số giọng hoạt động trực tuyến: văn bản được đọc khi đó sẽ được gửi đến dịch vụ của giọng đó. Chọn giọng cho từng ngôn ngữ, trên thiết bị này. Tốc độ theo trình phát.",
 	"voices.default": "Theo trình duyệt",
 	"voices.preview": "Nghe thử",
 	"voices.previewOf": "Nghe thử {language}",

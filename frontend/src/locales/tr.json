@@ -586,7 +586,7 @@
 	"listen.table": "Tablo atlandı.",
 	"listen.caption": "Açıklama atlandı.",
 	"voices.title": "Cihaz sesleri",
-	"voices.help": "Dinle, tarayıcınızın kendi sesleriyle okur: ücretsizdir ve hiçbir şey bu cihazdan çıkmaz. Bu cihaz için her dile bir ses seçin. Hız oynatıcınınkidir.",
+	"voices.help": "Dinle, tarayıcınızın kendi sesleriyle ücretsiz okur. Bazı sesler çevrimiçi çalışır: okunan metin o zaman sesin hizmetine gönderilir. Bu cihaz için her dile bir ses seçin. Hız oynatıcınınkidir.",
 	"voices.default": "Tarayıcının seçimi",
 	"voices.preview": "Önizle",
 	"voices.previewOf": "{language} önizle",

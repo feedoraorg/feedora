@@ -559,7 +559,7 @@
 	"listen.table": "已跳过表格。",
 	"listen.caption": "已跳过图注。",
 	"voices.title": "设备语音",
-	"voices.help": "“朗读”使用浏览器自带的语音：免费，且所有内容都不会离开此设备。请为每种语言选择一个语音，仅对此设备有效。速度与播放器相同。",
+	"voices.help": "“朗读”使用浏览器自带的语音，免费。部分语音需要联网：此时朗读的文本会发送到该语音的服务。请为每种语言选择一个语音，仅对此设备有效。速度与播放器相同。",
 	"voices.default": "由浏览器决定",
 	"voices.preview": "试听",
 	"voices.previewOf": "试听{language}",
