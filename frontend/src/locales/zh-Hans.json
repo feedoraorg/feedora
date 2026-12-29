@@ -1325,6 +1325,8 @@
 	"highlights.remove": "删除",
 	"highlights.done": "已标注",
 	"highlights.removed": "已删除标注",
+	"highlights.removeTitle": "删除此标注？",
+	"highlights.removeText": "其笔记也会一并删除：",
 	"highlights.failed": "无法保存标注。",
 	"highlights.tooLong": "文字太长，无法标注（最多 {max} 个字符）",
 	"highlights.removeFailed": "无法删除标注。",

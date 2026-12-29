@@ -17,6 +17,7 @@ import { useMediaQuery } from "../../lib/media";
 import { useShortcut } from "../../lib/shortcuts";
 import { Bar as AppBar } from "../../ui/Bar";
 import { Button } from "../../ui/Button";
+import { Dialog, DialogActions, DialogQuestion } from "../../ui/Dialog";
 import { Toolbar } from "../../ui/Toolbar";
 import { follow } from "../listen/follow";
 import { copyText } from "../reader/clipboard";
@@ -28,7 +29,7 @@ import {
 	readBody,
 	selectedOffsets,
 } from "./dom";
-import { HighlightList } from "./HighlightList";
+import { focusRow, HighlightList } from "./HighlightList";
 import styles from "./Highlights.module.css";
 import { makeHighlight, noteSaver, removeHighlight } from "./highlights";
 import { canHighlight, onGoToHighlight, onHighlightList } from "./listing";
@@ -96,6 +97,8 @@ export function HighlightLayer({
 	const placed = useRef(new Map<number, Placed>());
 	const [bar, setBar] = useState<Bar | null>(null);
 	const [noting, setNoting] = useState<Noting | null>(null);
+	// The highlight whose Remove waits for an answer: it has a note.
+	const [removing, setRemoving] = useState<Stored | null>(null);
 	const [isListing, setListing] = useState(false);
 	// The highlights found in the original text, as last anchored; none
 	// known while only a translation has shown.
@@ -312,28 +315,84 @@ export function HighlightLayer({
 		bar.end - bar.start > MAX_QUOTE;
 	useShortcut("highlight", canMake ? () => highlight() : null);
 
+	// What opened the note or the question may be gone once it closes, such as
+	// a highlight's bar or its row's menu: the focus then goes back to the
+	// list, else to the article's title.
+	const listing = useRef<HTMLDivElement>(null);
+	const isAsking = noting !== null || removing !== null;
+	useEffect(() => {
+		if (!isAsking) return;
+		return () => {
+			requestAnimationFrame(() => {
+				if (listing.current) return focusRow(listing.current);
+				if (document.activeElement !== document.body) return;
+				pane.current
+					?.querySelector<HTMLElement>("h2[tabindex='-1']")
+					?.focus({ preventScroll: true });
+			});
+		};
+	}, [isAsking, pane]);
+	const editNote = (highlight: Stored, anchor: DOMRect | null) =>
+		setNoting({
+			quote: highlight.quote,
+			anchor,
+			note: highlight.note,
+			save: noteSaver(queryClient, item.id, highlight, highlight),
+		});
+	// A note was written by hand, and Undo lasts 6 s: asked first.
+	const remove = (highlight: Stored) => {
+		if (highlight.note) setRemoving(highlight);
+		else void removeHighlight(queryClient, highlight);
+	};
 	const note = noting && (
 		<NoteDialog
 			quote={noting.quote}
 			note={noting.note}
 			anchor={noting.anchor}
 			onOpenChange={(isOpen) => {
-				if (isOpen) return;
-				setNoting(null);
-				// Its bar, which opened it, is gone: the focus goes to the title.
-				requestAnimationFrame(() => {
-					if (document.activeElement !== document.body) return;
-					pane.current
-						?.querySelector<HTMLElement>("h2[tabindex='-1']")
-						?.focus({ preventScroll: true });
-				});
+				if (!isOpen) setNoting(null);
 			}}
 			onSave={noting.save}
 		/>
 	);
+	const question = removing && (
+		<Dialog
+			title={t("highlights.removeTitle")}
+			role="alertdialog"
+			isOpen
+			onOpenChange={(isOpen) => {
+				if (!isOpen) setRemoving(null);
+			}}
+		>
+			{(close) => (
+				<>
+					<DialogQuestion>{t("highlights.removeText")}</DialogQuestion>
+					<blockquote className={styles.quote}>{removing.note}</blockquote>
+					<DialogActions>
+						<Button onPress={close}>{t("dialog.cancel")}</Button>
+						<Button
+							variant="danger"
+							onPress={() => {
+								close();
+								void removeHighlight(queryClient, removing);
+							}}
+						>
+							{t("highlights.remove")}
+						</Button>
+					</DialogActions>
+				</>
+			)}
+		</Dialog>
+	);
+	const listed = item.highlights.filter((each) => each.id > 0);
+	const isEmptied = isListing && item.highlights.length === 0;
+	useEffect(() => {
+		if (isEmptied) setListing(false);
+	}, [isEmptied]);
 	const list = isListing && (
 		<HighlightList
-			highlights={item.highlights.filter((each) => each.id > 0)}
+			ref={listing}
+			highlights={listed}
 			isFound={(each) => found?.has(each.id) ?? true}
 			onOpenChange={setListing}
 			onGoTo={(each) => {
@@ -343,13 +402,17 @@ export function HighlightLayer({
 				goingTo.current = each.id;
 				onShowOriginal();
 			}}
-			onRemove={(each) => void removeHighlight(queryClient, each)}
+			// Over the list, which stays: no place in the text to point at.
+			onNote={(each) => editNote(each, null)}
+			onCopy={(each) => void copyText(each.quote, t("reader.copied"))}
+			onRemove={remove}
 		/>
 	);
 	const dialogs = (
 		<>
-			{note}
 			{list}
+			{note}
+			{question}
 		</>
 	);
 	if (!bar || !element) return dialogs;
@@ -393,21 +456,16 @@ export function HighlightLayer({
 		actions.push(
 			button(t("highlights.note"), () => {
 				setBar(null);
-				setNoting({
-					quote: shownHighlight.quote,
-					anchor: isTouch
-						? null
-						: (placed.current
-								.get(shownHighlight.id)
-								?.range.getBoundingClientRect() ?? null),
-					note: shownHighlight.note,
-					save: noteSaver(queryClient, item.id, shownHighlight, shownHighlight),
-				});
+				const place = placed.current.get(shownHighlight.id)?.range;
+				editNote(
+					shownHighlight,
+					isTouch ? null : (place?.getBoundingClientRect() ?? null),
+				);
 			}),
 			button(t("reader.copy"), () => copy(shownHighlight.quote)),
 			button(t("highlights.remove"), () => {
 				setBar(null);
-				void removeHighlight(queryClient, shownHighlight);
+				remove(shownHighlight);
 			}),
 		);
 	}

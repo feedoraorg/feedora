@@ -1449,6 +1449,8 @@
 	"highlights.remove": "Odebrat",
 	"highlights.done": "Zvýrazněno",
 	"highlights.removed": "Zvýraznění odebráno",
+	"highlights.removeTitle": "Odebrat toto zvýraznění?",
+	"highlights.removeText": "Odebere se i jeho poznámka:",
 	"highlights.failed": "Zvýraznění se nepodařilo uložit.",
 	"highlights.tooLong": "Na zvýraznění příliš dlouhé (nejvýše {max} znaků)",
 	"highlights.removeFailed": "Zvýraznění se nepodařilo odebrat.",

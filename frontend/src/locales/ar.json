@@ -1629,6 +1629,8 @@
 	"highlights.remove": "إزالة",
 	"highlights.done": "تم التمييز",
 	"highlights.removed": "أُزيل التمييز",
+	"highlights.removeTitle": "إزالة هذا التمييز؟",
+	"highlights.removeText": "ستُزال ملاحظته أيضًا:",
 	"highlights.failed": "تعذّر حفظ التمييز.",
 	"highlights.tooLong": "النص أطول من أن يُميَّز (‏{max} حرف كحد أقصى)",
 	"highlights.removeFailed": "تعذّرت إزالة التمييز.",

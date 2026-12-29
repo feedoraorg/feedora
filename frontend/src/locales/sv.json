@@ -1385,6 +1385,8 @@
 	"highlights.remove": "Ta bort",
 	"highlights.done": "Markerat",
 	"highlights.removed": "Markeringen togs bort",
+	"highlights.removeTitle": "Ta bort den här markeringen?",
+	"highlights.removeText": "Dess anteckning tas också bort:",
 	"highlights.failed": "Det gick inte att spara markeringen.",
 	"highlights.tooLong": "För långt att markera (högst {max} tecken)",
 	"highlights.removeFailed": "Det gick inte att ta bort markeringen.",

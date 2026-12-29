@@ -1385,6 +1385,8 @@
 	"highlights.remove": "Entfernen",
 	"highlights.done": "Markiert",
 	"highlights.removed": "Markierung entfernt",
+	"highlights.removeTitle": "Diese Markierung entfernen?",
+	"highlights.removeText": "Ihre Notiz wird ebenfalls entfernt:",
 	"highlights.failed": "Die Markierung konnte nicht gespeichert werden.",
 	"highlights.tooLong": "Zu lang zum Markieren (höchstens {max} Zeichen)",
 	"highlights.removeFailed": "Die Markierung konnte nicht entfernt werden.",

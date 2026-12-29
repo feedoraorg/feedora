@@ -1385,6 +1385,8 @@
 	"highlights.remove": "Kaldır",
 	"highlights.done": "Vurgulandı",
 	"highlights.removed": "Vurgu kaldırıldı",
+	"highlights.removeTitle": "Bu vurgu kaldırılsın mı?",
+	"highlights.removeText": "Notu da kaldırılır:",
 	"highlights.failed": "Vurgu kaydedilemedi.",
 	"highlights.tooLong": "Vurgulamak için çok uzun (en fazla {max} karakter)",
 	"highlights.removeFailed": "Vurgu kaldırılamadı.",

@@ -1385,6 +1385,8 @@
 	"highlights.remove": "Retirer",
 	"highlights.done": "Surligné",
 	"highlights.removed": "Surlignage retiré",
+	"highlights.removeTitle": "Retirer ce surlignage ?",
+	"highlights.removeText": "Sa note est retirée aussi :",
 	"highlights.failed": "Impossible d’enregistrer le surlignage.",
 	"highlights.tooLong": "Trop long à surligner ({max} caractères au maximum)",
 	"highlights.removeFailed": "Impossible de retirer le surlignage.",

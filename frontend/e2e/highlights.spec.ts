@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import type {
 	ArticleTranslation,
 	Highlight,
@@ -481,7 +481,11 @@ test("the ⋯ menu lists the highlights, goes to one and removes a lost one", as
 		}),
 	).toBeVisible();
 	if (!isMobile) await expectAccessibleInBothSchemes(page);
-	await dialog.getByRole("button", { name: "Remove" }).click();
+	await dialog
+		.getByRole("row", { name: /words now gone/ })
+		.getByRole("button", { name: "More actions" })
+		.click();
+	await page.getByRole("menuitem", { name: "Remove" }).click();
 	await expect(dialog.getByText("words now gone")).toHaveCount(0);
 	expect(requests[0]).toMatchObject({ method: "DELETE" });
 	expect(requests[0]?.url).toMatch(/\/api\/highlights\/9$/);
@@ -507,6 +511,118 @@ test("the ⋯ menu lists the highlights, goes to one and removes a lost one", as
 	await expect(dialog).toBeVisible();
 	await page.keyboard.press("Escape");
 	await expect(dialog).toHaveCount(0);
+});
+
+test("the list's ⋯ edits, copies and removes a highlight from the keyboard, asking before a note goes", async ({
+	page,
+	context,
+	isMobile,
+}) => {
+	test.skip(isMobile, "the keyboard");
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	const first = {
+		...SECOND,
+		id: 5,
+		quote: "new driver",
+		prefix: "",
+		suffix: "",
+	};
+	const requests = await serve(page, {
+		...ITEM,
+		highlights: [first, { ...SECOND, note: "Twice?" }],
+	});
+	await page.goto("/item/1");
+	await expect.poll(() => painted(page)).toHaveLength(2);
+	await page.getByRole("button", { name: "More actions" }).focus();
+	await page.keyboard.press("Enter");
+	await page.getByRole("menuitem", { name: "Highlights (2)" }).press("Enter");
+	const dialog = page.getByRole("dialog", { name: "Highlights" });
+	const row = dialog.getByRole("row", { name: /new driver/ });
+	const more = row.getByRole("button", { name: "More actions" });
+	const choose = async (name: string) => {
+		await more.focus();
+		await page.keyboard.press("Enter");
+		await page.getByRole("menuitem", { name }).press("Enter");
+	};
+	await expect(dialog).toBeVisible();
+	// On the row or on its ⋯: either is where the keyboard was.
+	const expectFocusIn = (where: Locator) =>
+		expect
+			.poll(() => where.evaluate((e) => e.contains(document.activeElement)))
+			.toBe(true);
+	// Tab goes from the row to its ⋯.
+	await row.focus();
+	await page.keyboard.press("Tab");
+	await expect(more).toBeFocused();
+
+	await choose("Copy");
+	await expect
+		.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+		.toBe("new driver");
+
+	await choose("Note");
+	const note = page.getByRole("dialog", { name: "Note" });
+	await expect(note.getByRole("textbox")).toBeFocused();
+	await page.keyboard.type("Ask who wrote it");
+	await note.getByRole("button", { name: "Save" }).press("Enter");
+	await expect(note).toHaveCount(0);
+	await expect(row).toContainText("Ask who wrote it");
+	await expectFocusIn(row);
+
+	// With a note, it asks first.
+	await choose("Remove");
+	const question = page.getByRole("alertdialog", {
+		name: "Remove this highlight?",
+	});
+	await expect(question).toContainText("Ask who wrote it");
+	await expectAccessibleInBothSchemes(page, {
+		include: '[role="alertdialog"]',
+	});
+	await question.getByRole("button", { name: "Cancel" }).press("Enter");
+	await expect(question).toHaveCount(0);
+	await expectFocusIn(row);
+	expect(requests.map(({ method }) => method)).toEqual(["PATCH"]);
+	await choose("Remove");
+	await question.getByRole("button", { name: "Remove" }).press("Enter");
+	await expect(row).toHaveCount(0);
+	expect(requests.map(({ method }) => method)).toEqual(["PATCH", "DELETE"]);
+	// The focus stays in the list, on the row left.
+	await expectFocusIn(dialog.getByRole("row"));
+
+	// The list goes with its last one.
+	await dialog.getByRole("button", { name: "More actions" }).focus();
+	await page.keyboard.press("Enter");
+	await page.getByRole("menuitem", { name: "Remove" }).press("Enter");
+	await question.getByRole("button", { name: "Remove" }).press("Enter");
+	await expect(dialog).toHaveCount(0);
+	await expect(
+		page.getByRole("button", { name: "More actions" }),
+	).toBeFocused();
+});
+
+test("Remove in the bar of a highlight with a note asks first", async ({
+	page,
+	isMobile,
+}) => {
+	const requests = await serve(page, {
+		...ITEM,
+		highlights: [{ ...SECOND, note: "Twice?" }],
+	});
+	await page.goto("/item/1");
+	await expect.poll(() => painted(page)).toEqual(["saves energy"]);
+	await clickOn(page, "saves energy", 1, isMobile ? "touch" : "mouse");
+	await page
+		.getByRole("toolbar", { name: "Highlight" })
+		.getByRole("button", { name: "Remove" })
+		.click();
+	const question = page.getByRole("alertdialog", {
+		name: "Remove this highlight?",
+	});
+	await expect(question).toContainText("Twice?");
+	expect(requests).toEqual([]);
+	await question.getByRole("button", { name: "Remove" }).click();
+	await expect.poll(() => painted(page)).toEqual([]);
+	expect(requests.map(({ method }) => method)).toEqual(["DELETE"]);
 });
 
 test("Copy as Markdown adds the highlights", async ({

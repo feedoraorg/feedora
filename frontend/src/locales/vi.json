@@ -1324,6 +1324,8 @@
 	"highlights.remove": "Xóa",
 	"highlights.done": "Đã đánh dấu",
 	"highlights.removed": "Đã xóa đánh dấu",
+	"highlights.removeTitle": "Xóa đánh dấu này?",
+	"highlights.removeText": "Ghi chú của nó cũng bị xóa:",
 	"highlights.failed": "Không lưu được đánh dấu.",
 	"highlights.tooLong": "Quá dài để đánh dấu (tối đa {max} ký tự)",
 	"highlights.removeFailed": "Không xóa được đánh dấu.",

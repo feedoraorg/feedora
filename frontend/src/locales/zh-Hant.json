@@ -1325,6 +1325,8 @@
 	"highlights.remove": "刪除",
 	"highlights.done": "已標註",
 	"highlights.removed": "已刪除標註",
+	"highlights.removeTitle": "刪除此標註？",
+	"highlights.removeText": "其筆記也會一併刪除：",
 	"highlights.failed": "無法儲存標註。",
 	"highlights.tooLong": "文字太長，無法標註（最多 {max} 個字元）",
 	"highlights.removeFailed": "無法刪除標註。",

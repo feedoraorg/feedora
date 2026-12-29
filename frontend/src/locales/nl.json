@@ -1385,6 +1385,8 @@
 	"highlights.remove": "Verwijderen",
 	"highlights.done": "Gemarkeerd",
 	"highlights.removed": "Markering verwijderd",
+	"highlights.removeTitle": "Deze markering verwijderen?",
+	"highlights.removeText": "De notitie erbij wordt ook verwijderd:",
 	"highlights.failed": "De markering kon niet worden opgeslagen.",
 	"highlights.tooLong": "Te lang om te markeren (maximaal {max} tekens)",
 	"highlights.removeFailed": "De markering kon niet worden verwijderd.",

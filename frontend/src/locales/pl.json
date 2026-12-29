@@ -1507,6 +1507,8 @@
 	"highlights.remove": "Usuń",
 	"highlights.done": "Zaznaczono",
 	"highlights.removed": "Usunięto zaznaczenie",
+	"highlights.removeTitle": "Usunąć to zaznaczenie?",
+	"highlights.removeText": "Jego notatka również zostanie usunięta:",
 	"highlights.failed": "Nie udało się zapisać zaznaczenia.",
 	"highlights.tooLong": "Za długie, aby zaznaczyć (najwyżej {max} znaków)",
 	"highlights.removeFailed": "Nie udało się usunąć zaznaczenia.",

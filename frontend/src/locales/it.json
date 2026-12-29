@@ -1385,6 +1385,8 @@
 	"highlights.remove": "Rimuovi",
 	"highlights.done": "Evidenziato",
 	"highlights.removed": "Evidenziazione rimossa",
+	"highlights.removeTitle": "Rimuovere questa evidenziazione?",
+	"highlights.removeText": "Viene rimossa anche la sua nota:",
 	"highlights.failed": "Impossibile salvare l’evidenziazione.",
 	"highlights.tooLong": "Troppo lungo da evidenziare (massimo {max} caratteri)",
 	"highlights.removeFailed": "Impossibile rimuovere l’evidenziazione.",

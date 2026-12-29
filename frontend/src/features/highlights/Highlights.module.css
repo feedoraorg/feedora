@@ -85,11 +85,12 @@
 	white-space: pre-line;
 }
 
-/* One whose words are no longer in the text: not pressable, Remove. */
-.lost {
+/* A row of the article's list, its ⋯ at the end. */
+.listed {
 	display: grid;
-	justify-items: start;
-	gap: var(--space-1);
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: start;
+	gap: var(--space-2);
 }
 
 /* The Highlights view. */

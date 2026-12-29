@@ -1507,6 +1507,8 @@
 	"highlights.remove": "Удалить",
 	"highlights.done": "Выделено",
 	"highlights.removed": "Выделение удалено",
+	"highlights.removeTitle": "Удалить это выделение?",
+	"highlights.removeText": "Заметка к нему тоже будет удалена:",
 	"highlights.failed": "Не удалось сохранить выделение.",
 	"highlights.tooLong": "Слишком длинный текст для выделения (не более {max} символов)",
 	"highlights.removeFailed": "Не удалось удалить выделение.",

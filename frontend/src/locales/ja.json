@@ -1324,6 +1324,8 @@
 	"highlights.remove": "削除",
 	"highlights.done": "ハイライトしました",
 	"highlights.removed": "ハイライトを削除しました",
+	"highlights.removeTitle": "このハイライトを削除しますか？",
+	"highlights.removeText": "メモも削除されます：",
 	"highlights.failed": "ハイライトを保存できませんでした。",
 	"highlights.tooLong": "長すぎてハイライトできません（最大 {max} 文字）",
 	"highlights.removeFailed": "ハイライトを削除できませんでした。",

@@ -1324,6 +1324,8 @@
 	"highlights.remove": "Hapus",
 	"highlights.done": "Disorot",
 	"highlights.removed": "Sorotan dihapus",
+	"highlights.removeTitle": "Hapus sorotan ini?",
+	"highlights.removeText": "Catatannya juga dihapus:",
 	"highlights.failed": "Sorotan tidak dapat disimpan.",
 	"highlights.tooLong": "Terlalu panjang untuk disorot (maksimal {max} karakter)",
 	"highlights.removeFailed": "Sorotan tidak dapat dihapus.",

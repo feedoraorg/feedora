@@ -1385,6 +1385,8 @@
 	"highlights.remove": "Quitar",
 	"highlights.done": "Resaltado",
 	"highlights.removed": "Resaltado quitado",
+	"highlights.removeTitle": "¿Quitar este resaltado?",
+	"highlights.removeText": "Su nota también se quita:",
 	"highlights.failed": "No se pudo guardar el resaltado.",
 	"highlights.tooLong": "Demasiado largo para resaltar ({max} caracteres como máximo)",
 	"highlights.removeFailed": "No se pudo quitar el resaltado.",

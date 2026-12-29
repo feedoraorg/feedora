@@ -1385,6 +1385,8 @@
 	"highlights.remove": "Remover",
 	"highlights.done": "Destacado",
 	"highlights.removed": "Destaque removido",
+	"highlights.removeTitle": "Remover este destaque?",
+	"highlights.removeText": "A nota dele também é removida:",
 	"highlights.failed": "Não foi possível salvar o destaque.",
 	"highlights.tooLong": "Longo demais para destacar (no máximo {max} caracteres)",
 	"highlights.removeFailed": "Não foi possível remover o destaque.",
