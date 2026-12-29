@@ -35,6 +35,7 @@ import logging
 import random
 import re
 import sqlite3
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -49,7 +50,7 @@ from feedora.core.db import db_time, transaction
 from feedora.core.http import FetchError, check_public_url, mask_url
 from feedora.core.jobs import Pass, seconds_until
 from feedora.filters.rules import source_filters
-from feedora.items.storage import oldest_first, store_entries
+from feedora.items.storage import Outcome, oldest_first, store_entries
 from feedora.sources import web
 from feedora.sources.kinds import (
     Feed,
@@ -444,10 +445,10 @@ class FetchLoop:
                 extra={"fields": {"source": source.id}},
             )
         now = self._now()
-        new = 0
+        outcomes = Counter[Outcome]()
         if polled.feed is not None:
             filters = source_filters(self._db, source.id)
-            new = store_entries(
+            outcomes = store_entries(
                 self._db,
                 source.id,
                 oldest_first(polled.feed.entries),
@@ -485,10 +486,11 @@ class FetchLoop:
                 source.id,
             ),
         )
-        if new:
+        if new := outcomes[Outcome.NEW]:
             log.info(
                 "Source fetched", extra={"fields": {"source": source.id, "new": new}}
             )
+        if new or outcomes[Outcome.FILLED]:
             self._on_new()
 
     def _failed(self, source: _Due, polled: Polled | None, error: str) -> None:

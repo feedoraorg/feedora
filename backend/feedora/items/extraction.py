@@ -25,6 +25,8 @@ A page on the site of a source read as a browser is asked as one too
 (`core/http.py`); a page elsewhere never is.
 A fetched page's canonical URL becomes the article's address and key, or merges
 the article into the visible one that already has it.
+An article left title-only comes back here once if its feed gives its text later
+(`storage`).
 
 A page that could not be had for a reason that may not last (no answer, a rate
 limit, a refusal, a host left alone) is asked again 30 minutes later, then 3
@@ -428,7 +430,8 @@ class ExtractLoop:
         given its id since (its key differs).
 
         A canonical URL that another visible article already has merges this
-        one into it, which keeps its own text. Else it becomes this article's
+        one into it, which keeps its own text, or takes this one when it was
+        left without any. Else it becomes this article's
         address and key: the page it names is the one that was read, wherever
         the feed's link redirected. A hidden article keeps its own: merged,
         the user's state would go with it at the purge."""
@@ -443,12 +446,16 @@ class ExtractLoop:
             key = url_key(text.canonical) if text.canonical else item.key
             if key != item.key:
                 row = self._db.execute(
-                    "SELECT id, hidden_at IS NULL FROM items WHERE url_key = ?",
+                    "SELECT id, title, hidden_at IS NULL,"
+                    " content_from IS 'none' AND text_removed_at IS NULL"
+                    " FROM items WHERE url_key = ?",
                     (key,),
                 ).fetchone()
-                if row and row[1]:
-                    [into, _] = row
+                if row and row[2]:
+                    [into, title, _, title_only] = row
                     merge_item(self._db, item.id, into)
+                    if title_only and text.markdown:
+                        write_text(self._db, into, title, text, pending_only=False)
                     log.info(
                         "Article merged by its canonical URL",
                         extra={"fields": {"item": item.id, "into": into}},

@@ -1241,6 +1241,27 @@ def test_a_canonical_url_another_article_has_merges_into_it(world):
     assert found(world.db, "post") == [known]
 
 
+@pytest.mark.parametrize("removed_at", [None, "2026-11-01T10:10:00Z"])
+def test_a_title_only_article_takes_the_text_of_one_merged_into_it(world, removed_at):
+    source = add_source(world.db)
+    known = add_item(world.db, source, url=CANONICAL_URL, title="Known")
+    world.db.execute(
+        "UPDATE items SET content_from = 'none', text_removed_at = ?", (removed_at,)
+    )
+    add_item(world.db, source, guid="g2")
+    body = with_canonical(CANONICAL_URL)
+
+    world.run(Site({ARTICLE_URL: httpx2.Response(200, headers=HTML, content=body)}))
+
+    assert world.db.execute("SELECT id, title FROM items").fetchall() == [
+        (known, "Known")
+    ]
+    text = stored(world.db, known)["text"]
+    # What Keep article text removed stays removed.
+    assert (text is None) == (removed_at is not None)
+    assert found(world.db, "known") == [known]
+
+
 def test_a_merged_article_keeps_its_state_without_a_state_of_its_own(world):
     add_user(world.db)
     source = add_source(world.db)

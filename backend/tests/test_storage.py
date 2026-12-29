@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from feedora.core.db import start_database
+from feedora.items.media import Media
 from feedora.items.storage import (
     Entry,
     Outcome,
@@ -178,6 +180,97 @@ def test_a_later_entry_fills_only_the_gaps(db):
     assert appearances(db)[0][3] == "https://news.ycombinator.com/item?id=42"
 
 
+def title_only(db, item_id):
+    db.writer.execute(
+        "UPDATE items SET content_from = 'none', page_retry_at = :at, page_tries = 1"
+        " WHERE id = :id",
+        {"at": "2026-11-01T10:30:00Z", "id": item_id},
+    )
+
+
+def extraction(db, item_id):
+    return db.reader.execute(
+        "SELECT content_from, page_retry_at, page_tries FROM items WHERE id = ?",
+        (item_id,),
+    ).fetchone()
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_a_late_feed_text_sends_a_title_only_article_to_extraction_once(db, known):
+    source_id = add_source(db)
+    item_id = store_entry(
+        db.writer, source_id, replace(ENTRY, content=None), NOW
+    ).item_id
+    title_only(db, item_id)
+    if not known:
+        source_id = add_source(db, url="https://other.example.com/feed")
+
+    late = store_entry(db.writer, source_id, ENTRY, LATER)
+    assert (late.item_id, late.outcome) == (item_id, Outcome.FILLED)
+    assert extraction(db, item_id) == (None, None, 0)
+
+    # The feed text gave nothing to read either: not tried at each fetch.
+    title_only(db, item_id)
+    again = store_entry(db.writer, source_id, ENTRY, LATER)
+    assert again.outcome is Outcome.KNOWN
+    assert extraction(db, item_id)[0] == "none"
+
+
+def test_a_late_feed_text_leaves_a_text_already_read(db):
+    source_id = add_source(db)
+    item_id = store_entry(
+        db.writer, source_id, replace(ENTRY, content=None), NOW
+    ).item_id
+    db.writer.execute("UPDATE items SET content_from = 'page'")
+
+    late = store_entry(db.writer, source_id, ENTRY, LATER)
+
+    assert late.outcome is Outcome.KNOWN
+    assert decompress(item(db, item_id)[6]) == ENTRY.content
+    assert extraction(db, item_id)[0] == "page"
+
+
+@pytest.mark.parametrize("source", ["the same", "another"])
+def test_a_removed_text_is_not_stored_again(db, source):
+    source_id = add_source(db)
+    item_id = store_entry(db.writer, source_id, ENTRY, NOW).item_id
+    db.writer.execute("DELETE FROM item_texts")
+    db.writer.execute(
+        "UPDATE items SET content_from = 'none',"
+        " text_removed_at = '2026-11-01T10:10:00Z'"
+    )
+    if source == "another":
+        source_id = add_source(db, url="https://other.example.com/feed")
+
+    store_entry(db.writer, source_id, ENTRY, LATER)
+
+    assert count(db, "item_texts") == 0
+    assert extraction(db, item_id)[0] == "none"
+
+
+def test_a_guid_given_to_another_article_fills_nothing(db):
+    source_id = add_source(db)
+    bare = Entry(guid="1", url="https://blog.example.com/a", title="First")
+    item_id = store_entry(db.writer, source_id, bare, NOW).item_id
+    title_only(db, item_id)
+    media = Media("https://blog.example.com/b.mp3", "audio/mpeg", 60)
+    other = replace(ENTRY, guid="1", media=media, comments_url="https://c.example.com")
+
+    stored = store_entry(db.writer, source_id, other, LATER)
+
+    assert (stored.item_id, stored.outcome) == (item_id, Outcome.KNOWN)
+    assert item(db, item_id)[2:] == (
+        *("First", None, None, "2026-11-01T10:00:00Z"),
+        *(None, None),
+    )
+    assert appearances(db)[0][3] is None
+    assert db.reader.execute("SELECT media_url FROM items").fetchone() == (None,)
+
+    # A corrected title alone, or a corrected address, still fills.
+    moved = replace(other, title="First")
+    assert store_entry(db.writer, source_id, moved, LATER).outcome is Outcome.FILLED
+
+
 def test_the_same_guid_in_two_sources_is_two_appearances(db):
     one, two = add_source(db), add_source(db, url="https://example.org/feed")
     store_entry(db.writer, one, ENTRY, NOW)
@@ -294,7 +387,7 @@ def test_an_entry_with_half_an_emoji_is_stored(db):
     half = "Hi \ud83d"
     entry = Entry(half, "https://blog.example.com/a", half, half, content=half)
 
-    assert store_entries(db.writer, add_source(db), [entry], NOW) == 1
+    assert store_entries(db.writer, add_source(db), [entry], NOW) == {Outcome.NEW: 1}
 
     [_, _, title, author, _, _, content_z, _] = item(db, 1)
     assert [title, author, decompress(content_z)] == ["Hi \ufffd"] * 3
@@ -312,10 +405,10 @@ def test_the_entries_of_one_fetch_are_stored_in_one_transaction(db):
         Entry(guid="a2", url="https://blog.example.com/a", title="A again"),
     ]
 
-    new = store_entries(db.writer, source_id, entries, NOW)
+    outcomes = store_entries(db.writer, source_id, entries, NOW)
 
     db.writer.set_trace_callback(None)
-    assert new == 2
+    assert outcomes == {Outcome.NEW: 2, Outcome.ATTACHED: 1}
     assert [s for s in statements if s.startswith(("BEGIN", "COMMIT"))] == [
         "BEGIN IMMEDIATE",
         "COMMIT",

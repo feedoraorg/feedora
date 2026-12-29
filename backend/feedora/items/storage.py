@@ -6,6 +6,7 @@ appearance per source that carries it."""
 import re
 import sqlite3
 import zlib
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -53,6 +54,7 @@ class Outcome(StrEnum):
     NEW = "new"  # a new item
     ATTACHED = "attached"  # a new appearance of an item known from elsewhere
     KNOWN = "known"  # an appearance already stored
+    FILLED = "filled"  # one known without a text, extracted again with its feed's
 
 
 @dataclass(frozen=True)
@@ -99,8 +101,9 @@ def store_entry(
     the URL's key. Another guid with the same URL in the same source, such as a
     repost on Hacker News, is one more appearance of the item, with its own
     comments link. A known entry that changed only fills gaps, such as a missing
-    feed text: the rest of a later edit is ignored. Raises ValueError when the URL
-    is not an http(s) URL.
+    feed text: the rest of a later edit is ignored. One whose address and title
+    both changed fills none: its guid may be another article's now. Raises
+    ValueError when the URL is not an http(s) URL.
 
     A new item is hidden when `hide` names a rule: the source's filters
     (filters/rules.py), which never run again on a known item.
@@ -120,12 +123,12 @@ def store_entries(
     now: datetime,
     hide: Hide = lambda key, entry, now: None,
     listed_now: bool = False,
-) -> int:
+) -> Counter[Outcome]:
     """`store_entry` for each entry of one fetch, in the order given and in one
     transaction: a feed's 200 entries are one write to the disk, not 200. An
     entry whose URL is not an http(s) URL once normalized is skipped. Returns
-    how many were new."""
-    new = 0
+    how many had each outcome."""
+    outcomes = Counter[Outcome]()
     with transaction(connection):
         for entry in entries:
             try:
@@ -133,8 +136,8 @@ def store_entries(
             except ValueError:
                 # Raised before anything is written for the entry.
                 continue
-            new += stored.outcome is Outcome.NEW
-    return new
+            outcomes[stored.outcome] += 1
+    return outcomes
 
 
 def _store(
@@ -155,18 +158,21 @@ def _store(
         content=whole_characters(entry.content) if entry.content else entry.content,
     )
     key = url_key(entry.url)
-    content = compress(entry.content) if entry.content else None
     published_at = db_time(entry.published_at) if entry.published_at else None
     seen_at = db_time(now)
     media = entry.media
     media_row = (media.url, media.type, media.seconds) if media else (None,) * 3
     row = connection.execute(
-        "SELECT item_id FROM item_sources WHERE source_id = ? AND guid = ?",
-        (source_id, entry.guid),
+        "SELECT i.id, i.url_key != ? AND i.title != ?"
+        " FROM item_sources a JOIN items i ON i.id = a.item_id"
+        " WHERE a.source_id = ? AND a.guid = ?",
+        (key, entry.title, source_id, entry.guid),
     ).fetchone()
     if row:
-        [item_id] = row
+        [item_id, reused] = row
         outcome = Outcome.KNOWN
+        if reused:
+            return Stored(item_id, outcome)
         connection.execute(
             "UPDATE item_sources SET comments_url = coalesce(comments_url, ?)"
             " WHERE source_id = ? AND guid = ?",
@@ -241,15 +247,35 @@ def _store(
                 " WHERE id = ? AND media_url IS NULL",
                 (*media_row, item_id),
             )
-    if content is not None:
-        # A text already kept stays.
-        connection.execute(
-            "INSERT INTO item_texts (item_id, feed_content_z) VALUES (?, ?)"
-            " ON CONFLICT (item_id) DO UPDATE"
-            " SET feed_content_z = coalesce(feed_content_z, excluded.feed_content_z)",
-            (item_id, content),
-        )
+    if entry.content and _keep_feed_text(connection, item_id, entry.content):
+        outcome = Outcome.FILLED
     return Stored(item_id, outcome)
+
+
+def _keep_feed_text(connection: sqlite3.Connection, item_id: int, content: str) -> bool:
+    """Keeps the feed's text of an article without one, unless Keep article
+    text removed its text. One that was left without any text is then to be
+    extracted again, which happens once as the text is kept: True for it."""
+    [kept, title_only] = connection.execute(
+        "SELECT i.text_removed_at IS NOT NULL OR t.feed_content_z IS NOT NULL,"
+        " i.content_from IS 'none'"
+        " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id WHERE i.id = ?",
+        (item_id,),
+    ).fetchone()
+    if kept:
+        return False
+    connection.execute(
+        "INSERT INTO item_texts (item_id, feed_content_z) VALUES (?, ?)"
+        " ON CONFLICT (item_id) DO UPDATE SET feed_content_z = excluded.feed_content_z",
+        (item_id, compress(content)),
+    )
+    if title_only:
+        connection.execute(
+            "UPDATE items SET content_from = NULL, page_retry_at = NULL,"
+            " page_tries = 0 WHERE id = ?",
+            (item_id,),
+        )
+    return bool(title_only)
 
 
 def merge_item(connection: sqlite3.Connection, item_id: int, into: int) -> None:

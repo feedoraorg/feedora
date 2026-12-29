@@ -990,6 +990,13 @@ def test_new_articles_wake_the_extract_loop(world):
     # Once for the first fetch; the second stored nothing new.
     assert woken == [True]
 
+    # A title-only article whose feed gives its text now is no new one either.
+    world.db.execute("UPDATE items SET content_from = 'none'")
+    texts = POSTS.replace(b"</link>", b"</link><description>Text</description>")
+    world.clock.now = NOW + 3 * INTERVAL
+    world.run(Site({FEED_URL: [httpx2.Response(200, headers=XML, content=texts)]}))
+    assert woken == [True, True]
+
 
 # Sites that refuse feed readers
 
