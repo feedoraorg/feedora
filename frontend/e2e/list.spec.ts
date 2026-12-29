@@ -645,7 +645,9 @@ test("Mark all as read confirms the count, and Undo restores the rows", async ({
 	await page.route(/\/api\/items\/mark-(un)?read$/, (route) => {
 		const body = route.request().postDataJSON();
 		posts.push([new URL(route.request().url()).pathname, body]);
-		return route.fulfill({ json: { ids: body.ids ?? [1, 2, 4] } });
+		return route.fulfill({
+			json: { ids: body.ids ?? [1, 2, 4], read_at: "2026-11-03T10:00:00Z" },
+		});
 	});
 	await page.goto("/");
 	const unreadRows = list(page).getByRole("link", { name: /^Unread / });
@@ -670,7 +672,10 @@ test("Mark all as read confirms the count, and Undo restores the rows", async ({
 	});
 	await toast.getByRole("button", { name: "Undo" }).click();
 	await expect(unreadRows).toHaveCount(3);
-	expect(posts.at(-1)).toEqual(["/api/items/mark-unread", { ids: [1, 2, 4] }]);
+	expect(posts.at(-1)).toEqual([
+		"/api/items/mark-unread",
+		{ ids: [1, 2, 4], read_at: "2026-11-03T10:00:00Z" },
+	]);
 	// The dialog gave the focus back to the ⋯ menu's button.
 	await expect(
 		list(page).getByRole("button", { name: "List actions" }),

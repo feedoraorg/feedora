@@ -2,7 +2,13 @@
 
 import { readdirSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import type { Item, ItemRow, Source } from "../src/lib/apiTypes";
+import type {
+	Item,
+	ItemRow,
+	PickingChange,
+	PickingUndo,
+	Source,
+} from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { DEFAULT_SETTINGS, isStatus, serveStatus, status } from "./status";
 
@@ -144,23 +150,30 @@ async function serve(page: Page) {
 				},
 			}),
 	);
-	// Pick articles…'s Cancel: the picks as they were, then put back.
-	const putBack: unknown[] = [];
-	await page.route("/api/picks", (route) => {
-		if (route.request().method() === "GET")
-			return route.fulfill({
-				json: {
-					picks: picks().map(({ id }) => ({
-						id,
-						picked_at: `2026-11-03T10:0${id}:00Z`,
-					})),
-				},
-			});
-		const { picks: back } = route.request().postDataJSON();
-		putBack.push(...back);
-		const ids = back.map(({ id }: { id: number }) => id);
-		for (const found of items) found.picked = ids.includes(found.id);
-		return route.fulfill({ json: { ids } });
+	// Pick articles… reads the picks as they were; its Cancel sends what it
+	// changed.
+	const putBack: PickingChange[][] = [];
+	await page.route("/api/picks", (route) =>
+		route.fulfill({
+			json: {
+				picks: picks().map(({ id }) => ({
+					id,
+					picked_at: `2026-11-03T10:0${id}:00Z`,
+				})),
+			},
+		}),
+	);
+	await page.route("/api/picks/undo", (route) => {
+		const { changes } = route.request().postDataJSON() as PickingUndo;
+		putBack.push(changes);
+		for (const { id, picked, picked_at } of changes) {
+			const found = items.find((i) => i.id === id);
+			if (found?.picked === picked) found.picked = picked_at !== null;
+		}
+		const ids = picks().map(({ id }) => id);
+		return route.fulfill({
+			json: { ids: ids.filter((id) => changes.some((c) => c.id === id)) },
+		});
 	});
 	const restored: unknown[] = [];
 	await page.route("/api/items/clear-picks", (route) => {
@@ -427,7 +440,12 @@ test("Cancel, Back and Escape in Pick articles… put the picks back as they wer
 	await page.getByRole("button", { name: "Cancel" }).click();
 	await expect(page).toHaveURL("/digests");
 	await expect(form).toBeVisible();
-	expect(items.putBack).toEqual([{ id: 1, picked_at: "2026-11-03T10:01:00Z" }]);
+	expect(items.putBack).toEqual([
+		[
+			{ id: 2, picked: true, picked_at: null },
+			{ id: 1, picked: false, picked_at: "2026-11-03T10:01:00Z" },
+		],
+	]);
 	expect(items.map((i) => i.picked)).toEqual([true, false]);
 	await expect(form.getByRole("button", { name: /From/ })).toContainText(
 		"Picked (1)",
@@ -445,6 +463,30 @@ test("Cancel, Back and Escape in Pick articles… put the picks back as they wer
 		await expect(form).toBeVisible();
 		await expect.poll(() => items.map((i) => i.picked)).toEqual([true, false]);
 	}
+});
+
+test("Pick articles…' Cancel leaves the picks made elsewhere meanwhile", async ({
+	page,
+}) => {
+	const items = await serve(page);
+	await page.goto("/digests/pick");
+	const second = page.getByRole("checkbox", { name: "Article 2" });
+	await expect(second).toBeEnabled();
+	// Picked on another device since the view opened.
+	items[0].picked = true;
+	// With nothing ticked, Cancel sends nothing.
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await expect(page).toHaveURL("/digests");
+	expect(items.putBack).toEqual([]);
+
+	await page.goto("/digests/pick");
+	await expect(second).toBeEnabled();
+	items[0].picked = false;
+	await page.getByText("Article 2", { exact: true }).click();
+	await expect.poll(() => items[1].picked).toBe(true);
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await expect(page).toHaveURL("/digests");
+	expect(items.map((i) => i.picked)).toEqual([false, false]);
 });
 
 test("Pick articles… says when the picks can't be loaded, and tries again", async ({

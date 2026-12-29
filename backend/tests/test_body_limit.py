@@ -42,7 +42,19 @@ def test_a_body_over_the_limit_is_refused_without_a_session(
     [
         # As long as the route takes, in characters of 6 bytes each.
         ("/api/opml", {"opml": "\x01" * MAX_OPML_LENGTH}),
-        ("/api/items/mark-unread", {"ids": list(range(1, 200_000))}),
+        (
+            "/api/items/mark-unread",
+            {"ids": list(range(1, 200_000)), "read_at": "2026-11-01T09:00:00Z"},
+        ),
+        (
+            "/api/items/restore-picks",
+            {
+                "picks": [
+                    {"id": n, "picked_at": "2026-11-01T09:00:00Z"}
+                    for n in range(1, 25_000)
+                ]
+            },
+        ),
         (
             "/api/items/1/translation",
             {"device": {"text_hash": None, "title": "", "runs": ["a" * 1_500_000]}},

@@ -133,7 +133,10 @@ test("reading an article changes its row, the article and the counts", async () 
 		status.json.unread.stream,
 		status.json.unread.sources[0].count,
 	]).toEqual([29, 29]);
-	await call(demo, "POST", "/api/items/mark-unread", { ids: [8, 7] });
+	await call(demo, "POST", "/api/items/mark-unread", {
+		ids: [8, 7],
+		read_at: "2026-11-03T10:00:00Z",
+	});
 	expect((await call(demo, "GET", "/api/status")).json.unread.stream).toBe(31);
 });
 

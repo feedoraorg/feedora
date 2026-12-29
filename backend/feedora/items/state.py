@@ -14,12 +14,12 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
     StrictBool,
-    field_validator,
     model_validator,
 )
 
@@ -35,14 +35,22 @@ from feedora.items.storage import check_item
 router = APIRouter()
 # A longer stay sends several beacons: the timer pauses after 60 s without input.
 MAX_READING_SECONDS = 24 * 60 * 60
-# Undo of Clear picks: no pick is older than the app, and one request stays
-# short for the writer.
-EARLIEST_PICK = datetime(2020, 1, 1, tzinfo=UTC)
-MAX_PICKS = 10_000
+# No state is older than the app: a time an Undo gives back is after this.
+EARLIEST = datetime(2020, 1, 1, tzinfo=UTC)
 # Marking an article read again keeps the first time but takes the stronger
 # `read_via`: an opened article is a ranking signal, and an article marked read by
 # hand stays read when Mark all as read is undone.
 _READ_VIA_STRENGTH = {"bulk": 0, "cluster": 0, "manual": 1, "open": 2}
+
+
+def _since_the_app(value: datetime) -> datetime:
+    # Year 1 at +01:00 has no UTC time to store.
+    if value < EARLIEST:
+        raise ValueError("a time before Feedora")
+    return value
+
+
+StateTime = Annotated[AwareDatetime, AfterValidator(_since_the_app)]
 
 
 class StateChange(BaseModel):
@@ -92,8 +100,9 @@ class MarkRead(BaseModel):
 class MarkUnread(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # The ids Mark all as read returned.
+    # As Mark all as read returned them.
     ids: list[RowId]
+    read_at: StateTime
 
 
 class MarkedItems(BaseModel):
@@ -101,27 +110,40 @@ class MarkedItems(BaseModel):
     ids: list[int]
 
 
+class MarkedRead(MarkedItems):
+    # When it marked them: its Undo gives it back, to touch nothing else.
+    read_at: AwareDatetime
+
+
 class Pick(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: RowId
     # As Clear picks returned it.
-    picked_at: AwareDatetime
-
-    @field_validator("picked_at")
-    @classmethod
-    def _after_any_pick(cls, value: datetime) -> datetime:
-        # Year 1 at +01:00 has no UTC time to store.
-        if value < EARLIEST_PICK:
-            raise ValueError("picked_at: before any pick")
-        return value
+    picked_at: StateTime
 
 
 class Picks(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # Ascending by id.
-    picks: Annotated[list[Pick], Field(max_length=MAX_PICKS)]
+    picks: list[Pick]
+
+
+class PickingChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: RowId
+    # As the picking view left it: changed since, it stays.
+    picked: StrictBool
+    # When it was picked before; null for not picked.
+    picked_at: StateTime | None
+
+
+class PickingUndo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    changes: list[PickingChange]
 
 
 class ReadingTime(BaseModel):
@@ -283,9 +305,10 @@ async def mark_read(
     body: MarkRead,
     request: Request,
     session: SignedIn,
-) -> MarkedItems:
+) -> MarkedRead:
     """Mark all as read: every unread article of the view that arrived up to
-    the `up_to` marker. Returns the ids it marked, for Undo."""
+    the `up_to` marker. Returns the ids it marked and when, for Undo."""
+    now = datetime.now(UTC).replace(microsecond=0)
     db = request.app.state.db.writer
     scope = check_view(db, session.user_id, body.view, body.id)
     seen_at, last = decode_key(body.up_to, "up_to")
@@ -295,7 +318,7 @@ async def mark_read(
         **scope.bound(),
         "seen_at": seen_at,
         "last": last,
-        "at": db_time(datetime.now(UTC)),
+        "at": db_time(now),
     }
     # Only fixed fragments are joined into the SQL; values are bound.
     with transaction(db):
@@ -315,7 +338,7 @@ async def mark_read(
             " RETURNING item_id",
             params,
         ).fetchall()
-    return MarkedItems(ids=sorted(item_id for [item_id] in rows))
+    return MarkedRead(ids=sorted(item_id for [item_id] in rows), read_at=now)
 
 
 @router.post("/items/mark-unread", max_body_size=LARGE_BODY_BYTES)
@@ -325,15 +348,16 @@ async def mark_unread(
     session: SignedIn,
 ) -> MarkedItems:
     """Undo of Mark all as read: the given articles become unread again, unless
-    read since in another way, such as opened. Returns the ids it changed."""
+    read since in another way, such as opened, or marked by another Mark all
+    as read. Returns the ids it changed."""
     db = request.app.state.db.writer
     with transaction(db):
         rows = db.execute(
             "UPDATE item_state SET read_at = NULL, read_via = NULL"
-            " WHERE user_id = ? AND read_via = 'bulk'"
+            " WHERE user_id = ? AND read_via = 'bulk' AND read_at = ?"
             " AND item_id IN (SELECT value FROM json_each(?))"
             " RETURNING item_id",
-            (session.user_id, json.dumps(body.ids)),
+            (session.user_id, db_time(body.read_at), json.dumps(body.ids)),
         ).fetchall()
     return MarkedItems(ids=sorted(item_id for [item_id] in rows))
 
@@ -367,7 +391,7 @@ async def get_picks(
     session: SignedIn,
 ) -> Picks:
     """The articles picked, each with its pick time: how Pick articles…
-    found them, which its Cancel puts back (set_picks)."""
+    found them, which its Cancel puts back (undo_picking)."""
     rows = request.app.state.db.reader.execute(
         "SELECT item_id, picked_at FROM item_state"
         " WHERE user_id = ? AND picked_at IS NOT NULL ORDER BY item_id",
@@ -376,26 +400,41 @@ async def get_picks(
     return Picks(picks=[Pick(id=i, picked_at=at) for i, at in rows])
 
 
-@router.put("/picks")
-async def set_picks(
-    body: Picks,
+@router.post("/picks/undo")
+async def undo_picking(
+    body: PickingUndo,
     request: Request,
     session: SignedIn,
 ) -> MarkedItems:
-    """Cancel in Pick articles…: Picked holds these articles again, each at
-    its own time (a time ahead of now is now), and no others. Returns the
-    ids picked."""
+    """Cancel in Pick articles…: each article it ticked or unticked is as it
+    was before, at its own time (a time ahead of now is now), unless changed
+    since elsewhere. Returns those of them that are picked now."""
     db = request.app.state.db.writer
+    now = datetime.now(UTC)
+    changes = json.dumps(
+        [
+            (c.id, c.picked, c.picked_at and db_time(min(c.picked_at, now)))
+            for c in body.changes
+        ]
+    )
     with transaction(db):
         db.execute(
-            "UPDATE item_state SET picked_at = NULL"
-            " WHERE user_id = ? AND picked_at IS NOT NULL",
-            (session.user_id,),
+            "UPDATE item_state SET picked_at = c.value ->> 2 FROM json_each(?) c"
+            " WHERE user_id = ? AND item_id = c.value ->> 0"
+            " AND (picked_at IS NOT NULL) = c.value ->> 1",
+            (changes, session.user_id),
         )
-        return _pick_again(db, session.user_id, body.picks)
+        rows = db.execute(
+            "SELECT item_id FROM item_state WHERE user_id = ?"
+            " AND picked_at IS NOT NULL"
+            " AND item_id IN (SELECT value ->> 0 FROM json_each(?))"
+            " ORDER BY item_id",
+            (session.user_id, changes),
+        ).fetchall()
+    return MarkedItems(ids=[item_id for [item_id] in rows])
 
 
-@router.post("/items/restore-picks")
+@router.post("/items/restore-picks", max_body_size=LARGE_BODY_BYTES)
 async def restore_picks(
     body: Picks,
     request: Request,
@@ -405,26 +444,20 @@ async def restore_picks(
     Picked keeps its order, unless it was picked again meanwhile; a time
     ahead of now is now. Returns the ids picked again."""
     db = request.app.state.db.writer
-    with transaction(db):
-        return _pick_again(db, session.user_id, body.picks)
-
-
-def _pick_again(db: sqlite3.Connection, user_id: int, picks: list[Pick]) -> MarkedItems:
-    """Picks the articles that aren't picked, each at its own time."""
     now = datetime.now(UTC)
-    picked = [
-        row[0]
-        for pick in picks
-        for row in db.execute(
+    picks = json.dumps([(p.id, db_time(min(p.picked_at, now))) for p in body.picks])
+    with transaction(db):
+        rows = db.execute(
             "INSERT INTO item_state (user_id, item_id, picked_at)"
-            " SELECT ?, id, ? FROM items WHERE id = ?"
-            " ON CONFLICT (user_id, item_id) DO UPDATE"
+            " SELECT ?, i.id, p.value ->> 1"
+            " FROM json_each(?) p JOIN items i ON i.id = p.value ->> 0"
+            # Never empty: without it ON CONFLICT reads as a join's.
+            " WHERE true ON CONFLICT (user_id, item_id) DO UPDATE"
             " SET picked_at = excluded.picked_at WHERE picked_at IS NULL"
             " RETURNING item_id",
-            (user_id, db_time(min(pick.picked_at, now)), pick.id),
+            (session.user_id, picks),
         ).fetchall()
-    ]
-    return MarkedItems(ids=sorted(picked))
+    return MarkedItems(ids=sorted(item_id for [item_id] in rows))
 
 
 @router.post("/items/{item_id}/reading-time", status_code=204)

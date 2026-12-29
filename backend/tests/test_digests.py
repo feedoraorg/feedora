@@ -664,9 +664,9 @@ def test_mark_these_as_read_marks_the_digest_s_unread_articles(app, run, asgi_ge
     # b with a, the rest of its story, and c; d was read already. Undo's
     # `bulk`, as Mark all as read.
     story = [ids["a"], ids["b"], ids["c"]]
-    assert json.loads(marked.body) == {"ids": sorted(story)}
+    assert json.loads(marked.body)["ids"] == sorted(story)
     assert sorted(via) == sorted((item, "bulk") for item in story)
-    assert after[1]["unread"] == 0 and json.loads(again.body) == {"ids": []}
+    assert after[1]["unread"] == 0 and json.loads(again.body)["ids"] == []
     assert missing == 404
 
 
@@ -699,7 +699,7 @@ def test_mark_these_as_read_reads_whole_stories_and_undo_gives_them_back(
             "/api/items/mark-unread",
             {**headers, "content-type": "application/json"},
             method="POST",
-            content=json.dumps({"ids": json.loads(marked.body)["ids"]}).encode(),
+            content=marked.body,
         )
         unread = db.execute(
             "SELECT i.id FROM items i LEFT JOIN item_state s ON s.item_id = i.id"
@@ -710,7 +710,7 @@ def test_mark_these_as_read_reads_whole_stories_and_undo_gives_them_back(
     (covered, other, hidden, opened), digest, marked, undone, unread = run(body)
     assert digest["items"] == [covered]
     # The story's other visible articles go with it; the hidden one doesn't.
-    assert json.loads(marked.body) == {"ids": sorted([covered, other, opened])}
+    assert json.loads(marked.body)["ids"] == sorted([covered, other, opened])
     assert json.loads(undone.body) == {"ids": sorted([covered, other])}
     assert unread == [(covered,), (other,), (hidden,)]
 
@@ -1053,7 +1053,8 @@ def test_a_picked_digest_takes_the_picks_read_or_not_and_empties_them(
             "SELECT item_id FROM item_state WHERE read_at IS NOT NULL"
         ).fetchone()[0]
         # b and a are one story: b, the best, is told, and a goes with it.
-        # d is picked in the very second the digest starts.
+        # d is picked in the very second the digest starts; the
+        # read one, unpicked and picked again meanwhile, is for the next digest.
         now = db_time(datetime.now(UTC))
         for item_id, at in (
             (ids["d"], now),
@@ -1073,8 +1074,11 @@ def test_a_picked_digest_takes_the_picks_read_or_not_and_empties_them(
         def picking(request):
             db.execute(
                 "INSERT INTO item_state (user_id, item_id, picked_at)"
-                " VALUES (1, ?, '2999-01-01T00:00:00Z') ON CONFLICT DO NOTHING",
-                (ids["c"],),
+                " VALUES (1, ?, ?) ON CONFLICT DO NOTHING",
+                (ids["c"], now),
+            )
+            db.execute(
+                "UPDATE item_state SET picked_at = ? WHERE item_id = ?", (now, read)
             )
             return answer(request)
 
@@ -1094,8 +1098,8 @@ def test_a_picked_digest_takes_the_picks_read_or_not_and_empties_them(
     digest = written[-1][1]["digest"]
     assert digest["scope"] == {"view": "picked", "id": None, "name": ""}
     assert sorted(digest["items"]) == sorted([ids["b"], ids["d"], read])
-    assert left == [(ids["c"],)]
-    assert status[1]["picked"] == 1
+    assert sorted(left) == sorted([(ids["c"],), (read,)])
+    assert status[1]["picked"] == 2
 
 
 def test_a_picked_digest_takes_no_id(app, run, asgi_get):
@@ -1305,7 +1309,7 @@ def test_a_digest_of_two_themes_or_more_is_stored_and_read_by_theme(app, run, as
     ]
     assert rows == [(1, "Budget", topics[1]), (2, "Climat", topics[0])]
     # Mark this theme read: only its stories.
-    assert marked == {"ids": sorted(ids[:3])}
+    assert marked["ids"] == sorted(ids[:3])
 
 
 def test_a_themed_digest_holds_the_best_100_stories_too(app, run, asgi_get):

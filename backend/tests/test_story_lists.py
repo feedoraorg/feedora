@@ -368,7 +368,7 @@ def test_undo_and_opening_again_leave_an_opened_story_read(run, app, asgi_get):
                 {"view": "stream", "up_to": encode_key(db_time(hours(9)), 99)}
             ).encode(),
         )
-        marked = json.loads(reply.body)["ids"]
+        marked = reply.body
         await put_state(
             app, asgi_get, headers, first, {"read": True, "read_via": "open"}
         )
@@ -377,7 +377,7 @@ def test_undo_and_opening_again_leave_an_opened_story_read(run, app, asgi_get):
             "/api/items/mark-unread",
             {**headers, "content-type": "application/json"},
             method="POST",
-            content=json.dumps({"ids": marked}).encode(),
+            content=marked,
         )
         after_undo = states(db)
         # Marked unread on purpose, a member stays so when the story is opened

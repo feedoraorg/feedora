@@ -484,10 +484,16 @@ export type MarkRead = {
 
 export type MarkUnread = {
 	ids: number[];
+	read_at: string;
 };
 
 export type MarkedItems = {
 	ids: number[];
+};
+
+export type MarkedRead = {
+	ids: number[];
+	read_at: string;
 };
 
 export type MaxAge = {
@@ -642,6 +648,16 @@ export type Pasted = {
 export type Pick = {
 	id: number;
 	picked_at: string;
+};
+
+export type PickingChange = {
+	id: number;
+	picked: boolean;
+	picked_at: string | null;
+};
+
+export type PickingUndo = {
+	changes: PickingChange[];
 };
 
 export type Picks = {
@@ -1372,7 +1388,7 @@ export interface paths {
 			path: never;
 			query: never;
 			body: MarkRead;
-			response: MarkedItems;
+			response: MarkedRead;
 		};
 	};
 	"/api/items/mark-unread": {
@@ -1398,10 +1414,12 @@ export interface paths {
 			body: never;
 			response: Picks;
 		};
-		put: {
+	};
+	"/api/picks/undo": {
+		post: {
 			path: never;
 			query: never;
-			body: Picks;
+			body: PickingUndo;
 			response: MarkedItems;
 		};
 	};
@@ -2291,7 +2309,7 @@ export interface paths {
 				theme?: number | null;
 			};
 			body: never;
-			response: MarkedItems;
+			response: MarkedRead;
 		};
 	};
 	"/api/digests/{digest_id}/episodes/{number}/audio/estimate": {

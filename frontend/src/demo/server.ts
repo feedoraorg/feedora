@@ -176,7 +176,7 @@ export class DemoServer {
 				return row !== undefined && !this.marks.apply(row).read;
 			});
 			this.marks.setRead(ids, true);
-			return json({ ids });
+			return json({ ids, read_at: new Date().toISOString() });
 		}
 		if (verb === "POST" && path === "/api/items/mark-unread") {
 			const { ids } = body as MarkUnread;

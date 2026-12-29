@@ -227,7 +227,7 @@ def test_mark_all_as_read_marks_the_saved_views_unread_matches_up_to_the_marker(
         return (match, other, later), marked, unread
 
     (match, other, later), marked, unread = run(body)
-    assert marked == (200, {"ids": [match]})
+    assert (marked[0], marked[1]["ids"]) == (200, [match])
     assert unread == [later, other]
 
 

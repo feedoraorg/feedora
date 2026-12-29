@@ -354,7 +354,7 @@ def test_mark_all_read_marks_the_unread_articles_up_to_the_marker(run, app, asgi
 
     items, (status, answer), read = run(body)
     assert status == 200
-    assert answer == {"ids": [items[0], items[2], items[3]]}
+    assert answer["ids"] == [items[0], items[2], items[3]]
     assert read == {
         items[0]: "bulk",
         items[1]: "open",
@@ -375,7 +375,7 @@ def test_mark_all_read_leaves_hidden_articles_alone(run, app, asgi_get):
         return shown, reply, read_items(db)
 
     shown, (status, answer), read = run(body)
-    assert (status, answer) == (200, {"ids": [shown]})
+    assert (status, answer["ids"]) == (200, [shown])
     assert read == {shown: "bulk"}
 
 
@@ -392,7 +392,7 @@ def test_mark_all_read_in_a_source_leaves_other_sources_unread(run, app, asgi_ge
         return [mine, shared], reply, read_items(db)
 
     mine, (_, answer), read = run(body)
-    assert answer == {"ids": mine}
+    assert answer["ids"] == mine
     assert sorted(read) == mine
 
 
@@ -413,7 +413,7 @@ def test_mark_all_read_in_starred_marks_what_arrived_up_to_the_marker(
         return items, reply, read_items(db)
 
     items, (_, answer), read = run(body)
-    assert answer == {"ids": [items[0], items[2], items[3]]}
+    assert answer["ids"] == [items[0], items[2], items[3]]
     assert read == dict.fromkeys(answer["ids"], "bulk")
 
 
@@ -437,7 +437,8 @@ def test_mark_all_read_with_nothing_unread_marks_nothing(run, app, asgi_get):
             app, asgi_get, headers, view="stream", up_to=marker(db, item_id)
         )
 
-    assert run(body) == (200, {"ids": []})
+    status, answer = run(body)
+    assert (status, answer["ids"]) == (200, [])
 
 
 @pytest.mark.parametrize(
@@ -495,15 +496,38 @@ def test_undo_marks_unread_what_mark_all_read_marked(run, app, asgi_get):
             headers,
             "POST",
             "/api/items/mark-unread",
-            {"ids": [*marked["ids"], items[0], 999]},
+            {**marked, "ids": [*marked["ids"], items[0], 999]},
         )
         return items, marked, undo, read_items(db)
 
     items, marked, (status, answer), read = run(body)
-    assert marked == {"ids": items[1:]}
+    assert marked["ids"] == items[1:]
     assert status == 200
     assert answer == {"ids": items[2:]}
     assert read == {items[0]: "manual", items[1]: "open"}
+
+
+def test_undo_leaves_what_another_mark_all_as_read_marked(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db)
+        items = [add_item(db, source, n) for n in range(1, 3)]
+        up_to = marker(db, items[-1])
+        _, marked = await mark_read(app, asgi_get, headers, view="stream", up_to=up_to)
+        # The first is unread again, then marked with others on another device.
+        db.execute(
+            "UPDATE item_state SET read_at = '2026-11-02T08:00:00Z' WHERE item_id = ?",
+            (items[0],),
+        )
+        path = "/api/items/mark-unread"
+        undo = await send(app, asgi_get, headers, "POST", path, marked)
+        without = {"ids": marked["ids"]}
+        untimed = await send(app, asgi_get, headers, "POST", path, without)
+        return items, undo, untimed[0], read_items(db)
+
+    items, undo, untimed, read = run(body)
+    assert undo == (200, {"ids": [items[1]]})
+    assert untimed == 422
+    assert read == {items[0]: "bulk"}
 
 
 # Reading time
@@ -714,7 +738,9 @@ def test_cancel_of_pick_articles_puts_the_picks_back_as_they_were(run, app, asgi
             [(items[0], "2026-11-01T09:00:00Z"), (items[1], "2026-11-01T09:05:00Z")],
         )
         found = await send(app, asgi_get, headers, "GET", "/api/picks", None)
-        # Pick articles… unticks one and ticks two others.
+        # Pick articles… unticks the first, unticks and ticks the second, and
+        # ticks the third and the fifth. Meanwhile, on another device, the
+        # fourth is picked and the fifth unpicked.
         db.execute(
             "UPDATE item_state SET picked_at = NULL WHERE item_id = ?", (items[0],)
         )
@@ -722,17 +748,20 @@ def test_cancel_of_pick_articles_puts_the_picks_back_as_they_were(run, app, asgi
             "INSERT INTO item_state (user_id, item_id, picked_at)"
             " VALUES (1, ?, '2026-11-02T08:00:00Z') ON CONFLICT (user_id, item_id)"
             " DO UPDATE SET picked_at = excluded.picked_at",
-            [(items[2],), (items[3],)],
+            [(items[1],), (items[2],), (items[3],)],
         )
-        picks = [
-            *found[1]["picks"],
-            # A time ahead of now is taken as now; a gone article is left out.
-            {"id": items[4], "picked_at": "2999-01-01T00:00:00Z"},
-            {"id": 999_999, "picked_at": "2026-11-01T09:00:00Z"},
+        nine, five_past = (pick["picked_at"] for pick in found[1]["picks"])
+        changes = [
+            {"id": items[0], "picked": False, "picked_at": nine},
+            {"id": items[1], "picked": True, "picked_at": five_past},
+            {"id": items[2], "picked": True, "picked_at": None},
+            {"id": items[4], "picked": True, "picked_at": "2026-11-01T09:10:00Z"},
+            {"id": 999_999, "picked": False, "picked_at": nine},
         ]
-        reply = await send(
-            app, asgi_get, headers, "PUT", "/api/picks", {"picks": picks}
-        )
+        path = "/api/picks/undo"
+        reply = await send(app, asgi_get, headers, "POST", path, {"changes": changes})
+        # Its answer lost, it is sent again.
+        again = await send(app, asgi_get, headers, "POST", path, {"changes": changes})
         times = db.execute(
             "SELECT item_id, picked_at FROM item_state"
             " WHERE user_id = 1 AND picked_at IS NOT NULL ORDER BY item_id"
@@ -742,9 +771,9 @@ def test_cancel_of_pick_articles_puts_the_picks_back_as_they_were(run, app, asgi
             " WHERE user_id = ? AND picked_at IS NOT NULL",
             (other,),
         ).fetchall()
-        return items, found, reply, times, others
+        return items, found, (reply, again), times, others
 
-    items, found, reply, times, others = run(body)
+    items, found, replies, times, others = run(body)
     assert found == (
         200,
         {
@@ -754,11 +783,59 @@ def test_cancel_of_pick_articles_puts_the_picks_back_as_they_were(run, app, asgi
             ]
         },
     )
-    assert reply == (200, {"ids": [items[0], items[1], items[4]]})
-    assert times[:2] == [
+    assert replies == ((200, {"ids": items[:2]}),) * 2
+    assert times == [
         (items[0], "2026-11-01T09:00:00Z"),
         (items[1], "2026-11-01T09:05:00Z"),
+        (items[3], "2026-11-02T08:00:00Z"),
     ]
-    assert times[2][0] == items[4] and times[2][1] < "2999"
     # Another user's picks are theirs.
     assert others == [(items[2],)]
+
+
+def test_a_pick_put_back_is_never_ahead_of_now(run, app, asgi_get):
+    async def body(db, headers):
+        item_id = add_item(db, add_source(db), 1)
+        db.execute(
+            "INSERT INTO item_state (user_id, item_id) VALUES (1, ?)", (item_id,)
+        )
+        change = {"id": item_id, "picked": False, "picked_at": "2999-01-01T00:00:00Z"}
+        await send(
+            app, asgi_get, headers, "POST", "/api/picks/undo", {"changes": [change]}
+        )
+        return db.execute("SELECT picked_at FROM item_state").fetchone()[0]
+
+    assert "2026" < run(body) < "2999"
+
+
+def test_clear_picks_and_its_undo_take_any_number_of_picks(run, app, asgi_get):
+    count = 10_001
+
+    async def body(db, headers):
+        source = add_source(db)
+        first = add_item(db, source, 1)
+        db.execute(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n"
+            f" WHERE i < {count - 1})"
+            " INSERT INTO items (url, url_key, title, first_seen_at, listed_at)"
+            " SELECT 'https://e.org/' || i, 'e.org/' || i, 't', first_seen_at,"
+            " listed_at FROM n, items WHERE id = ?",
+            (first,),
+        )
+        db.execute(
+            "INSERT INTO item_state (user_id, item_id, picked_at)"
+            " SELECT 1, id, '2026-11-01T09:00:00Z' FROM items"
+        )
+        found = await send(app, asgi_get, headers, "GET", "/api/picks", None)
+        cleared = await send(
+            app, asgi_get, headers, "POST", "/api/items/clear-picks", {}
+        )
+        restored = await send(
+            app, asgi_get, headers, "POST", "/api/items/restore-picks", cleared[1]
+        )
+        return found, cleared, restored
+
+    found, cleared, restored = run(body)
+    assert found == cleared
+    assert found[0] == 200 and len(found[1]["picks"]) == count
+    assert restored[0] == 200 and len(restored[1]["ids"]) == count

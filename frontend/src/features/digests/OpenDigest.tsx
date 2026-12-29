@@ -6,7 +6,7 @@ import { useLocale } from "react-aria-components";
 import type { FocusMode } from "../../app/focusMode";
 import { goBack, keepScroll, keptScroll } from "../../app/router";
 import { api } from "../../lib/api";
-import type { Digest } from "../../lib/apiTypes";
+import type { Digest, MarkedRead } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";
 import { plural, t } from "../../lib/i18n";
 import { PHONE, useMediaQuery } from "../../lib/media";
@@ -87,8 +87,8 @@ export function OpenDigest({
 		void queryClient.invalidateQueries({ queryKey: DIGESTS_KEY });
 	};
 	const undo = useMutation({
-		mutationFn: (ids: number[]) =>
-			api("post", "/api/items/mark-unread", { body: { ids } }),
+		mutationFn: (marked: MarkedRead) =>
+			api("post", "/api/items/mark-unread", { body: marked }),
 		onSuccess: ({ ids }) => marked(ids, false),
 		onError: (error) => toastFailure(error, t("list.markAll.undoFailed")),
 	});
@@ -99,12 +99,13 @@ export function OpenDigest({
 				path: { digest_id: id },
 				query: { theme },
 			}),
-		onSuccess: ({ ids }, theme) => {
+		onSuccess: (marking, theme) => {
+			const { ids } = marking;
 			marked(ids, true, theme === undefined);
 			if (theme === undefined) more.current?.focus();
 			if (ids.length === 0) return showToast(t("list.markAll.none"));
 			showToast(plural("list.markAll.done", ids.length), {
-				onUndo: () => undo.mutate(ids),
+				onUndo: () => undo.mutate(marking),
 			});
 		},
 		onError: (error) => toastFailure(error, t("list.markAll.failed")),

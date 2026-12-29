@@ -11,7 +11,7 @@ import type { ListView } from "../../app/boot";
 import { isMarkView } from "../../app/boot";
 import { onRequestError } from "../../app/queryClient";
 import { ApiError, api } from "../../lib/api";
-import type { Picks } from "../../lib/apiTypes";
+import type { PickingChange, Picks } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useEscape, useShortcut } from "../../lib/shortcuts";
 import { timeAgo } from "../../lib/time";
@@ -74,9 +74,9 @@ export function PickingView({
 	const changeState = useChangeState();
 	const queryClient = useQueryClient();
 	// The picks as they were, with their times, and the articles ticked or
-	// unticked since: Cancel's to put back.
+	// unticked since, as left and as they were: Cancel's to put back.
 	const [found, setFound] = useState<Picks | null>(null);
-	const ticked = useRef(new Set<number>());
+	const ticked = useRef(new Map<number, PickingChange>());
 	// Why the picks couldn't be loaded, until Try again asks once more.
 	const [loadError, setLoadError] = useState<string | null>(null);
 	useEffect(() => {
@@ -99,12 +99,14 @@ export function PickingView({
 	const [isCancelling, setCancelling] = useState(false);
 	// Left by Done or Cancel: anything else, such as Back, cancels.
 	const isLeft = useRef(false);
-	const putBack = async (picks: Picks) => {
+	const putBack = async () => {
 		// After the ticks still on their way, which would pick again.
 		await ticksSent(queryClient);
-		const { ids } = await api("put", "/api/picks", { body: picks });
+		const { ids } = await api("post", "/api/picks/undo", {
+			body: { changes: [...ticked.current.values()] },
+		});
 		const picked = new Set(ids);
-		const changed = [...ticked.current];
+		const changed = [...ticked.current.keys()];
 		patchItems(
 			queryClient,
 			changed.filter((id) => picked.has(id)),
@@ -119,15 +121,15 @@ export function PickingView({
 	};
 	const cancel = async () => {
 		if (isCancelling) return;
-		// Nothing could be ticked yet: nothing to put back.
-		if (!found) {
+		// Nothing to put back.
+		if (ticked.current.size === 0) {
 			isLeft.current = true;
 			onCancel();
 			return;
 		}
 		setCancelling(true);
 		try {
-			await putBack(found);
+			await putBack();
 			isLeft.current = true;
 			onCancel();
 		} catch (error) {
@@ -143,13 +145,29 @@ export function PickingView({
 	// Back, or another view opened: Cancel, once the view is gone.
 	const leaving = useRef(() => {});
 	leaving.current = () => {
-		if (isLeft.current || !found || ticked.current.size === 0) return;
-		putBack(found).catch((error) => {
+		if (isLeft.current || ticked.current.size === 0) return;
+		putBack().catch((error) => {
 			onRequestError(error);
 			toastFailure(error, t("item.changeFailed"));
 		});
 	};
 	useEffect(() => () => leaving.current(), []);
+	const tick = (id: number, picked: boolean) => {
+		const before = ticked.current.get(id);
+		// Its first tick here says what it was; picked since the view opened,
+		// it has no time known here.
+		const at = found?.picks.find((pick) => pick.id === id)?.picked_at;
+		ticked.current.set(id, {
+			id,
+			picked,
+			picked_at: before
+				? before.picked_at
+				: picked
+					? null
+					: (at ?? new Date().toISOString()),
+		});
+		changeState(id, { picked });
+	};
 	const list = useRef<HTMLOListElement>(null);
 	const end = useRef<HTMLDivElement>(null);
 	const pane = useRef<HTMLDivElement>(null);
@@ -271,10 +289,7 @@ export function PickingView({
 									// Once the picks as they were are known, until Cancel.
 									isDisabled={!found || isCancelling}
 									// A PUT each, rolled back on failure (useChangeState).
-									onChange={(picked) => {
-										ticked.current.add(item.id);
-										changeState(item.id, { picked });
-									}}
+									onChange={(picked) => tick(item.id, picked)}
 								>
 									<span className={styles.title} dir="auto">
 										{item.title}

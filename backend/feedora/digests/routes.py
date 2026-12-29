@@ -48,7 +48,7 @@ from feedora.items.listing import (
     sources_of,
     story_others_of,
 )
-from feedora.items.state import MarkedItems
+from feedora.items.state import MarkedRead
 
 router = APIRouter(prefix="/digests")
 
@@ -211,8 +211,8 @@ async def write_digest(
     db = state.db.writer
     target, setting = read_target(db, state.secrets, DIGEST_SECTIONS.model)
     language = output_language(db, session.user_id)
-    # Picks made from now on stay for the next digest.
-    started = db_time(datetime.now(UTC))
+    # Picks made or made again from now on stay for the next digest.
+    picks = _picks(db, session.user_id) if asked.view == "picked" else {}
     _, digest = _prepared(
         db, state.embeddings, session.user_id, asked.view, asked.id, setting, language
     )
@@ -227,7 +227,7 @@ async def write_digest(
         usage: Usage, text: str, whole: bool, named: Mapping[int, str]
     ) -> DigestDone:
         stored = _store(
-            db, session.user_id, asked, language, digest, usage, text, started, named
+            db, session.user_id, asked, language, digest, usage, text, picks, named
         )
         if whole:
             learn(db, setting, OUTPUT_TASK, digest.words, usage)
@@ -292,12 +292,13 @@ async def mark_digest_read(
     request: Request,
     session: SignedIn,
     theme: Annotated[int | None, Query(ge=1, le=MOST_THEMES)] = None,
-) -> MarkedItems:
+) -> MarkedRead:
     """Mark these as read: the digest's unread, visible articles, or those of
     its `theme`, and the other unread, visible articles of their stories,
     since a digest covers one article a story and reading a row reads its
     story. Marked as Mark all as read marks them (`bulk`), so that its Undo
-    applies. Returns the ids it marked."""
+    applies. Returns the ids it marked and when."""
+    now = datetime.now(UTC).replace(microsecond=0)
     db = request.app.state.db.writer
     _digest(db, session.user_id, digest_id)
     with transaction(db):
@@ -321,10 +322,10 @@ async def mark_digest_read(
                 "user": session.user_id,
                 "digest": digest_id,
                 "theme": theme,
-                "at": db_time(datetime.now(UTC)),
+                "at": db_time(now),
             },
         ).fetchall()
-    return MarkedItems(ids=sorted(item_id for [item_id] in rows))
+    return MarkedRead(ids=sorted(item_id for [item_id] in rows), read_at=now)
 
 
 @router.delete("/{digest_id}", status_code=204)
@@ -414,14 +415,14 @@ def _store(
     digest: DigestPlan,
     usage: Usage,
     text: str,
-    started: str,
+    picks: Mapping[int, str],
     named: Mapping[int, str],
 ) -> Digest:
     """Stored with the model that answered, set once the call ended, and the
     articles it covers that weren't deleted while it was written. A digest of
-    the picked articles unpicks those it covers that were picked before it
-    `started`. Its themes take the names the naming call gave them, by
-    number."""
+    the picked articles unpicks those it covers of the `picks` it started
+    with, unless picked again since. Its themes take the names the naming call
+    gave them, by number."""
     assert usage.model is not None
     with transaction(db):
         [digest_id] = db.execute(
@@ -479,17 +480,29 @@ def _store(
         )
         if asked.view == "picked":
             # Its stories' other picked articles too, so the next digest
-            # doesn't tell a story again. Times are to the second: a pick of
-            # the same second as the start is taken as before it.
+            # doesn't tell a story again.
             db.execute(
                 "UPDATE item_state SET picked_at = NULL WHERE user_id = ?"
-                " AND picked_at <= ? AND item_id IN (SELECT m.id FROM items i"
+                " AND (item_id, picked_at) IN"
+                " (SELECT value ->> 0, value ->> 1 FROM json_each(?))"
+                " AND item_id IN (SELECT m.id FROM items i"
                 " JOIN items m ON coalesce(m.cluster_id, m.id)"
                 " = coalesce(i.cluster_id, i.id)"
                 " WHERE i.id IN (SELECT value FROM json_each(?)))",
-                (user_id, started, json.dumps(sorted(covered))),
+                (user_id, json.dumps([*picks.items()]), json.dumps(sorted(covered))),
             )
     return _digest(db, user_id, digest_id)
+
+
+def _picks(db: sqlite3.Connection, user_id: int) -> dict[int, str]:
+    """The articles picked, each with its pick time."""
+    return dict(
+        db.execute(
+            "SELECT item_id, picked_at FROM item_state"
+            " WHERE user_id = ? AND picked_at IS NOT NULL",
+            (user_id,),
+        )
+    )
 
 
 def scope_name(db: sqlite3.Connection, view: str, view_id: int | None) -> str:

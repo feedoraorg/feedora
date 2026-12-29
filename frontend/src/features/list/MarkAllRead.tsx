@@ -8,7 +8,7 @@ import {
 import { type ReactNode, useState } from "react";
 import type { ListChoice, ListView } from "../../app/boot";
 import { api } from "../../lib/api";
-import type { ItemPage } from "../../lib/apiTypes";
+import type { ItemPage, MarkedRead } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
@@ -48,8 +48,8 @@ export function useMarkAllRead({
 		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 	};
 	const undo = useMutation({
-		mutationFn: (ids: number[]) =>
-			api("post", "/api/items/mark-unread", { body: { ids } }),
+		mutationFn: (marked: MarkedRead) =>
+			api("post", "/api/items/mark-unread", { body: marked }),
 		onSuccess: ({ ids }) => done(ids, false),
 		onError: (error) => toastFailure(error, t("list.markAll.undoFailed")),
 	});
@@ -62,12 +62,13 @@ export function useMarkAllRead({
 					up_to: upTo,
 				},
 			}),
-		onSuccess: ({ ids }) => {
+		onSuccess: (marking) => {
+			const { ids } = marking;
 			done(ids, true);
 			// The count was out of date: others marked them read meanwhile.
 			if (ids.length === 0) return showToast(t("list.markAll.none"));
 			showToast(plural("list.markAll.done", ids.length), {
-				onUndo: () => undo.mutate(ids),
+				onUndo: () => undo.mutate(marking),
 			});
 		},
 		onError: (error) => toastFailure(error, t("list.markAll.failed")),
