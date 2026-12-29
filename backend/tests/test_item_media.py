@@ -69,6 +69,30 @@ def test_an_episode_without_a_page_is_kept_at_its_file():
     assert entry.media == Media("https://cdn.example.com/2.m4a", "audio/mp4")
 
 
+def test_files_with_relative_addresses_are_the_feeds():
+    body = (
+        b'<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel>'
+        b"<title>Show</title>"
+        b"<item><title>1</title><guid isPermaLink='false'>1</guid>"
+        b'<enclosure url="ep.mp3" type="audio/mpeg"/></item>'
+        b"<item><title>2</title><link>https://example.com/2</link>"
+        b'<enclosure url="" type="audio/mpeg"/>'
+        b'<media:thumbnail url="/t.jpg"/>'
+        b'<media:content url="v.mp4" type="video/mp4"/></item>'
+        b"</channel></rss>"
+    )
+    url = "https://user:pass@example.com/show/feed"
+
+    feed = parse(Fetched(url, 200, httpx2.Headers(), body), url)
+
+    assert feed is not None
+    [first, second] = feed.entries
+    assert first.url == "https://example.com/show/ep.mp3"
+    assert first.media == Media(first.url, "audio/mpeg")
+    assert second.media == Media("https://example.com/show/v.mp4", "video/mp4")
+    assert second.picture == "https://example.com/t.jpg"
+
+
 def test_media_content_stands_in_for_an_enclosure():
     [entry] = entries(
         rss(

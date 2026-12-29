@@ -111,7 +111,11 @@ class SourceRefused(SourceUnreachable):
     """The site refuses feed readers: it answered 403 to every identity tried."""
 
 
-class SourceBusy(SourceUnreachable):
+class SourceDown(SourceUnreachable):
+    """No answer, or a server error: the URL may work later."""
+
+
+class SourceBusy(SourceDown):
     """The site answered 429: it takes no more requests from Feedora for now."""
 
 

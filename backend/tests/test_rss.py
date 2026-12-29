@@ -133,15 +133,15 @@ def test_reads_an_atom_feed():
         author="Grace",
         published_at=datetime(2026, 10, 31, 22, 15, tzinfo=UTC),
         content="<p>Le texte</p>",
-        # The feed's declared language: the page's, if any, comes at extraction.
-        lang="en",
+        # Its content's declared language, not the feed's.
+        lang="fr",
     )
     assert second == Entry(
         guid="urn:example:notes:1",
         url="https://notes.example.com/one",
         title="Plain <title>",
         published_at=datetime(2026, 10, 30, 8, 0, tzinfo=UTC),
-        content="Summary only",
+        content="<p>Summary only</p>",
         lang="en",
     )
 
@@ -206,6 +206,81 @@ def test_a_feed_within_the_cap_keeps_its_order():
 )
 def test_a_document_that_is_no_feed_parses_to_none(body):
     assert parse(fetched(body, "https://example.com/"), "u") is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'<rss version="2.0"><channel><title>Press</title><item><title>Partial',
+        b'<rss version="2.0"><channel><title>Press</title>',
+        b'{"version": "https://jsonfeed.org/version/1.1", "items": {"id": 1}}',
+    ],
+)
+def test_a_broken_answer_without_an_entry_is_no_empty_feed(body):
+    assert parse(fetched(body, "https://example.com/feed"), "u") is None
+
+
+def test_a_valid_feed_without_entries_is_a_feed():
+    rss = b'<rss version="2.0"><channel><title>Press</title></channel></rss>'
+    empty = b'{"version": "https://jsonfeed.org/version/1.1", "items": []}'
+    for body in (rss, empty):
+        feed = parse(fetched(body, "https://example.com/feed"), "u")
+        assert feed is not None and feed.entries == ()
+
+
+def atom_entry(inner: str) -> Entry:
+    body = f"""<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+    <title>Journal</title><entry xml:lang="ar"><id>1</id><title>A</title>
+    <link href="https://example.com/1"/>{inner}</entry></feed>"""
+    feed = parse(fetched(body.encode(), "https://example.com/feed"), "u")
+    assert feed is not None
+    [entry] = feed.entries
+    return entry
+
+
+@pytest.mark.parametrize(
+    ("inner", "content"),
+    [
+        (
+            '<content type="text">Use &lt;button&gt; &amp;amp; a &lt;div&gt;\n\n'
+            "Then stop.</content>",
+            "<p>Use &lt;button&gt; &amp;amp; a &lt;div&gt;</p><p>Then stop.</p>",
+        ),
+        ("<summary>1 &lt; 2</summary>", "<p>1 &lt; 2</p>"),
+        # HTML that a feed doesn't say it sends.
+        ("<content>&lt;p&gt;Hello&lt;/p&gt;</content>", "<p>Hello</p>"),
+        ('<content type="html">&lt;br&gt;Hi &lt;x&gt;</content>', "<br />Hi <x>"),
+        # A content elsewhere leaves the summary.
+        (
+            '<content src="https://example.com/1.html"/><summary>Useful</summary>',
+            "<p>Useful</p>",
+        ),
+    ],
+)
+def test_atoms_plain_text_is_kept_as_it_reads(inner, content):
+    entry = atom_entry(inner)
+
+    assert entry.content == content
+    assert entry.lang == "ar"
+
+
+def test_entries_that_share_a_guid_are_told_apart_by_their_address():
+    items = "".join(
+        f"<item><title>{n}</title><guid isPermaLink='false'>{guid}</guid>"
+        f"<link>https://example.com/{n}</link></item>"
+        for n, guid in [(1, "same"), (2, "same"), (3, "own"), (3, "own")]
+    )
+    body = f'<rss version="2.0"><channel><title>P</title>{items}</channel></rss>'
+
+    feed = parse(fetched(body.encode(), "https://example.com/feed"), "u")
+
+    assert feed is not None
+    assert [entry.guid for entry in feed.entries] == [
+        "https://example.com/1",
+        "https://example.com/2",
+        "own",
+        "own",
+    ]
 
 
 def test_a_body_is_never_read_as_a_file_name(tmp_path):
@@ -1287,6 +1362,72 @@ def test_a_wrong_feed_link_falls_back_to_the_known_address():
     assert isinstance(found, Feed)
     assert found.url == feed_url
     assert site.asked == [archive, "https://arxiv.org/rss/", feed_url]
+
+
+SECTION = "https://news.example.com/world/"
+
+
+def section(answer: httpx2.Response | Exception, head: str = "", **more) -> Site:
+    """A section's page that links one feed, `/world/daily`, on a site whose
+    general feed answers."""
+    link = '<link rel="alternate" type="application/rss+xml" href="daily">'
+    found = httpx2.Response(200, headers=XML, content=feed_file("rss.xml"))
+    return Site(
+        {
+            SECTION: httpx2.Response(200, headers=HTML, content=page(head + link)),
+            f"{SECTION}daily": answer,
+            "https://news.example.com/feed": found,
+            **more,
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx2.Response(429, headers={"Retry-After": "3600"}),
+        httpx2.Response(503),
+        httpx2.ReadTimeout("slow"),
+    ],
+)
+def test_a_feed_link_that_fails_for_now_is_not_replaced_by_another_feed(answer):
+    site = section(answer)
+
+    with pytest.raises(SourceUnreachable):
+        discover(site, SECTION)
+
+    assert set(site.asked) == {SECTION, f"{SECTION}daily"}
+
+
+def test_a_feed_link_that_is_missing_leads_to_the_pages_json_feed():
+    head = '<link rel="alternate" type="application/feed+json" href="daily.json">'
+    json_feed = httpx2.Response(200, headers=JSON, content=feed_file("feed.json"))
+    site = section(httpx2.Response(404), head, **{f"{SECTION}daily.json": json_feed})
+
+    found = discover(site, SECTION)
+
+    assert isinstance(found, Feed)
+    assert found.url == f"{SECTION}daily.json"
+
+
+@pytest.mark.parametrize(
+    ("base", "feed_url"),
+    [
+        ("/international/", "https://news.example.com/international/daily"),
+        ("https://cdn.example.org/a/", "https://cdn.example.org/a/daily"),
+        ("javascript:void(0)", f"{SECTION}daily"),
+        ("http://[broken", f"{SECTION}daily"),
+    ],
+)
+def test_a_pages_feed_links_are_resolved_against_its_base(base, feed_url):
+    head = (
+        f'<base href="{base}">'
+        '<link rel="alternate" type="application/rss+xml" href="daily">'
+    )
+
+    links = feed_links(fetched(page(head), SECTION, HTML))
+
+    assert [link.url for link in links] == [feed_url]
 
 
 def test_an_arxiv_list_leads_to_its_categorys_feed():

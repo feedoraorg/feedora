@@ -5,9 +5,10 @@
 A Google News page leads straight to its feed (`google_news`). Another page
 is searched for `<link rel="alternate">` feed links in its head, then the
 feeds its site keeps at documented addresses (`known_feeds`) and the usual
-paths, such as the site's `/feed`, are tried. They are tried too when the page
-refuses Feedora, even as a browser. Parsing runs on the parsing thread and
-turns each entry into a plain `Entry`.
+paths, such as the site's `/feed`, are tried: not when the page's one link
+leads to a feed that fails for now, which a guess would replace by another.
+They are tried too when the page refuses Feedora, even as a browser. Parsing
+runs on the parsing thread and turns each entry into a plain `Entry`.
 """
 
 import codecs
@@ -22,6 +23,7 @@ from html.parser import HTMLParser
 from time import struct_time
 from typing import Any
 from urllib.parse import urljoin, urlsplit
+from xml.sax import SAXException
 
 import feedparser
 from trafilatura.utils import load_html
@@ -33,6 +35,7 @@ from feedora.core.http import (
     Fetcher,
     FetchError,
     Purpose,
+    Unreachable,
     link_base,
     mask_url,
 )
@@ -51,6 +54,7 @@ from feedora.sources.kinds import (
     NotAFeed,
     Polled,
     SourceBusy,
+    SourceDown,
     SourceRefused,
     SourceUnreachable,
     is_web,
@@ -143,9 +147,15 @@ class Rss:
             [link] = found
             try:
                 return await self.feed_at(fetcher, link.url)
+            except SourceDown:
+                # The page's own feed, for now out of reach: another one of
+                # its site, such as the general one, would pass for it.
+                raise
             except (SourceUnreachable, NotAFeed):
                 # A page may link a wrong feed (arXiv's archive pages link
                 # `/rss/`, no feed) where its site keeps the right one.
+                if other := await self._json_link(fetcher, fetched, link.url):
+                    return other
                 if guessed := await self._guessed_feed(fetcher, fetched.url, link.url):
                     return guessed
                 raise
@@ -154,6 +164,16 @@ class Rss:
         if await on_parsing_thread(_challenge, fetched):
             raise SourceRefused(f"{mask_url(url)} doesn't allow feed readers")
         raise NoFeedFound(f"No feed found at {mask_url(url)}")
+
+    async def _json_link(
+        self, fetcher: Fetcher, page: Fetched, skip: str
+    ) -> Feed | None:
+        """The page's first JSON Feed link's feed, for a page whose other link,
+        `skip`, is no feed; None when it is none either."""
+        for link in await on_parsing_thread(feed_links, page, True):
+            if link.url != skip:
+                return await self._feed_or_none(fetcher, link.url)
+        return None
 
     async def _guessed_feed(
         self, fetcher: Fetcher, url: str, skip: str | None = None
@@ -276,14 +296,16 @@ async def _get(fetcher: Fetcher, url: str, as_browser: bool = False) -> Fetched:
             url, Purpose.FEED, as_browser=as_browser, or_browser=REFUSED_AT_FIRST
         )
     except FetchError as error:
-        raise SourceUnreachable(f"Could not fetch {mask_url(url)}: {error}") from error
+        problem = SourceDown if isinstance(error, Unreachable) else SourceUnreachable
+        raise problem(f"Could not fetch {mask_url(url)}: {error}") from error
     refuse_turned_off(fetched.url)
     if fetched.status in REFUSED:
         raise SourceRefused(f"{mask_url(url)} doesn't allow feed readers")
     if fetched.status == 429:
         raise SourceBusy(f"{mask_url(url)} answered 429")
     if not fetched.ok:
-        raise SourceUnreachable(f"{mask_url(url)} answered {fetched.status}")
+        problem = SourceDown if fetched.status >= 500 else SourceUnreachable
+        raise problem(f"{mask_url(url)} answered {fetched.status}")
     return fetched
 
 
@@ -314,6 +336,7 @@ def parse(fetched: Fetched, url: str) -> Feed | None:
     """
     if fetched.body.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"{"):
         return _json_feed(fetched, url)
+    base = link_base(fetched.url)
     parsed = feedparser.parse(
         # A stream: bytes or a string would be tried as a file name, and a
         # string as a URL to fetch.
@@ -322,7 +345,7 @@ def parse(fetched: Fetched, url: str) -> Feed | None:
             # The charset, and the base for relative links, which never
             # take the feed's user and password.
             "content-type": fetched.headers.get("Content-Type", ""),
-            "content-location": link_base(fetched.url),
+            "content-location": base,
         },
         sanitize_html=False,
     )
@@ -330,8 +353,13 @@ def parse(fetched: Fetched, url: str) -> Feed | None:
     if not parsed.get("version"):
         return None
     channel = parsed.feed
+    base = link_base(fetched.url)
     feed_lang = primary_subtag(channel.get("language"))
-    entries = [e for raw in parsed.entries if (e := _entry(raw, feed_lang))]
+    atom = parsed["version"].startswith("atom")
+    entries = [e for raw in parsed.entries if (e := _entry(raw, base, feed_lang, atom))]
+    if not entries and isinstance(parsed.get("bozo_exception"), SAXException):
+        # XML cut short or broken before any whole entry: no empty feed.
+        return None
     return Feed(
         url=url,
         title=_text(channel, "title") or urlsplit(url).hostname or url,
@@ -365,9 +393,25 @@ def _shortened(text: bytes) -> bytes:
     return re.sub(rb"#[0-9]{4000,}", b"#65533", text)
 
 
+def _told_apart(entries: list[Entry]) -> list[Entry]:
+    """The entries, those that share a guid across several addresses, such as
+    an episode number started again or a constant, with their address as guid:
+    the guid would make them one article."""
+    addresses: dict[str, set[str]] = {}
+    for entry in entries:
+        addresses.setdefault(entry.guid, set()).add(entry.url)
+    shared = {
+        guid
+        for guid, urls in addresses.items()
+        if len(urls) > 1 and len({url_key(url) for url in urls}) > 1
+    }
+    return [replace(e, guid=e.url) if e.guid in shared else e for e in entries]
+
+
 def _newest(entries: list[Entry]) -> tuple[Entry, ...]:
     """At most MAX_ENTRIES of a feed's entries: in the feed's order when all
     are kept, else the newest, undated ones after them in the feed's order."""
+    entries = _told_apart(entries)
     if len(entries) > MAX_ENTRIES:
         entries = sorted(
             entries, key=lambda e: e.published_at or _UNDATED, reverse=True
@@ -389,11 +433,14 @@ def _json_feed(fetched: Fetched, url: str) -> Feed | None:
     if not isinstance(version, str) or not version.startswith(JSON_FEED):
         return None
     items = document.get("items")
+    if not isinstance(items, list):
+        # Required, even empty: a broken answer, not an empty feed.
+        return None
     base = link_base(fetched.url)
     lang = primary_subtag(_string(document, "language"))
     entries = [
         e
-        for raw in (items if isinstance(items, list) else [])
+        for raw in items
         if isinstance(raw, dict) and (e := _json_entry(raw, base, lang))
     ]
     site = _resolved(base, _string(document, "home_page_url"))
@@ -454,6 +501,12 @@ def _resolved(base: str, link: str) -> str:
         return ""
 
 
+def _file(base: str, link: object) -> str:
+    """A file's address, empty when none is given."""
+    link = link.strip() if isinstance(link, str) else ""
+    return _resolved(base, link) if link else ""
+
+
 def _is_https(url: str) -> bool:
     return is_web(url) and url.lower().startswith("https:")
 
@@ -510,9 +563,39 @@ def _site_url(channel: Mapping[str, Any]) -> str | None:
 _UNDATED = datetime.min.replace(tzinfo=UTC)
 
 
-def _entry(raw: Mapping[str, Any], lang: str | None) -> Entry | None:
+# A closing tag: text that has one is HTML, whatever type it declares.
+_CLOSING_TAG = re.compile(r"</[a-z][a-z0-9]*\s*>", re.IGNORECASE)
+
+
+def _content(raw: Mapping[str, Any], atom: bool) -> tuple[str | None, str | None]:
+    """An entry's content as HTML, and the language an Atom one declares. The
+    full content when the feed has it, else the summary; HTML first."""
+    summary = raw.get("summary_detail") or {}
+    # A content that only names a file (`src`) is empty.
+    contents = [c for c in raw.get("content") or [] if c.get("value")] or [summary]
+    content = next((c for c in contents if "html" in c.get("type", "")), contents[0])
+    value: str | None = content.get("value") or None
+    if not atom:
+        return value, None
+    if (
+        value
+        and content.get("type") == "text/plain"
+        and not _CLOSING_TAG.search(value)
+        # A `media:description`, such as a YouTube video's, comes escaped.
+        and not (content is summary and raw.get("media_thumbnail"))
+    ):
+        value = _paragraphs(value)
+    return value, primary_subtag(content.get("language"))
+
+
+def _entry(
+    raw: Mapping[str, Any], base: str, lang: str | None, atom: bool
+) -> Entry | None:
+    """`base` resolves the addresses of files, which feedparser gives as they
+    are written in RSS and Media RSS."""
     url: str = raw.get("link") or ""
-    file = _media(raw)
+    base = (raw.get("title_detail") or {}).get("base") or base
+    file = _media(raw, base)
     # A link made from the guid, which RSS takes for a permalink unless told
     # otherwise, is no page of an episode: podcast guids are mostly ids,
     # which feedparser resolves into made-up addresses. The file stands in.
@@ -524,10 +607,7 @@ def _entry(raw: Mapping[str, Any], lang: str | None) -> Entry | None:
         if file is None:
             return None
         url = file.url
-    # The full content when the feed has it, else the summary; HTML first.
-    contents = raw.get("content") or [raw.get("summary_detail") or {}]
-    content = next((c for c in contents if "html" in c.get("type", "")), contents[0])
-    value: str | None = content.get("value") or None
+    value, declared = _content(raw, atom)
     comments: str = raw.get("comments") or ""
     # Asked with `in` first: a missing `updated_parsed` is otherwise mapped to
     # `published_parsed`, with a deprecation warning.
@@ -540,22 +620,24 @@ def _entry(raw: Mapping[str, Any], lang: str | None) -> Entry | None:
         published_at=_time(raw.get("published_parsed")) or _time(updated),
         content=value,
         comments_url=comments if is_web(comments) else None,
-        lang=lang,
+        lang=declared or lang,
         media=file,
-        picture=_picture(raw),
+        picture=_picture(raw, base),
     )
     return (
         google_news.headline(entry, raw) if google_news.is_article_link(url) else entry
     )
 
 
-def _media(raw: Mapping[str, Any]) -> Media | None:
+def _media(raw: Mapping[str, Any], base: str) -> Media | None:
     """The entry's media file: its first audio or video enclosure, else its
     first such `media:content`, with the length `itunes:duration` gives."""
     seconds = duration(raw.get("itunes_duration"))
     for enclosure in raw.get("enclosures") or []:
         if isinstance(enclosure, Mapping) and (
-            found := media(enclosure.get("href"), enclosure.get("type"), seconds)
+            found := media(
+                _file(base, enclosure.get("href")), enclosure.get("type"), seconds
+            )
         ):
             return found
     for content in raw.get("media_content") or []:
@@ -565,17 +647,17 @@ def _media(raw: Mapping[str, Any]) -> Media | None:
             # `medium` says audio or video without a type: the extension tells.
             None if content.get("medium") in ("audio", "video") else "none/none"
         )
-        if found := media(content.get("url"), declared, seconds):
+        if found := media(_file(base, content.get("url")), declared, seconds):
             return found
     return None
 
 
-def _picture(raw: Mapping[str, Any]) -> str | None:
+def _picture(raw: Mapping[str, Any], base: str) -> str | None:
     """The entry's picture: its first `media:thumbnail`, else its first
     `media:content` or enclosure that is an image."""
     for thumbnail in raw.get("media_thumbnail") or []:
         if isinstance(thumbnail, Mapping) and (
-            found := picture_address(thumbnail.get("url"))
+            found := picture_address(thumbnail.get("url"), base)
         ):
             return found
     for content in raw.get("media_content") or []:
@@ -584,13 +666,13 @@ def _picture(raw: Mapping[str, Any]) -> str | None:
         image = content.get("medium") == "image" or str(
             content.get("type") or ""
         ).startswith("image/")
-        if image and (found := picture_address(content.get("url"))):
+        if image and (found := picture_address(content.get("url"), base)):
             return found
     for enclosure in raw.get("enclosures") or []:
         if not isinstance(enclosure, Mapping):
             continue
         image = str(enclosure.get("type") or "").startswith("image/")
-        if image and (found := picture_address(enclosure.get("href"))):
+        if image and (found := picture_address(enclosure.get("href"), base)):
             return found
     return None
 
@@ -645,20 +727,24 @@ def _time(value: struct_time | None) -> datetime | None:
         return None
 
 
-def feed_links(fetched: Fetched) -> list[FeedLink]:
+def feed_links(fetched: Fetched, only_json: bool = False) -> list[FeedLink]:
     """The RSS and Atom links in a page's head, in order and without repeats;
     its JSON Feed links only when it has none, as they are mostly the same
-    feed again."""
+    feed again, or with `only_json`. Resolved against its `<base href>`."""
     finder = _LinkFinder()
     finder.feed(decode(fetched))
     finder.close()
     xml = [found for found in finder.found if found[2] != JSON_TYPE]
+    chosen = xml or finder.found
+    if only_json:
+        chosen = [found for found in finder.found if found[2] == JSON_TYPE]
+    # With the page's user and password, which its own feed asks for too.
+    base = _resolved(fetched.url, finder.base)
+    if not is_web(base):
+        base = fetched.url
     links: dict[str, FeedLink] = {}
-    for href, title, _ in xml or finder.found:
-        try:
-            url = urljoin(fetched.url, href.strip())
-        except ValueError:  # such as a broken IPv6 address
-            continue
+    for href, title, _ in chosen:
+        url = _resolved(base, href.strip())
         if is_web(url) and url not in links:
             links[url] = FeedLink(url, one_line(title)[:MAX_TITLE] or None)
     return list(links.values())[:MAX_FEED_LINKS]
@@ -690,14 +776,19 @@ class _LinkFinder(HTMLParser):
         super().__init__()
         # Each link's address, title and type.
         self.found: list[tuple[str, str, str]] = []
+        # The page's first `<base href>`.
+        self.base = ""
         self._in_body = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "body":
             self._in_body = True
-        if tag != "link" or self._in_body:
+        if tag not in ("link", "base") or self._in_body:
             return
         values = {name: value or "" for name, value in attrs}
+        if tag == "base":
+            self.base = self.base or values.get("href", "").strip()
+            return
         rel = values.get("rel", "").lower().split()
         kind = values.get("type", "").partition(";")[0].strip().lower()
         if "alternate" in rel and kind in FEED_TYPES and values.get("href"):
