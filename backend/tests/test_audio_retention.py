@@ -84,11 +84,14 @@ def test_stray_files_go_but_a_job_s_and_the_previews_stay(run, app):
         making = add_digest(db)
         with transaction(db):
             db.execute(
-                "UPDATE digest_episodes SET status = 'making' WHERE digest_id = ?",
+                "UPDATE digest_episodes SET status = 'making', job = 7"
+                " WHERE digest_id = ?",
                 (making,),
             )
         # Being written by its job, not named yet.
-        audio_path(app.state.config.data_dir, making, 1).write_bytes(MP3)
+        audio_path(app.state.config.data_dir, making, 1, 7).write_bytes(MP3)
+        # A stopped job's.
+        audio_path(app.state.config.data_dir, making, 1, 6).write_bytes(MP3)
         (folder / "999.mp3").write_bytes(MP3)
         (folder / "notes.mp3").write_bytes(MP3)
         previews = folder / "previews"
@@ -112,7 +115,7 @@ def test_stray_files_go_but_a_job_s_and_the_previews_stay(run, app):
         )
 
     files, preview, kept, making = run(body)
-    assert files == [*sorted([f"{kept}-1.mp3", f"{making}-1.mp3"]), "tmpnew.part"]
+    assert files == [*sorted([f"{kept}-1.mp3", f"{making}-1-7.mp3"]), "tmpnew.part"]
     assert preview
 
 
@@ -137,13 +140,13 @@ def test_the_count_and_a_lower_setting_delete_at_once(run, app, asgi_get):
             content=json.dumps({"audio_keep_days": 7}).encode(),
         )
         for _ in range(200):
-            if not audio_path(app.state.config.data_dir, old, 1).exists():
+            if not (folder / f"{old}-1.mp3").exists():
                 break
             await asyncio.sleep(0.01)
         return (
             counts,
             bad.status,
-            audio_path(app.state.config.data_dir, old, 1).exists(),
+            (folder / f"{old}-1.mp3").exists(),
         )
 
     counts, bad, still_there = run(body)

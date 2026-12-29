@@ -162,9 +162,7 @@ class AudioLoop:
             raise ProviderError(
                 "ai_bad_response", "Its audio can't be read, or changes format."
             ) from None
-        path = audio_path(
-            state.config.data_dir, asked.digest_id, asked.number, suffix(data)
-        )
+        path = audio_path(state.config.data_dir, *asked.key, suffix(data))
         await asyncio.to_thread(store_whole, path, data)
         length = seconds(data)
         with transaction(db):

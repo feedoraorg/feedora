@@ -17,7 +17,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, BeforeValidator
 
-from feedora.audio.files import episode_files
+from feedora.audio.files import audio_path
 from feedora.audio.formats import SUFFIXES
 from feedora.auth.sessions import require_session
 from feedora.core.db import db_time, transaction
@@ -58,12 +58,15 @@ def remove_old_audio(
     # whole.
     kept = set()
     missing = []
-    for digest_id, number, name, status in db.execute(
-        "SELECT digest_id, number, audio_file, status FROM digest_episodes"
+    for digest_id, number, job, name, status in db.execute(
+        "SELECT digest_id, number, job, audio_file, status FROM digest_episodes"
         " WHERE audio_file IS NOT NULL OR status = 'making'"
     ):
         if status == "making":
-            kept |= episode_files(digest_id, number)
+            kept |= {
+                audio_path(audio_dir.parent, digest_id, number, job, kind).name
+                for kind in SUFFIXES
+            }
         if name is not None:
             kept.add(name)
             if not (audio_dir / name).is_file():

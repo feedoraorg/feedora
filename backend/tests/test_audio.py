@@ -16,7 +16,7 @@ from feedora.ai.client import Client
 from feedora.ai.limits import ProviderLimits
 from feedora.ai.models import read_target
 from feedora.audio import job
-from feedora.audio.files import audio_path
+from feedora.audio.files import audio_dir
 from feedora.audio.formats import from_pcm, join
 from feedora.audio.lengths import learn_length, written_share
 from feedora.audio.pace import learn_pace
@@ -114,6 +114,11 @@ async def made(db, digest_id):
     raise AssertionError("The audio job didn't end")
 
 
+def files_of(app, digest_id):
+    """The files of the digest's first episode, whichever job made them."""
+    return list(audio_dir(app.state.config.data_dir).glob(f"{digest_id}-1-*"))
+
+
 def usage_rows(db):
     return db.execute("SELECT task, tokens_in FROM llm_usage ORDER BY id").fetchall()
 
@@ -183,16 +188,16 @@ def test_cancel_stops_after_the_current_call_and_keeps_only_the_script(
             "SELECT script, audio_file FROM digest_episodes WHERE digest_id = ?",
             (digest_id,),
         ).fetchone()
-        file = audio_path(app.state.config.data_dir, digest_id, 1).exists()
-        return status, row, file, usage_rows(db)
+        files = files_of(app, digest_id)
+        return status, row, files, usage_rows(db)
 
-    status, row, file, rows = run(body)
+    status, row, files, rows = run(body)
     assert status == "cancelled"
     assert len(provider.spoken) == 1
     # The script done, the first of two segments being spoken.
     assert progress == [(1 / 3,)]
     # The script is kept for the next start; no partial file.
-    assert (row, file) == ((SCRIPT, None), False)
+    assert (row, files) == ((SCRIPT, None), [])
     # What was spent is in the usage.
     assert [task for task, _ in rows] == ["audio_sections", "audio_frame", "speech"]
 
@@ -441,12 +446,12 @@ def test_deleting_a_digest_deletes_its_audio(app, run, asgi_get):
         path = f"/api/digests/{digest_id}"
         await call(app, asgi_get, headers, f"{path}/episodes/1/audio", "POST")
         await made(db, digest_id)
-        file = audio_path(app.state.config.data_dir, digest_id, 1)
-        kept = file.exists()
+        before = files_of(app, digest_id)
         await call(app, asgi_get, headers, path, "DELETE")
-        return kept, file.exists()
+        return before, files_of(app, digest_id)
 
-    assert run(body) == (True, False)
+    before, after = run(body)
+    assert len(before) == 1 and after == []
 
 
 def test_another_user_s_digest_has_no_audio_routes(app, run, asgi_get):
@@ -489,7 +494,7 @@ def test_a_job_started_again_mid_call_gives_way_to_the_new_one(app, run, asgi_ge
             app, asgi_get, headers, f"/api/digests/{digest_id}/episodes/1/audio", "POST"
         )
         status = await made(db, digest_id)
-        file = audio_path(app.state.config.data_dir, digest_id, 1).read_bytes()
+        [file] = files_of(app, digest_id)
         return status, file, usage_rows(db)
 
     status, file, rows = run(body)
@@ -497,7 +502,7 @@ def test_a_job_started_again_mid_call_gives_way_to_the_new_one(app, run, asgi_ge
     # The first job stopped after its call; the new one spoke its script again
     # and made the whole file.
     assert len(provider.spoken) == 3
-    assert file == join([MP3, MP3])
+    assert file.read_bytes() == join([MP3, MP3])
     assert [task for task, _ in rows].count("audio_sections") == 1
 
 
@@ -516,7 +521,7 @@ def test_creating_again_keeps_the_script_and_speaks_it_without_a_new_one(
         await call(app, asgi_get, headers, f"{path}/episodes/1/audio", "POST")
         second = await made(db, digest_id)
         failed = json.loads((await call(app, asgi_get, headers, path)).body)
-        file = audio_path(app.state.config.data_dir, digest_id, 1).exists()
+        files = files_of(app, digest_id)
         provider.speak = None
         estimate = await call(
             app, asgi_get, headers, f"{path}/episodes/1/audio/estimate"
@@ -526,19 +531,19 @@ def test_creating_again_keeps_the_script_and_speaks_it_without_a_new_one(
         return (
             (first, second, third),
             failed["episodes"][0],
-            file,
+            files,
             estimate,
             usage_rows(db),
         )
 
-    statuses, failed, file, estimate, rows = run(body)
+    statuses, failed, files, estimate, rows = run(body)
     assert statuses == ("ready", "failed", "ready")
     # A failed new audio drops the old file but keeps the transcript.
-    assert (failed["file"], failed["script"], failed["seconds"], file) == (
+    assert (failed["file"], failed["script"], failed["seconds"], files) == (
         False,
         SCRIPT,
         None,
-        False,
+        [],
     )
     # Only the first start wrote a script; the others spoke it.
     assert [task for task, _ in rows].count("audio_sections") == 1
@@ -689,12 +694,12 @@ def test_a_pcm_only_speech_model_makes_a_wav_digest(app, run, asgi_get):
             "SELECT audio_file FROM digest_episodes WHERE digest_id = ?", (digest_id,)
         ).fetchone()
         await call(app, asgi_get, headers, path, "DELETE")
-        left = list(job.audio_dir(app.state.config.data_dir).glob(f"{digest_id}.*"))
+        left = files_of(app, digest_id)
         return digest_id, status, digest, file, name, left
 
     digest_id, status, digest, file, name, left = run(body)
     assert status == "ready"
-    assert name == f"{digest_id}-1.wav"
+    assert re.fullmatch(rf"{digest_id}-1-\d+\.wav", name)
     # Two segments of 0.1 s each, under one header.
     assert digest["episodes"][0]["seconds"] == pytest.approx(0.2)
     assert file.status == 200
@@ -1034,7 +1039,7 @@ def test_an_audio_from_before_episodes_is_episode_1_s_until_made_again(
         set_up(app, Provider())
         digest_id = add_digest(db)
         other = add_digest(db)
-        folder = audio_path(app.state.config.data_dir, digest_id, 1).parent
+        folder = audio_dir(app.state.config.data_dir)
         folder.mkdir(exist_ok=True)
         # Named after the digest alone, as before episodes.
         (folder / f"{digest_id}.mp3").write_bytes(MP3)
@@ -1066,9 +1071,32 @@ def test_an_audio_from_before_episodes_is_episode_1_s_until_made_again(
     assert served.status == 200 and served.body == MP3
     assert missing.status == 404
     # Made again under its episode's name; the old file went.
-    assert names == sorted([f"{digest_id}-1.mp3", f"{other}-1.mp3"])
+    [mine] = [name for name in names if name != f"{other}-1.mp3"]
+    assert re.fullmatch(rf"{digest_id}-1-\d+\.mp3", mine)
     # Deleting the digest deletes its episodes' files only.
     assert deleted.status == 204 and left == [f"{other}-1.mp3"]
+
+
+def test_a_restored_digest_never_plays_a_later_one_s_audio(app, run, asgi_get):
+    """A copy of the database has no audio: the folder holds what was made
+    since under the same digest id and episode number."""
+
+    async def body(db, headers):
+        set_up(app, Provider())
+        digest_id = add_digest(db)
+        path = f"/api/digests/{digest_id}/episodes/1/audio"
+        await call(app, asgi_get, headers, path, "POST")
+        await made(db, digest_id)
+        copied = db.execute("SELECT audio_file FROM digest_episodes").fetchone()
+        await call(app, asgi_get, headers, path, "POST")
+        await made(db, digest_id)
+        remade = await call(app, asgi_get, headers, path)
+        with transaction(db):
+            db.execute("UPDATE digest_episodes SET audio_file = ?", copied)
+        restored = await call(app, asgi_get, headers, path)
+        return remade.status, restored.status
+
+    assert run(body) == (200, 404)
 
 
 async def all_made(db, digest_id):
