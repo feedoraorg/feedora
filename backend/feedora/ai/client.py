@@ -94,6 +94,9 @@ AUDIO_FILES = frozenset(
 # is no overall cap.
 FIRST_TOKEN_TIMEOUT = 120.0
 IDLE_TIMEOUT = 60.0
+# Keepalive comments extend the idle limit, as a model may reason unseen, but
+# only so long without a chunk: a stalled provider would hold its slot for good.
+SILENT_TIMEOUT = 300.0
 # Far over any task's output, so only a broken stream reaches them: the
 # answer's text (reasoning included), the raw stream, which can be 100 times
 # bigger (OpenRouter sends a JSON chunk of 400-600 bytes for each reasoning
@@ -124,9 +127,9 @@ TOO_LONG = re.compile(
     r"|(prompt|input) is too long",
     re.IGNORECASE,
 )
-# The finish reasons of an answer cut before its end: by the output limit, or by
-# the provider's filter.
-CUT_SHORT = frozenset({"length", "content_filter"})
+# The finish reasons of an answer cut before its end: by the output limit, the
+# provider's filter, or a failure.
+CUT_SHORT = frozenset({"length", "content_filter", "error"})
 LINE_BREAK = re.compile(rb"\r\n|\r(?!$)|\n")
 # A provider's own delay is followed up to a day.
 MAX_RETRY_SECONDS = 24 * 3600
@@ -194,6 +197,9 @@ class Usage:
     # when the provider names none.
     model: str | None = None
     text: list[str] = field(default_factory=list, repr=False)
+    # The UTF-8 bytes of the reasoning streamed beside the text: billed as
+    # output too.
+    reasoning_bytes: int = 0
 
 
 def summed(usages: Sequence[Usage]) -> Usage:
@@ -300,7 +306,9 @@ class Client:
                     usage=usage,
                     check=check,
                 ) as (response, deadline),
-                aclosing(_deltas(response, usage, deadline)) as deltas,
+                aclosing(
+                    _deltas(response, usage, deadline, target, self.limits)
+                ) as deltas,
             ):
                 async for delta in deltas:
                     yield delta
@@ -572,14 +580,19 @@ def _error_fields(error: Any, depth: int = 0) -> list[str]:
 
 
 async def _deltas(
-    response: httpx2.Response, usage: Usage, deadline: float
+    response: httpx2.Response,
+    usage: Usage,
+    deadline: float,
+    target: Target,
+    limits: ProviderLimits,
 ) -> AsyncGenerator[str]:
     """The text of an event stream, or of a whole answer from a server that
     doesn't stream. An answer cut before its end raises `ai_incomplete`: one
     that stopped on a `finish_reason` in `CUT_SHORT`, or ended with neither
-    `[DONE]` nor any finish reason (a few servers send no `[DONE]`). An error
-    raises the error it names, else `ai_bad_response`; one before any other
-    chunk is the provider refusing the call, as a status would, so the call is
+    `[DONE]` nor any finish reason (a few servers send no `[DONE]`), or lost a
+    chunk that can't be read. An error raises the error it names, else
+    `ai_bad_response`; one before any other chunk is the provider refusing the
+    call, so it is handled as the status it gives (`_refusal`) and the call is
     no longer `accepted`: it bills nothing."""
     media_type = response.headers.get("Content-Type", "").partition(";")[0].strip()
     if media_type == "application/json":
@@ -587,7 +600,9 @@ async def _deltas(
             chunk = _json(await _read_capped(response, MAX_STREAM_TEXT))
         if isinstance(chunk, dict) and chunk.get("error"):
             usage.accepted = False
-            raise _stream_error(chunk, "It answered with an error.")
+            raise _refusal(chunk, target, limits) or _stream_error(
+                chunk, "It answered with an error."
+            )
         _read_model(chunk, usage)
         if (text := _text(chunk, "message")) is not None:
             text = whole_characters(text)
@@ -602,6 +617,8 @@ async def _deltas(
     loop = asyncio.get_running_loop()
     reads = aiter(response.aiter_bytes())
     buffer, size, started, answered = b"", 0, False, False
+    # When the chunks are waited for no more, whatever comments come.
+    silent = deadline
     # The last finish reason, and whether `[DONE]` came: the usage chunk may
     # follow a finish reason, so the answer is judged at its end.
     finished, done = None, False
@@ -624,29 +641,37 @@ async def _deltas(
             if max(map(len, [*lines, buffer])) > MAX_LINE_BYTES:
                 raise _bad_response("Its answer is too large.")
             if started:
-                deadline = loop.time() + IDLE_TIMEOUT
+                deadline = min(loop.time() + IDLE_TIMEOUT, silent)
         for line in lines:
             # Comments (": OPENROUTER PROCESSING"), event names and blank lines.
             if not line.startswith(b"data:"):
                 continue
             # Any chunk counts as a token, reasoning included.
             started, deadline = True, loop.time() + IDLE_TIMEOUT
+            silent = loop.time() + SILENT_TIMEOUT
             data = line[5:].strip()
             if data == b"[DONE]":
                 buffer, done = None, True
                 break
             chunk = _json(data)
+            # Other lines that aren't JSON are noise.
+            if chunk is None and data.startswith((b"{", b"[")):
+                raise _incomplete()
             if isinstance(chunk, dict) and chunk.get("error"):
                 usage.accepted = answered
+                if not answered and (refusal := _refusal(chunk, target, limits)):
+                    raise refusal
                 raise _stream_error(chunk, "It stopped with an error.")
             answered = True
             _read_model(chunk, usage)
             _read_usage(chunk, usage)
             finished = _finish_reason(chunk) or finished
-            written += _written(chunk)
+            text, reasoning = _text(chunk, "delta") or "", _reasoning(chunk)
+            written += len(text) + len(reasoning)
+            usage.reasoning_bytes += len(whole_characters(reasoning).encode())
             if written > MAX_STREAM_TEXT:
                 raise _bad_response("Its answer is too large.")
-            if text := _text(chunk, "delta"):
+            if text:
                 text = half + text
                 half = text[-1] if "\ud800" <= text[-1] <= "\udbff" else ""
                 if text := whole_characters(text.removesuffix(half)):
@@ -692,6 +717,31 @@ def _stream_error(chunk: dict, detail: str) -> ProviderError:
     return _named_error(_error_text(chunk)) or _bad_response(detail)
 
 
+def _refusal(
+    chunk: dict, target: Target, limits: ProviderLimits
+) -> ProviderError | None:
+    """The error of a call refused in the body of a 200 answer, by the status
+    its `code` gives (as OpenRouter does), a 429 pausing as one would; None for
+    another code."""
+    error = chunk["error"]
+    code = error.get("code") if isinstance(error, dict) else None
+    if isinstance(code, str) and code.isdecimal():
+        code = int(code)
+    if not isinstance(code, int):
+        return None
+    if code in (401, 403):
+        return _bad_key(code)
+    if code == 402 or (code == 429 and "insufficient_quota" in _error_text(chunk)):
+        return _spending_limit(_said(chunk) if code == 402 else None)
+    if code == 429:
+        return _rate_limited(
+            limits.rate_limited(target.provider_id, None, paused_model(target))
+        )
+    if 500 <= code <= 599:
+        return _unreachable(f"It failed to answer ({code}).")
+    return None
+
+
 def _json(data: bytes) -> Any:
     try:
         return json.loads(data)
@@ -714,16 +764,15 @@ def _text(chunk: Any, part: str) -> str | None:
     return text if isinstance(text, str) else None
 
 
-def _written(chunk: Any) -> int:
-    """The characters a stream's chunk adds to the answer: its text and its
-    reasoning (`reasoning`, as OpenRouter names it, or `reasoning_content`)."""
+def _reasoning(chunk: Any) -> str:
+    """The reasoning a stream's chunk carries beside its text: `reasoning`, as
+    OpenRouter names it, or `reasoning_content`."""
     content = _choice(chunk).get("delta")
     if not isinstance(content, dict):
-        return 0
-    fields = (
-        content.get(name) for name in ("content", "reasoning", "reasoning_content")
-    )
-    return sum(len(field) for field in fields if isinstance(field, str))
+        return ""
+    fields = (content.get(name) for name in ("reasoning", "reasoning_content"))
+    # One that sends both sends the same text twice.
+    return next((each for each in fields if isinstance(each, str) and each), "")
 
 
 def _finish_reason(chunk: Any) -> str | None:
@@ -746,9 +795,12 @@ def _read_usage(chunk: Any, usage: Usage) -> None:
         reported.get("prompt_tokens"),
         reported.get("completion_tokens"),
     )
-    if not (_count(tokens_in) and _count(tokens_out)):
-        return
-    usage.tokens_in, usage.tokens_out, usage.reported = tokens_in, tokens_out, True
+    # Each is read on its own: `_settle` estimates the ones left out.
+    if _count(tokens_in):
+        usage.tokens_in = tokens_in
+    if _count(tokens_out):
+        usage.tokens_out = tokens_out
+    usage.reported = usage.reported or (_count(tokens_in) and _count(tokens_out))
     cost = reported.get("cost")
     if (
         isinstance(cost, (int, float))
@@ -773,8 +825,12 @@ def _settle(
     the cost."""
     usage.model = usage.model or target.model
     if not usage.reported:
-        usage.tokens_in = sum(_estimated(m.get("content", "")) for m in messages)
-        usage.tokens_out = _estimated("".join(usage.text))
+        usage.tokens_in = usage.tokens_in or sum(
+            _estimated(len(m.get("content", "").encode())) for m in messages
+        )
+        usage.tokens_out = usage.tokens_out or _estimated(
+            len("".join(usage.text).encode()) + usage.reasoning_bytes
+        )
     if (
         usage.cost is None
         and target.price_in is not None
@@ -785,8 +841,9 @@ def _settle(
         ) / PER_MILLION
 
 
-def _estimated(text: str) -> int:
-    return math.ceil(len(text.encode()) / USAGE_BYTES_PER_TOKEN)
+def _estimated(size: int) -> int:
+    """The tokens of `size` UTF-8 bytes."""
+    return math.ceil(size / USAGE_BYTES_PER_TOKEN)
 
 
 async def _read_capped(
@@ -816,7 +873,7 @@ def _check_status(response: httpx2.Response) -> None:
     if response.is_success:
         return
     if status in (401, 403):
-        raise ProviderError("ai_bad_key", f"It refused the API key ({status}).")
+        raise _bad_key(status)
     if status == 429:
         retry = retry_after(response.headers)
         wait = f" Try again in {retry} s." if retry else ""
@@ -845,6 +902,10 @@ def retry_after(headers: Mapping[str, str], now: datetime | None = None) -> int 
             at = at.replace(tzinfo=UTC)
         seconds = math.ceil((at - (now or datetime.now(UTC))).total_seconds())
     return min(seconds, MAX_RETRY_SECONDS) if seconds > 0 else None
+
+
+def _bad_key(status: int) -> ProviderError:
+    return ProviderError("ai_bad_key", f"It refused the API key ({status}).")
 
 
 def _spending_limit(said: str | None = None) -> ProviderError:

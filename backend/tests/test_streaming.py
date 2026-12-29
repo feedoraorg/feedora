@@ -118,7 +118,8 @@ def test_missing_usage_is_estimated_from_the_text():
     assert usage.reported is False
     # 4 bytes a token, as English or French run.
     assert usage.tokens_in == 3 + 75
-    assert usage.tokens_out == 5  # "Le modèle répond." is 19 bytes
+    # "Le modèle répond." is 19 bytes, the reasoning before it 18.
+    assert usage.tokens_out == 10
 
 
 def test_chunks_split_anywhere_across_reads():
@@ -184,6 +185,91 @@ def test_quirks_are_tolerated():
     deltas, usage = streamed(answering(body))
     assert deltas == ["A", "B"]
     assert usage.reported is False
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # The text of the damaged event is missing: "not", say.
+        b'data: {"choices":[{"delta":{"content":"Budget "}}]}\n\n'
+        b'data: {"choices":[{"delta":{"con\n\n'
+        b'data: {"choices":[{"delta":{"content":"approved."}}]}\n\n'
+        b"data: [DONE]\n\n",
+        b'data: {"choices":[{"delta":{"content":"Half"}}]}\n\n'
+        b'data: {"choices":[{"delta":{},"finish_reason":"error"}]}\n\n'
+        b"data: [DONE]\n\n",
+    ],
+)
+def test_a_damaged_or_failed_answer_is_incomplete(body):
+    error, usage = refused_with_usage(answering(body))
+    assert error.code == "ai_incomplete"
+    # The provider took it: it is billed.
+    assert usage.accepted
+
+
+@pytest.mark.parametrize("kind", ["text/event-stream", "application/json"])
+@pytest.mark.parametrize(
+    ("given", "code"),
+    [
+        (401, "ai_bad_key"),
+        (402, "ai_spending_limit"),
+        (429, "ai_rate_limited"),
+        ("429", "ai_rate_limited"),
+        (503, "ai_unreachable"),
+        (418, "ai_bad_response"),
+        ("server_error", "ai_bad_response"),
+    ],
+)
+def test_an_error_in_a_200_answer_is_read_as_its_status(kind, given, code):
+    body = json.dumps({"error": {"message": "No.", "code": given}}).encode()
+    if kind == "text/event-stream":
+        body = b"data: " + body + b"\n\n"
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx2.Response(200, content=body, headers={"Content-Type": kind})
+
+    async def run():
+        client = Client(transport=httpx2.MockTransport(handler))
+        usage, codes = Usage(), []
+        for _ in range(2):
+            with pytest.raises(ProviderError) as error:
+                async with aclosing(
+                    client.stream_chat(TARGET, MESSAGES, usage=usage)
+                ) as stream:
+                    async for _ in stream:
+                        pass
+            codes.append(error.value.code)
+        await client.aclose()
+        return codes, usage
+
+    codes, usage = asyncio.run(run())
+    assert codes == [code, code]
+    assert not usage.accepted
+    # A rate limit pauses the provider: the second call never goes out.
+    assert len(calls) == (1 if code == "ai_rate_limited" else 2)
+
+
+def test_a_cost_or_a_count_sent_alone_is_kept():
+    body = (
+        b'data: {"choices":[{"delta":{"content":"Yes."},"finish_reason":"stop"}],'
+        b'"usage":{"prompt_tokens":901,"cost":0.027}}\n\n'
+    )
+    _, usage = streamed(answering(body))
+    assert (usage.tokens_in, usage.tokens_out) == (901, 1)
+    assert (usage.cost, usage.cost_reported, usage.reported) == (0.027, True, False)
+
+
+def test_reasoning_counts_in_the_estimated_output():
+    chunk = {"reasoning": "a" * 400, "reasoning_content": "a" * 400}
+    body = (
+        b"data: " + json.dumps({"choices": [{"delta": chunk}]}).encode() + b"\n\n"
+        b'data: {"choices":[{"delta":{"content":"Yes."},"finish_reason":"stop"}]}\n\n'
+    )
+    deltas, usage = streamed(answering(body))
+    assert deltas == ["Yes."]
+    assert usage.tokens_out == 101
 
 
 def test_a_server_that_doesnt_stream_still_answers():
@@ -440,6 +526,24 @@ def test_no_first_token_in_time_is_unreachable(monkeypatch):
 
     error = refused(lambda request: httpx2.Response(200, content=silent(), headers=SSE))
     assert (error.code, error.detail) == ("ai_unreachable", "It didn't answer in time.")
+
+
+def test_comments_hold_a_silent_stream_only_so_long(monkeypatch):
+    monkeypatch.setattr(client_module, "IDLE_TIMEOUT", 0.05)
+    monkeypatch.setattr(client_module, "SILENT_TIMEOUT", 0.15)
+    sent = []
+
+    async def alive():
+        yield b'data: {"choices":[{"delta":{"content":""}}]}\n\n'
+        while True:
+            await asyncio.sleep(0.01)
+            sent.append(1)
+            yield b": PROCESSING\n\n"
+
+    error = refused(lambda request: httpx2.Response(200, content=alive(), headers=SSE))
+    assert error.code == "ai_unreachable"
+    # Past the idle limit, which the comments extend.
+    assert len(sent) > 5
 
 
 def test_an_idle_stream_is_unreachable(monkeypatch):
