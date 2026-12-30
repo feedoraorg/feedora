@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { type ReactNode, useRef, useState } from "react";
+import {
+	memo,
+	type ReactNode,
+	useDeferredValue,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useLocale } from "react-aria-components";
 import { useBackFocus } from "../../app/backFocus";
 import { type ReaderPhase, useKept } from "../../app/readerPhase";
 import { openView, routeUrl } from "../../app/router";
-import type { Category, Source, SourceFetches } from "../../lib/apiTypes";
+import type { Category, Source } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { ShortcutsOff } from "../../lib/shortcuts";
+import { timeSince } from "../../lib/time";
 import { DownloadButton } from "../../ui/Button";
 import { DisabledInDemo } from "../../ui/InDemo";
 import { Link } from "../../ui/Link";
@@ -31,6 +39,19 @@ import {
 import { useSources } from "./useSources";
 
 type Show = "all" | "problems" | "paused";
+
+/** A source as its row shows it and the filter finds it. */
+type Entry = {
+	source: Source;
+	state: SourceState | null;
+	/** Its name and address in lower case. */
+	name: string;
+	url: string;
+	/** Its site refuses feed readers and is asked as a browser. */
+	asBrowser: boolean;
+	/** How long ago it was last fetched, as said. */
+	fetched: string | null;
+};
 
 export type SourcesPageProps = {
 	header: PageHeader;
@@ -87,6 +108,11 @@ export function SourcesPage({
 	);
 }
 
+function isShown({ source, state }: Entry, kind: Show): boolean {
+	if (kind === "all") return true;
+	return kind === "problems" ? isUnfetched(state) : source.status === "paused";
+}
+
 function SourceList({
 	header,
 	backToTop,
@@ -95,32 +121,52 @@ function SourceList({
 }: Pick<SourcesPageProps, "header" | "backToTop" | "className" | "openId">) {
 	const sources = useSources().data;
 	const categories = useCategories().data;
-	const fetches = useSystem().data?.sources;
+	const { data: system, dataUpdatedAt } = useSystem();
+	const fetches = system?.sources;
+	// Asked again each minute, which moves the times on.
+	const now = dataUpdatedAt || Date.now();
 	const { locale } = useLocale();
 	const [query, setQuery] = useState("");
 	const [show, setShow] = useState<Show>("all");
-	const now = Date.now();
 	const pane = useRef<HTMLElement>(null);
 	useBackFocus(openId, pane, (id) => `a[href="/sources/${id}"]`);
-	const states = new Map(
-		sources?.map((source) => [source.id, sourceState(source, now)]),
-	);
-	const isShown = (source: Source, kind: Show) =>
-		kind === "all" ||
-		(kind === "problems"
-			? isUnfetched(states.get(source.id) ?? null)
-			: source.status === "paused");
+	// What each row shows and is found by: worked out again when the sources or
+	// their fetches change and each minute, not for each letter typed.
+	const entries = useMemo(() => {
+		const byId = new Map(fetches?.map((fetch) => [fetch.id, fetch]));
+		return (sources ?? []).map((source): Entry => {
+			const fetch = byId.get(source.id);
+			return {
+				source,
+				state: sourceState(source, now),
+				name: sourceName(source).toLocaleLowerCase(locale),
+				url: source.url.toLocaleLowerCase(locale),
+				asBrowser: fetch?.as_browser ?? false,
+				// Saved pages is never fetched.
+				fetched:
+					source.kind !== "pages" && fetch?.last_fetch_at
+						? timeSince(fetch.last_fetch_at, now, locale)
+						: null,
+			};
+		});
+	}, [sources, fetches, now, locale]);
 	const count = (kind: Show) =>
-		sources?.filter((source) => isShown(source, kind)).length ?? 0;
-	const words = query.trim().toLocaleLowerCase(locale);
-	const matching =
-		sources?.filter(
-			(source) =>
-				isShown(source, show) &&
-				(sourceName(source).toLocaleLowerCase(locale).includes(words) ||
-					source.url.toLocaleLowerCase(locale).includes(words)),
-		) ?? [];
-	const byId = new Map(fetches?.map((fetch) => [fetch.id, fetch]));
+		entries.filter((entry) => isShown(entry, kind)).length;
+	// The rows follow the typing once the browser has time for them, so a
+	// letter shows at once however many there are.
+	const words = useDeferredValue(query).trim().toLocaleLowerCase(locale);
+	const grouped = useMemo(
+		() =>
+			groups(
+				entries.filter(
+					(entry) =>
+						isShown(entry, show) &&
+						(entry.name.includes(words) || entry.url.includes(words)),
+				),
+				categories,
+			),
+		[entries, show, words, categories],
+	);
 	const tab = (kind: Show, label: string) => ({
 		id: kind,
 		label: `${label} ${count(kind)}`,
@@ -150,21 +196,21 @@ function SourceList({
 					onChange={setShow}
 				/>
 			</div>
-			{sources && sources.length > 0 && matching.length === 0 && (
+			{sources && sources.length > 0 && grouped.length === 0 && (
 				<p className={list.empty}>{t("sources.none")}</p>
 			)}
-			{groups(matching, categories).map(([name, members]) => (
+			{grouped.map(([name, members]) => (
 				<section key={name} className={styles.group} aria-label={name}>
 					<h2 className={styles.heading}>{name}</h2>
 					<ul className={list.items}>
-						{members.map((source) => (
+						{members.map(({ source, state, fetched, asBrowser }) => (
 							<SourceRow
 								key={source.id}
 								source={source}
-								state={states.get(source.id) ?? null}
-								fetch={byId.get(source.id)}
+								state={state}
+								fetched={fetched}
+								asBrowser={asBrowser}
 								isOpen={source.id === openId}
-								when={(iso) => ago(iso, now, locale)}
 							/>
 						))}
 					</ul>
@@ -186,63 +232,44 @@ function SourceList({
 /** The sources by category, A-Z, then those without one, then Saved
     pages. */
 function groups(
-	sources: Source[],
+	entries: Entry[],
 	categories: Category[] | undefined,
-): [string, Source[]][] {
+): [string, Entry[]][] {
 	const named = [...(categories ?? [])].sort((a, b) =>
 		a.name.localeCompare(b.name),
 	);
-	const result: [string, Source[]][] = named.map((category) => [
+	const result: [string, Entry[]][] = named.map((category) => [
 		category.name,
-		sources.filter(
-			(source) => source.category_id === category.id && source.kind !== "pages",
+		entries.filter(
+			({ source }) =>
+				source.category_id === category.id && source.kind !== "pages",
 		),
 	]);
 	const known = new Set(named.map((category) => category.id));
 	result.push([
 		t("sources.noCategory"),
-		sources.filter(
-			(source) =>
+		entries.filter(
+			({ source }) =>
 				source.kind !== "pages" &&
 				(source.category_id === null || !known.has(source.category_id)),
 		),
 	]);
 	result.push([
 		t("kind.pages"),
-		sources.filter((source) => source.kind === "pages"),
+		entries.filter(({ source }) => source.kind === "pages"),
 	]);
 	return result.filter(([, members]) => members.length > 0);
 }
 
-/** How long ago `iso` was, as a sentence says it: "8 min. ago", "now". */
-function ago(iso: string, now: number, locale: string): string {
-	const minutes = Math.max(0, (now - new Date(iso).getTime()) / 60_000);
-	const [value, unit] =
-		minutes < 1
-			? ([0, "second"] as const)
-			: minutes < 60
-				? ([minutes, "minute"] as const)
-				: minutes < 24 * 60
-					? ([minutes / 60, "hour"] as const)
-					: ([minutes / (24 * 60), "day"] as const);
-	return new Intl.RelativeTimeFormat(locale, {
-		numeric: value === 0 ? "auto" : "always",
-		style: "short",
-	}).format(-Math.floor(value), unit);
-}
-
-function SourceRow({
+/** Memoized: typing in the filter renders none of the rows that stay. */
+const SourceRow = memo(function SourceRow({
 	source,
 	state,
-	fetch,
+	fetched,
+	asBrowser,
 	isOpen,
-	when,
-}: {
-	source: Source;
-	state: SourceState | null;
-	fetch: SourceFetches | undefined;
+}: Pick<Entry, "source" | "state" | "fetched" | "asBrowser"> & {
 	isOpen: boolean;
-	when: (iso: string) => string;
 }) {
 	// What needs a look stands out.
 	const tags: { label: string; isBad?: boolean }[] = [];
@@ -251,12 +278,7 @@ function SourceRow({
 	if (!source.in_stream) tags.push({ label: t("source.notInStream") });
 	if (source.auto_summaries) tags.push({ label: t("source.autoSummary") });
 	// The rare site that refuses feed readers.
-	if (fetch?.as_browser) tags.push({ label: t("sources.asBrowser") });
-	// Saved pages is never fetched.
-	const fetched =
-		source.kind !== "pages" && fetch?.last_fetch_at
-			? t("sources.fetched", { time: when(fetch.last_fetch_at) })
-			: null;
+	if (asBrowser) tags.push({ label: t("sources.asBrowser") });
 	return (
 		<li className={list.row}>
 			<Link
@@ -269,7 +291,10 @@ function SourceRow({
 					<span dir="auto">{sourceName(source)}</span>
 				</span>
 				<span className={`${list.meta} ${list.wrapping}`}>
-					{[fetched, source.unread > 0 && plural("list.new", source.unread)]
+					{[
+						fetched && t("sources.fetched", { time: fetched }),
+						source.unread > 0 && plural("list.new", source.unread),
+					]
 						.filter(Boolean)
 						.join(" · ")}
 					{tags.map((tag) => (
@@ -284,4 +309,4 @@ function SourceRow({
 			</Link>
 		</li>
 	);
-}
+});

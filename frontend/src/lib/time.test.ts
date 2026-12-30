@@ -7,6 +7,7 @@ import {
 	isoDate,
 	readingMinutes,
 	timeAgo,
+	timeSince,
 } from "./time";
 
 const NOW = Date.parse("2026-11-03T12:00:00Z");
@@ -89,4 +90,13 @@ test("elapsedUnit shows one unit, rounded up", () => {
 	expect(elapsedUnit(ago(-5000), NOW, "en")).toBe("1 minute");
 	expect(elapsedUnit(ago(2.5 * HOUR), NOW, "fr")).toBe("3\u00a0heures");
 	expect(elapsedUnit(ago(DAY), NOW, "fr")).toBe("1\u00a0jour");
+});
+
+test("a sentence says how long ago, now rather than 0 minutes", () => {
+	expect(timeSince(ago(30_000), NOW, "en")).toBe("now");
+	expect(timeSince(ago(-HOUR), NOW, "en")).toBe("now");
+	expect(timeSince(ago(8 * MINUTE + 59_000), NOW, "en")).toBe("8 min. ago");
+	expect(timeSince(ago(DAY - 1), NOW, "en")).toBe("23 hr. ago");
+	expect(timeSince(ago(DAY), NOW, "en")).toBe("1 day ago");
+	expect(timeSince(ago(8 * MINUTE), NOW, "fr")).toBe("il y a 8\u00a0min");
 });

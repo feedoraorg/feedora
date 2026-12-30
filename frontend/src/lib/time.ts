@@ -6,13 +6,12 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-// Formatters are slow to create, and every row of the list needs one.
-const formatters = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
+type Format = Intl.NumberFormat | Intl.DateTimeFormat | Intl.RelativeTimeFormat;
 
-function cached<F extends Intl.NumberFormat | Intl.DateTimeFormat>(
-	key: string,
-	create: () => F,
-): F {
+// Formatters are slow to create, and every row of the list needs one.
+const formatters = new Map<string, Format>();
+
+function cached<F extends Format>(key: string, create: () => F): F {
 	let format = formatters.get(key);
 	if (!format) {
 		format = create();
@@ -61,6 +60,25 @@ export function timeAgo(
 				timeZone,
 			}),
 	).format(date);
+}
+
+/** How long ago `iso` was at time `now`, as a sentence says it: "8 min. ago",
+    "now". */
+export function timeSince(iso: string, now: number, locale: string): string {
+	const elapsed = Math.max(0, now - new Date(iso).getTime());
+	const [value, unit] =
+		elapsed < MINUTE
+			? ([0, "second"] as const)
+			: elapsed < HOUR
+				? ([elapsed / MINUTE, "minute"] as const)
+				: elapsed < DAY
+					? ([elapsed / HOUR, "hour"] as const)
+					: ([elapsed / DAY, "day"] as const);
+	const numeric = value === 0 ? "auto" : "always";
+	return cached(
+		`${locale} since ${numeric}`,
+		() => new Intl.RelativeTimeFormat(locale, { numeric, style: "short" }),
+	).format(-Math.floor(value), unit);
 }
 
 /** The date and time of `iso` in `timeZone`, such as "Nov 3, 2026, 5:20 PM". */

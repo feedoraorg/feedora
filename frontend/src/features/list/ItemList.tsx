@@ -14,6 +14,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useLocale } from "react-aria-components";
 import { useBackFocus } from "../../app/backFocus";
 import {
 	isMarkView,
@@ -26,9 +27,11 @@ import { api } from "../../lib/api";
 import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
+import { timeAgo } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { openStep, type Step } from "../reader/step";
 import { useSettings } from "../settings/useSettings";
+import { useSourceName } from "../sources/useSources";
 import { isNetworkError, setStatusList } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { useCompactRows } from "./density";
@@ -230,6 +233,8 @@ export function Rows({
 	// the first page, which a next page would cancel.
 	const canLoadMore = hasNextPage && !query.isFetchNextPageError && !isFetching;
 	const now = useMinuteClock();
+	const { locale } = useLocale();
+	const nameOf = useSourceName();
 	const [isCompact] = useCompactRows();
 	// Article pictures: in comfortable rows only. On until the settings load, as
 	// by default, so that rows don't grow then.
@@ -274,8 +279,8 @@ export function Rows({
 						href={routeUrl({ ...route, itemId: item.id })}
 						isCurrent={item.id === route.itemId}
 						isLast={item.id === last}
-						now={now}
-						timeZone={timeZone}
+						source={item.sources[0] ? nameOf(item.sources[0]) : null}
+						time={timeAgo(item.listed_at, now, timeZone, locale)}
 						onSwipe={onSwipe}
 						showsStar={mark !== "starred"}
 						showsPicture={showsPictures}

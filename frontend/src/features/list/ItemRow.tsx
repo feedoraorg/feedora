@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { memo, useRef } from "react";
-import { useLocale } from "react-aria-components";
 import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";
 import { useCjkFont } from "../../lib/cjkFonts";
 import { plural, t } from "../../lib/i18n";
-import { timeAgo } from "../../lib/time";
 import { CheckIcon, StarIcon } from "../../ui/icons/icons";
 import { Link } from "../../ui/Link";
 import { snippetNodes } from "../search/snippet";
-import { useSourceName } from "../sources/useSources";
 import styles from "./ItemList.module.css";
 import { type SwipeAction, useSwipe } from "./swipe";
 
@@ -21,9 +18,11 @@ export type ItemRowProps = {
 	/** The article just closed (product §5, Back to the list): its row keeps
 	    the selected background, so the eye finds it again. */
 	isLast?: boolean;
-	/** The time the relative times count from, and the app's time zone. */
-	now: number;
-	timeZone: string;
+	/** Its first source's name and how long ago its date was, as shown: text,
+	    so that a minute passing or a source changing renders only the rows
+	    that say something else. */
+	source: string | null;
+	time: string;
 	/** What a touch swipe does to the article (features/list/swipe.ts). */
 	onSwipe?: (id: number, action: SwipeAction) => void;
 	/** Whether a starred row shows its star: not in Starred, where every
@@ -35,21 +34,19 @@ export type ItemRowProps = {
 };
 
 /** One article of the list. Memoized: patching an article re-renders only
-    its row. */
+    its row. Many are mounted in a long list: what all of them need is worked
+    out once, by the list. */
 export const ItemRow = memo(function ItemRow({
 	item,
 	href,
 	isCurrent,
 	isLast = false,
-	now,
-	timeZone,
+	source,
+	time,
 	onSwipe,
 	showsStar = true,
 	showsPicture = false,
 }: ItemRowProps) {
-	const { locale } = useLocale();
-	const [source] = item.sources;
-	const nameOf = useSourceName();
 	// Its other sources and its story's other articles, as the reader names.
 	const more = item.sources.length - 1 + item.story_others;
 	const row = useRef<HTMLLIElement>(null);
@@ -107,13 +104,11 @@ export const ItemRow = memo(function ItemRow({
 				<span className={styles.meta}>
 					{source && (
 						<span className={styles.source} dir="auto">
-							{nameOf(source)}
+							{source}
 						</span>
 					)}
 					{more > 0 && <span>{plural("list.more", more)}</span>}
-					<time dateTime={item.listed_at}>
-						{timeAgo(item.listed_at, now, timeZone, locale)}
-					</time>
+					<time dateTime={item.listed_at}>{time}</time>
 					{item.label && (
 						<span className={styles.label}>
 							{t(`list.label.${item.label}`)}

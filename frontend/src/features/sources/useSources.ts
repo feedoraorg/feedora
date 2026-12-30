@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
+import {
+	queryOptions,
+	useIsMutating,
+	useMutation,
+	useQuery,
+} from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
@@ -8,31 +13,39 @@ import { STATUS_INTERVAL } from "../status/status";
 import { toastFailure } from "../status/toastFailure";
 import { SOURCES_KEY, sourceName, withSender } from "./sources";
 
+const sourcesQuery = queryOptions({
+	queryKey: SOURCES_KEY,
+	queryFn: ({ signal }) => api("get", "/api/sources", { signal }),
+});
+
 /** Every source, sorted by name. `isWatched`: fetched again with each
     status poll, while a source's state may change. */
 export function useSources({ isWatched = false } = {}) {
 	return useQuery({
-		queryKey: SOURCES_KEY,
-		queryFn: ({ signal }) => api("get", "/api/sources", { signal }),
+		...sourcesQuery,
 		refetchInterval: isWatched && STATUS_INTERVAL,
 	});
 }
 
 /** The name to show for a source an article lists, which has no kind: Saved
     pages in the interface language (`sourceName`), an email's sender after
-    its folder (`withSender`). */
+    its folder (`withSender`). For a list, once rather than in each row: a new
+    use of the query asks the server for every source again. */
 export function useSourceName(): (source: {
 	id: number;
 	title: string;
 	sender?: string | null;
 }) => string {
-	const { data } = useSources();
-	const pages = data?.find((source) => source.kind === "pages");
+	const { data: pages } = useQuery({
+		...sourcesQuery,
+		// Only a change of its name renders the component again.
+		select: (sources) => {
+			const found = sources.find((source) => source.kind === "pages");
+			return found && { id: found.id, name: sourceName(found) };
+		},
+	});
 	return (source) =>
-		withSender(
-			pages && source.id === pages.id ? sourceName(pages) : source.title,
-			source,
-		);
+		withSender(source.id === pages?.id ? pages.name : source.title, source);
 }
 
 const REFRESH_KEY = ["refresh-all"];

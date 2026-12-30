@@ -550,6 +550,33 @@ test("the next 50 articles load near the end of the list", async ({ page }) => {
 	await expect(list(page).getByRole("link")).toHaveCount(52);
 });
 
+test("more articles don't ask for the sources again", async ({ page }) => {
+	let asked = 0;
+	page.on("request", (request) => {
+		if (new URL(request.url()).pathname === "/api/sources") asked++;
+	});
+	const first = Array.from({ length: 50 }, (_, i) => row(i + 1));
+	await serveList(page, (query) =>
+		query.get("cursor") === "page-2"
+			? itemPage([row(51), row(52)])
+			: itemPage(first, { next_cursor: "page-2" }),
+	);
+	await page.goto("/");
+	await expect(list(page).getByRole("link")).toHaveCount(50);
+	await expect.poll(() => asked).toBeGreaterThan(0);
+	// Each answer is in: a request under way would serve the new rows too.
+	await page.waitForLoadState("networkidle");
+	const before = asked;
+
+	await list(page)
+		.getByRole("link", { name: /Article 50\b/ })
+		.scrollIntoViewIfNeeded();
+	await expect(list(page).getByRole("link")).toHaveCount(52);
+	await page.waitForLoadState("networkidle");
+
+	expect(asked).toBe(before);
+});
+
 test("an article that moves down while the list loads shows once", async ({
 	page,
 }) => {
