@@ -114,8 +114,10 @@ class Vectors:
                 },
             )
         # Allocated once and filled from the cursor: no second copy of every
-        # vector at once.
-        vectors._grow(good)
+        # vector at once. With an eighth more, or the first article embedded
+        # would double the matrix, holding both copies meanwhile; the system
+        # gives no memory to the rows left unused.
+        vectors._grow(good + max(good // 8, INITIAL_ROWS))
         rows = db.execute(
             "SELECT item_id, vec FROM embeddings WHERE length(vec) = ?"
             " ORDER BY item_id",

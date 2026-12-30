@@ -548,3 +548,15 @@ def test_centered_cosines_take_the_center_out_of_both():
     np.testing.assert_allclose(
         centered_cosines(matrix, center, others[0]), [1, 0, 0], atol=1e-6
     )
+
+
+def test_the_first_vector_after_a_start_copies_no_other(db):
+    [first, second] = items(db, 2)
+    store(db, first, vector(1))
+    vectors = Vectors.load(db, DIM)
+    before = vectors.matrix
+
+    vectors.add(second, vector(2))
+
+    assert np.shares_memory(before, vectors.matrix)
+    assert vectors.ids.tolist() == [first, second]

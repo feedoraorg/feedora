@@ -226,7 +226,8 @@ class RowFacts:
 
 def row_facts(db: sqlite3.Connection, columns: Columns, ids: np.ndarray) -> RowFacts:
     """The `RowFacts` of the articles `ids`, one row each."""
-    sources = np.zeros((len(ids), len(columns.sources)))
+    # A byte each: there may be thousands of columns.
+    sources = np.zeros((len(ids), len(columns.sources)), dtype=np.uint8)
     row = {int(item_id): n for n, item_id in enumerate(ids)}
     column = {source_id: n for n, source_id in enumerate(columns.sources)}
     listed = json.dumps(ids.tolist())
@@ -261,8 +262,9 @@ def features(
             facts.sources,
             facts.title_only,
             np.ones((len(matrix), 1)),
-        ]
-    ).astype(np.float64)
+        ],
+        dtype=np.float64,
+    )
 
 
 def design(
@@ -314,12 +316,24 @@ def fit(
     for _ in range(MAX_STEPS):
         p = _sigmoid(x @ w)
         gradient = x.T @ (weights * (p - y)) + penalty * w
-        hessian = (x.T * (weights * p * (1 - p))) @ x + np.diag(penalty)
+        hessian = _weighted_square(x, weights * p * (1 - p)) + np.diag(penalty)
         step = np.linalg.solve(hessian, gradient)
         w -= step
         if np.abs(step).max() < TOLERANCE:
             break
     return w
+
+
+def _weighted_square(x: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """xᵀ·diag(weights)·x, for weights of 0 or more, a part of the rows at a
+    time: no second copy of `x`. numpy computes half of a matrix times its own
+    transpose and mirrors it."""
+    total = np.zeros((x.shape[1], x.shape[1]))
+    for start in range(0, len(x), _CHUNK):
+        part = slice(start, start + _CHUNK)
+        scaled = x[part] * np.sqrt(weights[part])[:, None]
+        total += scaled.T @ scaled
+    return total
 
 
 def _sigmoid(z: np.ndarray) -> np.ndarray:

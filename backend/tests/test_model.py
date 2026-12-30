@@ -82,6 +82,19 @@ def test_irls_stops_where_the_penalized_gradient_is_zero():
     assert w[0] > 1
 
 
+def test_a_fit_in_parts_is_the_fit_at_once(monkeypatch):
+    rng = np.random.default_rng(3)
+    x = np.hstack([rng.normal(size=(50, 4)), np.ones((50, 1))])
+    y = (x[:, 0] + rng.normal(size=50) > 0).astype(float)
+    weights = rng.uniform(0.2, 1, size=50)
+    penalty = np.array([LAMBDA] * 4 + [0])
+
+    whole = fit(x, y, weights, penalty)
+    monkeypatch.setattr("feedora.ranking.model._CHUNK", 7)
+
+    assert fit(x, y, weights, penalty) == pytest.approx(whole, abs=1e-9)
+
+
 def test_weights_count_as_repeated_rows():
     rng = np.random.default_rng(2)
     x = np.hstack([rng.normal(size=(10, 2)), np.ones((10, 1))])
