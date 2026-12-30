@@ -29,9 +29,6 @@ services:
     container_name: feedora-browser
     restart: unless-stopped
     shm_size: 2g
-    mem_limit: 3g
-    logging:
-      driver: local
     volumes:
       - browser-data:/profile
 
@@ -59,7 +56,7 @@ Some pages refuse feed readers, load their articles with JavaScript, or ask you 
 
 ## Keep Chromium's sandbox
 
-By default, Chromium runs without its own sandbox, inside the container. To keep the sandbox, save [`chromium.json`](https://github.com/feedoraorg/feedora/blob/main/chromium.json) beside `compose.yaml`, and add this to the service:
+By default, Chromium runs without its own sandbox, inside the container. To keep the sandbox, save [`chromium.json`](https://github.com/feedoraorg/feedora/blob/main/chromium.json) beside `compose.yaml`, and add this to the service. If it has a `security_opt` list already, add the second line to that list:
 
 ```yaml
     security_opt:

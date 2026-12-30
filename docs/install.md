@@ -26,8 +26,6 @@ Feedora runs as one Docker container.
        restart: unless-stopped
        ports:
          - "127.0.0.1:7755:7755"
-       logging:
-         driver: local  # keeps at most 100 MB of logs
        volumes:
          - data:/data
 

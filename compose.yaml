@@ -5,8 +5,6 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:7755:7755"
-    logging:
-      driver: local  # keeps at most 100 MB of logs
     volumes:
       - data:/data
 
@@ -16,9 +14,6 @@ services:
   #   container_name: feedora-browser
   #   restart: unless-stopped
   #   shm_size: 2g
-  #   mem_limit: 3g
-  #   logging:
-  #     driver: local
   #   volumes:
   #     - browser-data:/profile
 
