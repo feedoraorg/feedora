@@ -96,6 +96,8 @@ type Change = {
 	change: StateChange;
 	/** The toast when the change fails, if not the generic one. */
 	failed?: string;
+	/** Given the article's state once the server has changed it. */
+	onSaved?: (state: ItemState) => void;
 };
 
 /** Changes an article's state: shown at once everywhere it is loaded, and
@@ -134,15 +136,19 @@ export function useChangeState() {
 			toastFailure(error, failed ?? t("item.changeFailed"));
 			void readStateAgain(queryClient, id);
 		},
-		onSuccess: (state, { id }) => {
+		onSuccess: (state, { id, onSaved }) => {
+			onSaved?.(state);
 			showStoryChange(queryClient, id, state);
 			// The unread, starred and picked counts.
 			return queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 		},
 	});
 	return useCallback(
-		(id: number, change: StateChange, options: { failed?: string } = {}) =>
-			mutate({ id, change, ...options }),
+		(
+			id: number,
+			change: StateChange,
+			options: Pick<Change, "failed" | "onSaved"> = {},
+		) => mutate({ id, change, ...options }),
 		[mutate],
 	);
 }

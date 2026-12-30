@@ -51,6 +51,8 @@ def draft_event(shown: str, text: str) -> str:
 @dataclass
 class DigestJob:
     choice: Choice
+    # Made by the page that asked for it: a stop meant for it reaches no other.
+    name: str = ""
     events: list[str] = field(default_factory=list)
     # The part being written, after the last `delta`: only the latest.
     draft: str = ""
@@ -121,12 +123,14 @@ class DigestJobs:
     def __init__(self) -> None:
         self._jobs: dict[int, DigestJob] = {}
 
-    def last(self, user_id: int) -> DigestJob | None:
-        return self._jobs.get(user_id)
-
-    def running(self, user_id: int) -> Choice | None:
+    def last(self, user_id: int, name: str | None = None) -> DigestJob | None:
+        """The user's last job, only if it is `name`, when given."""
         job = self._jobs.get(user_id)
-        return None if job is None or job.ended or job.stopped else job.choice
+        return job if job is not None and name in (None, job.name) else None
+
+    def running(self, user_id: int) -> DigestJob | None:
+        job = self._jobs.get(user_id)
+        return None if job is None or job.ended or job.stopped else job
 
     def check(self, user_id: int) -> None:
         """Raises `digest_writing` while one is written."""
@@ -134,21 +138,25 @@ class DigestJobs:
             raise Problem(409, "digest_writing", "A digest is being written.")
 
     def start(
-        self, user_id: int, choice: Choice, events: AsyncGenerator[str | Draft]
+        self,
+        user_id: int,
+        choice: Choice,
+        events: AsyncGenerator[str | Draft],
+        name: str = "",
     ) -> DigestJob:
         """Writes the digest of `events` as the user's job; raises
         `digest_writing` while another is written."""
         self.check(user_id)
-        job = DigestJob(choice)
+        job = DigestJob(choice, name)
         job._task = asyncio.create_task(job._run(events))
         job._task.add_done_callback(job._finished)
         self._jobs[user_id] = job
         return job
 
-    def stop(self, user_id: int) -> None:
-        """Stops the user's job while it is written; one that ended stays as
-        it ended."""
-        job = self._jobs.get(user_id)
+    def stop(self, user_id: int, name: str | None = None) -> None:
+        """Stops the user's job while it is written, only if it is `name`, when
+        given; one that ended stays as it ended."""
+        job = self.last(user_id, name)
         if job is not None and not job.ended and job._task is not None:
             job.stopped = True
             job._task.cancel()

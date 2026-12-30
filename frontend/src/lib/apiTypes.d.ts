@@ -169,6 +169,7 @@ export type DigestRequest = {
 	view?: "stream" | "today" | "picked" | "source" | "topic" | "saved" | "category";
 	id?: number | null;
 	confirmed?: boolean;
+	job?: string;
 };
 
 export type DigestRow = {
@@ -413,6 +414,7 @@ export type ItemState = {
 	read: boolean;
 	starred: boolean;
 	picked: boolean;
+	picked_at?: string | null;
 	feedback: -1 | 1 | null;
 	story_changed?: number[];
 };
@@ -655,6 +657,7 @@ export type Pick = {
 export type PickingChange = {
 	id: number;
 	picked: boolean;
+	left_at?: string | null;
 	picked_at: string | null;
 };
 
@@ -1193,6 +1196,7 @@ export type Why = {
 export type WritingDigest = {
 	view: "stream" | "today" | "picked" | "source" | "topic" | "saved" | "category";
 	id: number | null;
+	job: string;
 };
 
 export type feedora__ai__summaries__Asked = {
@@ -2277,13 +2281,17 @@ export interface paths {
 	"/api/digests/writing": {
 		get: {
 			path: never;
-			query: never;
+			query: {
+				job?: string | null;
+			};
 			body: never;
 			response: unknown;
 		};
 		delete: {
 			path: never;
-			query: never;
+			query: {
+				job?: string | null;
+			};
 			body: never;
 			response: null;
 		};

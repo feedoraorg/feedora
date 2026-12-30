@@ -90,6 +90,9 @@ function row({ id, title, url, read, starred, picked }: Item): ItemRow {
 
 /** Two articles whose state the server keeps: the Stream lists both,
     Picked the picked ones, and the status counts them. */
+// When the server picks an article ticked in these tests.
+const TICKED_AT = "2026-11-04T10:00:00Z";
+
 async function serve(page: Page) {
 	const items: [Item, Item] = [item(1), item(2)];
 	await serveStatus(page, {}, [SOURCE]);
@@ -129,7 +132,14 @@ async function serve(page: Page) {
 			Object.assign(found, request.postDataJSON());
 			const { read, starred, picked, feedback } = found;
 			return route.fulfill({
-				json: { read, starred, picked, feedback, story_changed: [] },
+				json: {
+					read,
+					starred,
+					picked,
+					picked_at: picked ? TICKED_AT : null,
+					feedback,
+					story_changed: [],
+				},
 			});
 		}
 		return route.fulfill({ json: found });
@@ -442,8 +452,13 @@ test("Cancel, Back and Escape in Pick articles… put the picks back as they wer
 	await expect(form).toBeVisible();
 	expect(items.putBack).toEqual([
 		[
-			{ id: 2, picked: true, picked_at: null },
-			{ id: 1, picked: false, picked_at: "2026-11-03T10:01:00Z" },
+			{ id: 2, picked: true, picked_at: null, left_at: TICKED_AT },
+			{
+				id: 1,
+				picked: false,
+				picked_at: "2026-11-03T10:01:00Z",
+				left_at: null,
+			},
 		],
 	]);
 	expect(items.map((i) => i.picked)).toEqual([true, false]);

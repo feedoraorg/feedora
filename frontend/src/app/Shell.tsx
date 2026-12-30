@@ -288,16 +288,18 @@ function Panes({ route }: { route: Route }) {
 	// joins again; one that runs here already ignores it.
 	const writingView = status?.writing_digest?.view;
 	const writingId = status?.writing_digest?.id ?? null;
+	const writingJob = status?.writing_digest?.job ?? "";
 	const statusAt = statusQuery.dataUpdatedAt;
 	useEffect(() => {
 		if (!writingView || !statusAt) return;
 		void import("../features/digests/DigestsPage").then(
-			(module) => module.joinWriting({ view: writingView, id: writingId }),
+			(module) =>
+				module.joinWriting({ view: writingView, id: writingId }, writingJob),
 			() => {
 				// Not loaded: the Digests page shows why when it opens.
 			},
 		);
-	}, [writingView, writingId, statusAt]);
+	}, [writingView, writingId, writingJob, statusAt]);
 
 	// A list's title scrolls it back to the top (product §5).
 	const isList =

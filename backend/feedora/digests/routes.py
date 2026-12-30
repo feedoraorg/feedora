@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from feedora.ai.client import Usage
 from feedora.ai.language import output_language
@@ -90,6 +90,9 @@ class Estimate(BaseModel):
     asks: bool
 
 
+JobName = Annotated[str, Field(max_length=64)]
+
+
 class DigestRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -98,6 +101,9 @@ class DigestRequest(BaseModel):
     id: RowId | None = None
     # The reader agreed to the size a `confirm` event gave.
     confirmed: bool = False
+    # A name the page makes for its writing, which Stop and a page that follows
+    # it again send.
+    job: JobName = ""
 
 
 class DigestScope(BaseModel):
@@ -243,25 +249,36 @@ async def write_digest(
         session.user_id,
         Choice(asked.view, asked.id),
         write(state.ai_client, db, target, digest, done),
+        asked.job,
     )
     return EventStream(job.follow())
 
 
 @event_route(router.get, "/writing")
-async def follow_writing(request: Request, session: SignedIn) -> EventStream:
+async def follow_writing(
+    request: Request, session: SignedIn, job: JobName | None = None
+) -> EventStream:
     """The user's last digest job's events from its first, then each as it
-    comes: a page joins one being written, or learns how one ended."""
-    job = request.app.state.digest_jobs.last(session.user_id)
-    if job is None:
+    comes: a page joins one being written, or learns how one ended. With
+    `job`, only the one of that name: `digest_writing` once another has
+    started since."""
+    jobs: DigestJobs = request.app.state.digest_jobs
+    found = jobs.last(session.user_id, job)
+    if found is None and jobs.last(session.user_id) is not None:
+        raise Problem(409, "digest_writing", "Another digest was started since.")
+    if found is None:
         raise Problem(404, "not_found", "No digest is being written.")
-    return EventStream(job.follow())
+    return EventStream(found.follow())
 
 
 @router.delete("/writing", status_code=204)
-async def stop_writing(request: Request, session: SignedIn) -> Response:
+async def stop_writing(
+    request: Request, session: SignedIn, job: JobName | None = None
+) -> Response:
     """Stops the digest being written: nothing is stored. One that ended is
-    left as it ended."""
-    request.app.state.digest_jobs.stop(session.user_id)
+    left as it ended, and with `job` so is one of another name, started
+    since."""
+    request.app.state.digest_jobs.stop(session.user_id, job)
     return Response(status_code=204)
 
 

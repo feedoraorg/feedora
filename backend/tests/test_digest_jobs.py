@@ -53,7 +53,7 @@ def test_a_digest_goes_on_when_its_page_leaves_and_a_page_joins_it(app, run, asg
         return status, joined, again, stored, after
 
     status, joined, again, stored, after = run(body)
-    assert status[1]["writing_digest"] == {"view": "stream", "id": None}
+    assert status[1]["writing_digest"] == {"view": "stream", "id": None, "job": ""}
     assert joined[0] == 200 and joined == again
     names = [name for name, _ in joined[1]]
     assert names[0] == "delta" and names[-1] == "done"
@@ -83,6 +83,30 @@ def test_stop_ends_the_digest_being_written_and_stores_nothing(app, run, asgi_ge
         [("error", {"code": "digest_stopped", "detail": "The digest was stopped."})],
     )
     assert stored == (0,)
+
+
+def test_a_late_stop_leaves_the_next_digest_alone(app, run, asgi_get):
+    async def body(db, headers):
+        news(db)
+        gate = asyncio.Event()
+        gate.set()
+        set_up_model(app, held(gate))
+        first = await post(app, asgi_get, headers, job="first")
+        gate.clear()
+        second = asyncio.ensure_future(post(app, asgi_get, headers, job="second"))
+        while app.state.digest_jobs.running(1) is None:
+            await asyncio.sleep(0.01)
+        path = "/api/digests/writing?job="
+        late = await asgi_get(app, path + "first", headers, method="DELETE")
+        rejoined = await asgi_get(app, path + "first", headers)
+        status = await get(app, asgi_get, headers, "/api/status")
+        await asgi_get(app, path + "second", headers, method="DELETE")
+        return first[1][-1][0], late.status, rejoined.status, status[1], await second
+
+    first, late, rejoined, status, second = run(body)
+    assert (first, late, rejoined) == ("done", 204, 409)
+    assert status["writing_digest"] == {"view": "stream", "id": None, "job": "second"}
+    assert second[1][-1][1]["code"] == "digest_stopped"
 
 
 def test_one_digest_is_written_at_a_time(app, run, asgi_get):

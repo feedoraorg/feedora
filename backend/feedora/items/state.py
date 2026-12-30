@@ -79,6 +79,8 @@ class ItemState(BaseModel):
     read: bool
     starred: bool
     picked: bool
+    # When it was picked, which Cancel in Pick articles… sends back.
+    picked_at: AwareDatetime | None = None
     feedback: Feedback | None
     # The story's other articles the change marked read, or unread with
     # `read: false`, ascending.
@@ -136,6 +138,8 @@ class PickingChange(BaseModel):
     id: RowId
     # As the picking view left it: changed since, it stays.
     picked: StrictBool
+    # The pick time its tick was answered with: picked again since, it stays.
+    left_at: StateTime | None = None
     # When it was picked before; null for not picked.
     picked_at: StateTime | None
 
@@ -235,6 +239,7 @@ def apply_change(
         read=read_at is not None,
         starred=starred_at is not None,
         picked=picked_at is not None,
+        picked_at=picked_at,
         feedback=feedback,
         story_changed=sorted(story_changed),
     )
@@ -413,7 +418,12 @@ async def undo_picking(
     now = datetime.now(UTC)
     changes = json.dumps(
         [
-            (c.id, c.picked, c.picked_at and db_time(min(c.picked_at, now)))
+            (
+                c.id,
+                c.picked,
+                c.picked_at and db_time(min(c.picked_at, now)),
+                c.left_at and db_time(c.left_at),
+            )
             for c in body.changes
         ]
     )
@@ -421,7 +431,8 @@ async def undo_picking(
         db.execute(
             "UPDATE item_state SET picked_at = c.value ->> 2 FROM json_each(?) c"
             " WHERE user_id = ? AND item_id = c.value ->> 0"
-            " AND (picked_at IS NOT NULL) = c.value ->> 1",
+            " AND (picked_at IS NOT NULL) = c.value ->> 1"
+            " AND picked_at IS coalesce(c.value ->> 3, picked_at)",
             (changes, session.user_id),
         )
         rows = db.execute(

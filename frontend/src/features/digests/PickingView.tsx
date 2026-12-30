@@ -153,7 +153,7 @@ export function PickingView({
 		// Its first tick here says what it was; picked since the view opened,
 		// it has no time known here.
 		const at = found?.picks.find((pick) => pick.id === id)?.picked_at;
-		ticked.current.set(id, {
+		const left: PickingChange = {
 			id,
 			picked,
 			picked_at: before
@@ -161,8 +161,17 @@ export function PickingView({
 				: picked
 					? null
 					: (at ?? new Date().toISOString()),
-		});
-		changeState(id, { picked });
+		};
+		ticked.current.set(id, left);
+		changeState(
+			id,
+			{ picked },
+			{
+				onSaved: ({ picked_at }) => {
+					left.left_at = picked_at;
+				},
+			},
+		);
 	};
 	const list = useRef<HTMLOListElement>(null);
 	const end = useRef<HTMLDivElement>(null);

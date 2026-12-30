@@ -69,6 +69,7 @@ def test_opening_marks_an_article_read(run, app, asgi_get):
         "read": True,
         "starred": False,
         "picked": False,
+        "picked_at": None,
         "feedback": None,
         "story_changed": [],
     }
@@ -114,6 +115,7 @@ def test_marking_unread_clears_the_read_state_only(run, app, asgi_get):
         "read": False,
         "starred": True,
         "picked": False,
+        "picked_at": None,
         "feedback": None,
         "story_changed": [],
     }
@@ -131,6 +133,7 @@ def test_starring_keeps_the_first_star_time_and_unstarring_clears_it(
         "read": False,
         "starred": True,
         "picked": False,
+        "picked_at": None,
         "feedback": None,
         "story_changed": [],
     }
@@ -152,6 +155,7 @@ def test_a_thumbs_up_leaves_an_unread_article_unread(run, app, asgi_get):
         "read": False,
         "starred": False,
         "picked": False,
+        "picked_at": None,
         "feedback": 1,
         "story_changed": [],
     }
@@ -165,6 +169,7 @@ def test_a_thumbs_down_also_marks_an_unread_article_read(run, app, asgi_get):
         "read": True,
         "starred": False,
         "picked": False,
+        "picked_at": None,
         "feedback": -1,
         "story_changed": [],
     }
@@ -192,6 +197,7 @@ def test_undoing_a_thumbs_down_with_mark_unread(run, app, asgi_get):
         "read": False,
         "starred": False,
         "picked": False,
+        "picked_at": None,
         "feedback": None,
         "story_changed": [],
     }
@@ -217,6 +223,7 @@ def test_feedback_switches_and_keeps_its_time_when_unchanged(run, app, asgi_get)
         "read": True,
         "starred": False,
         "picked": False,
+        "picked_at": None,
         "feedback": 1,
         "story_changed": [],
     }
@@ -235,6 +242,7 @@ def test_a_change_that_changes_nothing_writes_no_row(run, app, asgi_get):
         "read": False,
         "starred": False,
         "picked": False,
+        "picked_at": None,
         "feedback": None,
         "story_changed": [],
     }
@@ -313,6 +321,7 @@ def test_state_is_kept_per_user(run, app, asgi_get):
         "read": False,
         "starred": False,
         "picked": False,
+        "picked_at": None,
         "feedback": 1,
         "story_changed": [],
     }
@@ -615,6 +624,7 @@ def test_picking_keeps_the_first_pick_time_and_unpicking_clears_it(run, app, asg
         "read": False,
         "starred": False,
         "picked": True,
+        "picked_at": pick[2],
         "feedback": None,
         "story_changed": [],
     }
@@ -810,6 +820,31 @@ def test_a_pick_put_back_is_never_ahead_of_now(run, app, asgi_get):
         return db.execute("SELECT picked_at FROM item_state").fetchone()[0]
 
     assert "2026" < run(body) < "2999"
+
+
+def test_cancel_keeps_an_article_picked_again_since(run, app, asgi_get):
+    async def body(db, headers):
+        source = add_source(db)
+        items = [add_item(db, source, n) for n in (1, 2)]
+        changes = []
+        for item_id in items:
+            path = f"/api/items/{item_id}/state"
+            _, state = await send(app, asgi_get, headers, "PUT", path, {"picked": True})
+            left = {"picked": True, "left_at": state["picked_at"], "picked_at": None}
+            changes.append({"id": item_id, **left})
+        # Unpicked and picked again on another device.
+        db.execute(
+            "UPDATE item_state SET picked_at = '2026-11-02T08:00:00Z'"
+            " WHERE item_id = ?",
+            (items[1],),
+        )
+        reply = await send(
+            app, asgi_get, headers, "POST", "/api/picks/undo", {"changes": changes}
+        )
+        return items, reply
+
+    items, reply = run(body)
+    assert reply == (200, {"ids": [items[1]]})
 
 
 def test_clear_picks_and_its_undo_take_any_number_of_picks(run, app, asgi_get):

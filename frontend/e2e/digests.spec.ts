@@ -151,7 +151,8 @@ async function serve(page: Page) {
 	await page.route("/api/digests", async (route) => {
 		if (route.request().method() === "GET")
 			return route.fulfill({ json: digests });
-		sent.writes.push(route.request().postDataJSON());
+		const { job: _, ...asked } = route.request().postDataJSON();
+		sent.writes.push(asked);
 		digests = [DIGEST, ...digests];
 		await new Promise((r) => setTimeout(r, 300));
 		return route.fulfill({
@@ -632,8 +633,9 @@ test("Stop ends the writing, which leaves nothing behind", async ({ page }) => {
 	await holdWrite(page);
 	// The server writes it: Stop asks it to stop.
 	let stops = 0;
-	await page.route("**/api/digests/writing", (route) => {
+	await page.route("**/api/digests/writing*", (route) => {
 		if (route.request().method() !== "DELETE") return route.fallback();
+		expect(route.request().url()).toMatch(/\?job=.+/);
 		stops += 1;
 		return route.fulfill({ status: 204 });
 	});
@@ -708,11 +710,13 @@ test("a digest being written is followed again after a reload", async ({
 		route.fulfill({
 			json: status({
 				time_zone: "Europe/Paris",
-				writing_digest: joins ? null : { view: "stream", id: null },
+				writing_digest: joins
+					? null
+					: { view: "stream", id: null, job: "first" },
 			}),
 		}),
 	);
-	await page.route("/api/digests/writing", (route) => {
+	await page.route("/api/digests/writing*", (route) => {
 		joins += 1;
 		return route.fulfill({
 			contentType: "text/event-stream",
@@ -745,7 +749,7 @@ test("a digest whose connection is lost is followed until Feedora answers", asyn
 	);
 	// Back from the background, the network isn't there at first.
 	let joins = 0;
-	await page.route("/api/digests/writing", (route) => {
+	await page.route("/api/digests/writing*", (route) => {
 		joins += 1;
 		if (joins === 1) return route.abort("internetdisconnected");
 		return route.fulfill({ contentType: "text/event-stream", body: text });
@@ -762,13 +766,52 @@ test("a digest whose connection is lost is followed until Feedora answers", asyn
 	await expect(page.getByText("Feedora can't be reached")).toHaveCount(0);
 });
 
+test("a digest that ended while its connection was lost gives way to one started since", async ({
+	page,
+}) => {
+	await serve(page);
+	const asked: string[] = [];
+	await page.route("/api/digests/writing*", (route) => {
+		const request = route.request();
+		asked.push(
+			`${request.method()} ${new URL(request.url()).searchParams.get("job")}`,
+		);
+		// Ended, and another was started.
+		return route.fulfill({
+			status: 409,
+			contentType: "application/problem+json",
+			json: { code: "digest_writing", detail: "Another digest." },
+		});
+	});
+	const text = stream(DIGEST);
+	let job = "";
+	await page.route("/api/digests", (route) => {
+		if (route.request().method() !== "POST") return route.fallback();
+		job = route.request().postDataJSON().job;
+		return route.fulfill({
+			contentType: "text/event-stream",
+			body: text.slice(0, text.indexOf("\n\n") + 2),
+		});
+	});
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
+	await page
+		.getByRole("dialog", { name: "New digest" })
+		.getByRole("button", { name: /Write digest/ })
+		.click();
+	await expect.poll(() => asked).toEqual([`GET ${job}`]);
+	expect(job).not.toBe("");
+	await expect(page.getByText("Nothing was saved")).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
+});
+
 test("a digest gone with a restart says so", async ({ page }) => {
 	await serve(page);
 	await page.route(isStatus, (route) =>
 		route.fulfill({
 			json: status({
 				time_zone: "Europe/Paris",
-				writing_digest: { view: "stream", id: null },
+				writing_digest: { view: "stream", id: null, job: "first" },
 			}),
 		}),
 	);

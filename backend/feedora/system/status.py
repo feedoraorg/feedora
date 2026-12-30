@@ -44,6 +44,8 @@ class WritingDigest(BaseModel):
 
     view: DigestView
     id: int | None
+    # Its name, which Stop sends.
+    job: str
 
 
 class Status(BaseModel):
@@ -141,11 +143,11 @@ async def status(
 
 
 def _writing(jobs: DigestJobs, user_id: int) -> WritingDigest | None:
-    choice = jobs.running(user_id)
-    return (
-        None
-        if choice is None
-        else WritingDigest.model_validate({"view": choice.view, "id": choice.id})
+    job = jobs.running(user_id)
+    if job is None:
+        return None
+    return WritingDigest.model_validate(
+        {"view": job.choice.view, "id": job.choice.id, "job": job.name}
     )
 
 

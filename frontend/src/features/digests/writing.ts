@@ -32,6 +32,9 @@ let page: WritingPage | null = null;
 // pane's, also its failure there. Until then, the dialog's.
 let writing: FormChoice | null = null;
 let pending: FormChoice | null = null;
+// The name of the digest followed, made by the page that asked for it: Stop
+// and following it again reach no other, started since.
+let job = "";
 const listeners = new Set<() => void>();
 
 function setWriting(choice: FormChoice | null) {
@@ -66,8 +69,9 @@ export function writeDigest(
 	}
 	setWriting(null);
 	pending = choice;
+	job = `${Date.now()}-${Math.random()}`;
 	follow(choice, "/api/digests", {
-		body: { ...choice, confirmed },
+		body: { ...choice, confirmed, job },
 		onConfirm: (data) => {
 			pending = null;
 			onConfirm(data as SummarySize);
@@ -78,19 +82,23 @@ export function writeDigest(
 /** Follows the digest the server is writing, started before a reload or on
     another device: its text again from the first, then the rest as it
     comes. Nothing while this page follows one, or stops one. */
-export function joinWriting(choice: FormChoice) {
+export function joinWriting(choice: FormChoice, name: string) {
 	if (stopping || stream.run()?.status === "streaming") return;
 	pending = null;
 	setWriting(choice);
-	follow(choice, "/api/digests/writing", { method: "GET" });
+	job = name;
+	follow(choice, writingPath(), { method: "GET" });
 }
+
+const writingPath = () =>
+	`/api/digests/writing?job=${encodeURIComponent(job)}` as const;
 
 // Stop on its way to the server, which may still say it writes.
 let stopping: Promise<unknown> | null = null;
 
 function follow(
 	choice: FormChoice,
-	path: "/api/digests" | "/api/digests/writing",
+	path: "/api/digests" | ReturnType<typeof writingPath>,
 	options: {
 		method?: "GET";
 		body?: unknown;
@@ -101,7 +109,7 @@ function follow(
 		...options,
 		// A phone put to sleep, a connection lost: the server writes on, and
 		// the stream follows it again until Feedora answers.
-		rejoin: { path: "/api/digests/writing", wait: rejoinWait },
+		rejoin: { path: writingPath(), wait: rejoinWait },
 		onDone: (data) => {
 			const { digest } = data as { digest: Digest };
 			queryClient.setQueryData(digestKey(digest.id), digest);
@@ -134,7 +142,16 @@ function follow(
 			if (status !== "failed") return;
 			const run = stream.run();
 			const code = run?.status === "failed" ? run.error.code : null;
-			if (writing && (code === "not_found" || code === "digest_stopped")) {
+			if (writing && code === "digest_writing") {
+				// It ended while the connection was lost, and another was started:
+				// stored or not, the list tells.
+				setWriting(null);
+				stream.clear();
+				stored(choice);
+			} else if (
+				writing &&
+				(code === "not_found" || code === "digest_stopped")
+			) {
 				// Gone with a restart, or stopped on another device.
 				setWriting(null);
 				stream.clear();
@@ -166,7 +183,7 @@ function follow(
 export function stopWriting() {
 	if (!stream.run()) return;
 	stream.stop();
-	stopping = api("delete", "/api/digests/writing")
+	stopping = api("delete", "/api/digests/writing", { query: { job } })
 		.catch(() => {
 			// Ended meanwhile, or Feedora can't be reached: as it is told there.
 		})
