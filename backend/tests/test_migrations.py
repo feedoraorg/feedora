@@ -129,44 +129,44 @@ def test_a_database_newer_than_the_app_is_refused(tmp_path, db, migrations):
 
 
 def test_a_new_database_starts_at_the_first_file_s_number(tmp_path, db, migrations):
-    add(migrations, "0083_schema.sql", "CREATE TABLE a (x);")
-    add(migrations, "0084_next.sql", "CREATE TABLE b (y);")
+    add(migrations, "0087_schema.sql", "CREATE TABLE a (x);")
+    add(migrations, "0088_next.sql", "CREATE TABLE b (y);")
 
     migrate(db.writer, tmp_path / "backups", migrations)
 
-    assert version(db.writer) == 84
+    assert version(db.writer) == 88
     assert tables(db.writer) == {"a", "b"}
 
 
 def test_a_database_at_the_first_file_s_number_takes_only_the_later_ones(
     tmp_path, db, migrations
 ):
-    add(migrations, "0083_schema.sql", "CREATE TABLE a (x);")
+    add(migrations, "0087_schema.sql", "CREATE TABLE a (x);")
     db.writer.execute("CREATE TABLE a (x)")
     db.writer.execute("INSERT INTO a VALUES (1)")
-    db.writer.execute("PRAGMA user_version = 83")
+    db.writer.execute("PRAGMA user_version = 87")
     migrate(db.writer, tmp_path / "backups", migrations)
     assert not (tmp_path / "backups").exists()
 
-    add(migrations, "0084_next.sql", "CREATE TABLE b (y);")
+    add(migrations, "0088_next.sql", "CREATE TABLE b (y);")
     migrate(db.writer, tmp_path / "backups", migrations)
 
-    assert version(db.writer) == 84
+    assert version(db.writer) == 88
     assert db.writer.execute("SELECT x FROM a").fetchall() == [(1,)]
-    assert [p.name for p in (tmp_path / "backups").iterdir()] == ["pre-0084.db"]
+    assert [p.name for p in (tmp_path / "backups").iterdir()] == ["pre-0088.db"]
 
 
 def test_a_database_older_than_the_first_file_is_refused_unchanged(
     tmp_path, db, migrations
 ):
-    add(migrations, "0083_schema.sql", "CREATE TABLE a (x);")
+    add(migrations, "0087_schema.sql", "CREATE TABLE a (x);")
     db.writer.execute("CREATE TABLE old (x)")
-    db.writer.execute("PRAGMA user_version = 82")
+    db.writer.execute("PRAGMA user_version = 86")
 
-    with pytest.raises(DatabaseError, match=r"with the last Feedora 0\.9"):
+    with pytest.raises(DatabaseError, match=r"from before Feedora 1\.0"):
         migrate(db.writer, tmp_path / "backups", migrations)
 
-    assert version(db.writer) == 82
+    assert version(db.writer) == 86
     assert tables(db.writer) == {"old"}
     assert not (tmp_path / "backups").exists()
 
@@ -506,27 +506,14 @@ def test_the_kinds_table_holds_every_source_kind(tmp_path, db):
     assert stored == {*BY_NAME, PAGES_KIND}
 
 
-def test_an_upgraded_database_never_gives_a_deleted_row_s_id_again(
-    tmp_path, db, migrations
-):
-    """0084, on a database of the last 0.9 with its newest article deleted
-    right after the upgrade."""
-    shutil.copy(MIGRATIONS_DIR / "0083_schema.sql", migrations)
-    migrate(db.writer, tmp_path / "backups", migrations)
-    source_id = add_source(db.writer)
-    add_item(db.writer, source_id, 1)
-    newest = add_item(db.writer, source_id, 2)
-
+def test_a_deleted_row_s_id_is_never_given_again(tmp_path, db):
     migrate(db.writer, tmp_path / "backups")
+    source_id = add_source(db.writer)
+    newest = add_item(db.writer, source_id, 1)
 
     db.writer.execute("DELETE FROM items WHERE id = ?", (newest,))
-    assert add_item(db.writer, source_id, 3) > newest
-    # The rows, indexes and triggers are as they were.
-    assert db.writer.execute("SELECT id FROM items").fetchall() == [
-        (1,),
-        (newest + 1,),
-    ]
-    assert db.writer.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+
+    assert add_item(db.writer, source_id, 2) > newest
 
 
 def test_only_ids_no_request_names_may_be_given_again(tmp_path, db):
@@ -542,46 +529,3 @@ def test_only_ids_no_request_names_may_be_given_again(tmp_path, db):
 
     # Users can't be deleted, and nothing names a usage row.
     assert again == {"users", "llm_usage"}
-
-
-def test_reading_time_counted_until_now_goes_on_teaching(tmp_path, db, migrations):
-    """0086: all of it without a reset, else that of the articles opened since."""
-    for path in MIGRATIONS_DIR.glob("*.sql"):
-        if path.name < "0086":
-            shutil.copy(path, migrations)
-    migrate(db.writer, tmp_path / "backups", migrations)
-    writer = db.writer
-    for user in ("one", "two"):
-        writer.execute(
-            "INSERT INTO users (username, password_hash, role, created_at)"
-            " VALUES (?, 'hash', 'admin', '2026-11-01T00:00:00Z')",
-            (user,),
-        )
-    source = add_source(writer)
-    before, since, unread = (add_item(writer, source, n) for n in (1, 2, 3))
-    writer.execute(
-        "INSERT INTO settings (user_id, key, value_json)"
-        " VALUES (2, 'implicit_since', '\"2026-11-02T00:00:00Z\"')"
-    )
-    writer.executemany(
-        "INSERT INTO item_state (user_id, item_id, read_at, read_seconds,"
-        " read_seconds_at) VALUES (?, ?, ?, ?, '2026-11-03T00:00:00Z')",
-        [
-            (1, before, "2026-11-01T00:00:00Z", 40),
-            (2, before, "2026-11-01T00:00:00Z", 41),
-            (2, since, "2026-11-03T00:00:00Z", 42),
-            (2, unread, None, 43),
-        ],
-    )
-
-    migrate(writer, tmp_path / "backups")
-
-    assert writer.execute(
-        "SELECT user_id, item_id, learned_seconds FROM item_state"
-        " ORDER BY user_id, item_id"
-    ).fetchall() == [
-        (1, before, 40),
-        (2, before, None),
-        (2, since, 42),
-        (2, unread, 43),
-    ]

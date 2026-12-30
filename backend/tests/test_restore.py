@@ -60,7 +60,7 @@ def files(folder: Path):
 def current(tmp_path):
     data_dir = fill(tmp_path / "data", "Current")
     (data_dir / "backups").mkdir()
-    (data_dir / "backups" / "pre-0084.db").write_text("before the upgrade")
+    (data_dir / "backups" / "pre-0088.db").write_text("before the upgrade")
     return data_dir
 
 
@@ -84,7 +84,7 @@ def test_a_copy_takes_the_place_of_the_database_which_is_kept(
     assert titles(kept / "feedora.db") == ["Current"]
     # The copies made before its upgrades went with it: a later upgrade must
     # not take one for a copy of the restored database.
-    assert (kept / "pre-0084.db").read_text() == "before the upgrade"
+    assert (kept / "pre-0088.db").read_text() == "before the upgrade"
     assert [path.name for path in (current / "backups").iterdir()] == [KEPT]
     assert (kept / "audio" / "1-1-5.mp3").read_text() == "Current"
     assert (current / "audio" / "previews" / "voice.mp3").exists()
@@ -151,7 +151,7 @@ def zero_a_page(path):
         ),
         (lambda p: (p.unlink(), sql(p, "CREATE TABLE t (x)")), "isn't a Feedora"),
         (lambda p: sql(p, "PRAGMA user_version = 9999"), "newer than this Feedora"),
-        (lambda p: sql(p, "PRAGMA user_version = 71"), "last Feedora 0.9"),
+        (lambda p: sql(p, "PRAGMA user_version = 71"), "from before Feedora 1.0"),
         (zero_a_page, "damaged"),
         (lambda p: sql(p, "DELETE FROM sources"), "rows are missing"),
         (lambda p: sql(p, "DELETE FROM users"), "no account"),
@@ -215,7 +215,7 @@ def test_cut_short_before_the_swap_the_database_is_whole(current, copy, monkeypa
         with pytest.raises(KeyboardInterrupt):
             restore(config(current), str(copy), NOW)
     assert titles(current / "feedora.db") == ["Current"]
-    assert (current / "backups" / "pre-0084.db").exists()
+    assert (current / "backups" / "pre-0088.db").exists()
 
     later = NOW.replace(hour=10)
     assert restore(config(current), str(copy), later) == 0
@@ -246,11 +246,11 @@ def test_a_disk_without_hard_links_gets_copies(current, copy, monkeypatch):
 
 
 def test_the_copy_before_an_upgrade_can_be_restored(current, copy):
-    before = current / "backups" / "pre-0084.db"
+    before = current / "backups" / "pre-0088.db"
     shutil.copy(copy, before)
-    sql(before, "PRAGMA user_version = 83")
+    sql(before, "PRAGMA user_version = 87")
 
     assert restore(config(current), str(before), NOW) == 0
 
     assert titles(current / "feedora.db") == ["Copy"]
-    assert titles(current / "backups" / KEPT / "pre-0084.db") == ["Copy"]
+    assert titles(current / "backups" / KEPT / "pre-0088.db") == ["Copy"]

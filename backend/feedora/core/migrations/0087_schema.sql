@@ -3,6 +3,9 @@
 -- database at it already has all of this (core/db.py).
 --
 -- Times are UTC ISO 8601 text.
+--
+-- AUTOINCREMENT: an id a request names is never given to another row, so a page that
+-- still shows a deleted article or highlight can't change the one that came after.
 
 -- Accounts. Usernames are compared case-insensitively by the code (casefold),
 -- not by SQLite, whose NOCASE covers ASCII only.
@@ -49,7 +52,7 @@ INSERT INTO source_kinds (name) VALUES
 -- An optional group a source belongs to, at most one (sources/categories.py). A
 -- category exists while a source has it: the app deletes one that none has left.
 CREATE TABLE categories (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     created_at TEXT NOT NULL
 ) STRICT;
@@ -66,8 +69,10 @@ CREATE TABLE categories (
 -- - `auto_summaries`: 1 writes a summary of each new article.
 -- - `password_enc`: a mail folder's password, encrypted with the instance secret
 --   as a provider's key is, never in `url`.
+-- - `not_before`: when the site allows the next fetch at the earliest, from the
+--   `Retry-After` or `max-age` of its last answer (sources/fetching.py).
 CREATE TABLE sources (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL REFERENCES source_kinds (name),
     url TEXT NOT NULL,
     title TEXT NOT NULL,
@@ -92,7 +97,8 @@ CREATE TABLE sources (
     in_stream INTEGER NOT NULL DEFAULT 1 CHECK (in_stream IN (0, 1)),
     auto_summaries INTEGER NOT NULL DEFAULT 0 CHECK (auto_summaries IN (0, 1)),
     needs_browser INTEGER NOT NULL DEFAULT 0 CHECK (needs_browser IN (0, 1)),
-    password_enc BLOB
+    password_enc BLOB,
+    not_before TEXT
 ) STRICT;
 
 -- Saved pages is one source.
@@ -136,7 +142,7 @@ CREATE TABLE source_rules (
 -- dismisses it, or a day passes. `confirm` waits for the user's yes to a long
 -- prompt. `source_id` is the `web` source being analyzed again.
 CREATE TABLE feed_proposals (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     url TEXT NOT NULL,
     source_id INTEGER REFERENCES sources (id) ON DELETE CASCADE,
@@ -153,7 +159,7 @@ CREATE INDEX feed_proposals_user ON feed_proposals (user_id);
 -- the kind's parameters; `scope_json` the source kinds and ids a rule is limited
 -- to, both empty for all sources.
 CREATE TABLE filter_rules (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL CHECK (kind IN ('max_age', 'title_pattern', 'domain')),
     params_json TEXT NOT NULL,
     scope_json TEXT NOT NULL DEFAULT '{"kinds":[],"sources":[]}',
@@ -180,7 +186,7 @@ CREATE TABLE filter_rules (
 --   NULL until the article is embedded and matched.
 -- - `media_*`: its audio or video file, such as a podcast's.
 CREATE TABLE items (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     url TEXT NOT NULL,
     url_key TEXT NOT NULL UNIQUE,
     title TEXT NOT NULL,
@@ -300,7 +306,9 @@ CREATE TABLE item_sources (
 CREATE INDEX item_sources_item_id ON item_sources (item_id);
 
 -- A user's state for an article; no row means unread, unstarred, no feedback.
--- `picked_at`: chosen for the next digest.
+-- `picked_at`: chosen for the next digest. `learned_seconds`: the part of
+-- `read_seconds` that may teach the ranking, counted with reading activity on since
+-- the last reset.
 CREATE TABLE item_state (
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     item_id INTEGER NOT NULL REFERENCES items (id) ON DELETE CASCADE,
@@ -313,6 +321,7 @@ CREATE TABLE item_state (
     read_seconds_at TEXT,
     ai_action_at TEXT,
     picked_at TEXT,
+    learned_seconds INTEGER,
     PRIMARY KEY (user_id, item_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -335,8 +344,7 @@ CREATE TABLE item_pictures (
 -- A user's highlights of an article's text. The browser anchors one to the
 -- rendered text: `quote` is its exact text, `prefix` and `suffix` up to 32
 -- characters around it and `start` its offset, in UTF-16 code units, when it was
--- made. AUTOINCREMENT: a page that still shows a removed highlight must not change
--- a newer one that took its id.
+-- made.
 CREATE TABLE highlights (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -358,7 +366,7 @@ CREATE INDEX highlights_user ON highlights (user_id, created_at, id);
 -- is set (items/saved_searches.py). A deleted source leaves its saved searches
 -- over every source.
 CREATE TABLE saved_searches (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     query TEXT NOT NULL,
@@ -375,7 +383,7 @@ CREATE INDEX saved_searches_source_id ON saved_searches (source_id)
 -- topic's, a saved search's, a source's or a category's, or Starred's when all are
 -- NULL. One feed per list.
 CREATE TABLE list_feeds (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     token TEXT NOT NULL UNIQUE,
     topic_id INTEGER REFERENCES topics (id) ON DELETE CASCADE,
@@ -452,7 +460,7 @@ CREATE INDEX embed_queue_first_seen_at ON embed_queue (first_seen_at);
 -- The user's topics (topics/), each with a prototype vector computed from its
 -- definition and positive examples. A NULL prototype is a topic to (re)tag.
 CREATE TABLE topics (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     description TEXT NOT NULL,
@@ -490,7 +498,7 @@ CREATE INDEX item_topics_topic_id ON item_topics (topic_id);
 -- articles, [{"item_id", "positive"}]; `tagged` and `similar_to` are what the
 -- embedding model found, NULL without the model.
 CREATE TABLE topic_suggestions (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     description TEXT NOT NULL,
@@ -509,13 +517,15 @@ CREATE INDEX topic_suggestions_similar_to ON topic_suggestions (similar_to);
 
 -- Each user's score of each article with a vector (ranking/). `first_score` is
 -- written once; a rescore changes only `score`. `model_version` 0 is a score from
--- before any trained model.
+-- before any trained model. `first_opened`: the user had opened the article before
+-- its first score, which then says nothing of how well the ranking foresaw it.
 CREATE TABLE item_scores (
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     item_id INTEGER NOT NULL REFERENCES items (id) ON DELETE CASCADE,
     score REAL NOT NULL,
     first_score REAL NOT NULL,
     model_version INTEGER NOT NULL,
+    first_opened INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, item_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -537,7 +547,7 @@ CREATE TABLE ranking_models (
 -- worked out by the trends loop. A trend whose `ended_at` is set left the list, and
 -- is deleted 7 days later.
 CREATE TABLE trends (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     -- Its name's story; NULL once that article is deleted.
     lead_item_id INTEGER REFERENCES items (id) ON DELETE SET NULL,
     articles INTEGER NOT NULL,
@@ -562,7 +572,7 @@ CREATE INDEX trend_items_item ON trend_items (item_id);
 -- AI providers (ai/providers.py). The key is encrypted with the instance secret
 -- (ai/secrets.py).
 CREATE TABLE providers (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     base_url TEXT NOT NULL,
     api_key_enc BLOB,
@@ -661,7 +671,7 @@ CREATE INDEX chats_item_id ON chats (item_id);
 -- so a source, topic or saved search renamed or deleted later leaves its digests
 -- named as they were. `deep` marks a deep dive.
 CREATE TABLE digests (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     scope TEXT NOT NULL DEFAULT 'stream'
         CHECK (scope IN (

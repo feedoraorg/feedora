@@ -318,9 +318,8 @@ def check_version(version: int, migrations_dir: Path = MIGRATIONS_DIR) -> None:
         )
     if version < first:
         raise DatabaseError(
-            f"The database schema is version {version}, older than this Feedora can"
-            f" upgrade ({first}): start it once with the last Feedora 0.9, or restore"
-            " a newer copy"
+            f"The database schema is version {version}, from before Feedora 1.0"
+            f" ({first}), which can't upgrade it: restore a newer copy"
         )
 
 
