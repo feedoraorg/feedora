@@ -21,6 +21,7 @@ from feedora.embeddings.state import reset_embeddings
 from feedora.embeddings.thresholds import print_model_thresholds
 from feedora.ranking.quality import print_ranking_quality
 from feedora.sources import check_sites
+from feedora.system.restore import restore
 
 # `feedora dev` runs next to the Vite dev server, which serves the app and proxies /api.
 DEV_DEFAULTS = {
@@ -41,6 +42,16 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser(
         "reset-password",
         help="set a new password for the account and sign out every device",
+    )
+    restoring = commands.add_parser(
+        "restore",
+        help="put a copy of the database in place, with Feedora stopped; what it"
+        " replaces is kept",
+    )
+    restoring.add_argument(
+        "file",
+        metavar="FILE",
+        help="the copy, compressed or not; - reads it from standard input",
     )
     commands.add_parser(
         "reset-embeddings",
@@ -93,6 +104,8 @@ def main(argv: list[str] | None = None) -> int:
         return _healthcheck(config)
     if args.command == "reset-password":
         return reset_password(config)
+    if args.command == "restore":
+        return restore(config, args.file)
     if args.command == "reset-embeddings":
         return reset_embeddings(config)
     if args.command == "model-thresholds":

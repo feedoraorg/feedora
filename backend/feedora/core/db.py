@@ -27,6 +27,7 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from secrets import randbelow
 from typing import Concatenate
 
 FILE_NAME = "feedora.db"
@@ -271,24 +272,16 @@ def migrate(
     every migration succeeds, and it stays after a failure, for recovery.
     """
     migrations = _migrations(migrations_dir)
-    first, latest = min(migrations), max(migrations)
     [current] = connection.execute("PRAGMA user_version").fetchone()
-    if current > latest:
-        raise DatabaseError(
-            f"The database schema is version {current}, newer than this Feedora's"
-            f" {latest}: run a newer Feedora or restore an older copy"
-        )
-    if 0 < current < first:
-        raise DatabaseError(
-            f"The database schema is version {current}, older than this Feedora can"
-            f" upgrade ({first}): start it once with the last Feedora 0.9, or restore"
-            " a newer copy"
-        )
+    if current:
+        check_version(current, migrations_dir)
     pending = {n: path for n, path in migrations.items() if n > current}
     if not pending:
         return
     # A new database has nothing to lose.
-    backup = _back_up(connection, backups_dir, current, latest) if current else None
+    backup = (
+        _back_up(connection, backups_dir, current, max(migrations)) if current else None
+    )
     # Off, as SQLite's procedure for rebuilding a table needs: dropping a table
     # with foreign keys on deletes the rows that reference it. Each migration is
     # checked for broken references before its commit instead. The pragma has
@@ -303,6 +296,24 @@ def migrate(
         connection.execute(f"PRAGMA foreign_keys = {int(enforced)}")
     if backup:
         _delete_older_copies(backups_dir, keep=backup)
+
+
+def check_version(version: int, migrations_dir: Path = MIGRATIONS_DIR) -> None:
+    """Raises DatabaseError unless this Feedora can open, or upgrade, a database
+    whose schema has this version."""
+    migrations = _migrations(migrations_dir)
+    first, latest = min(migrations), max(migrations)
+    if version > latest:
+        raise DatabaseError(
+            f"The database schema is version {version}, newer than this Feedora's"
+            f" {latest}: run a newer Feedora or restore an older copy"
+        )
+    if version < first:
+        raise DatabaseError(
+            f"The database schema is version {version}, older than this Feedora can"
+            f" upgrade ({first}): start it once with the last Feedora 0.9, or restore"
+            " a newer copy"
+        )
 
 
 def _apply(
@@ -356,10 +367,14 @@ def _back_up(
 
     An earlier attempt that failed after committing some migrations left a copy
     older than the database: that copy is kept, since it matches the previous
-    Feedora. Any other copy under that name is replaced.
+    Feedora. Any other copy under that name is replaced: a random number, stored
+    in the database just before it is copied, tells one of another database, put
+    in this one's place since.
     """
     path = backups_dir / f"pre-{target:04d}.db"
-    if 0 < _version_of(path) < current:
+    [mark] = connection.execute("PRAGMA application_id").fetchone()
+    version, copy_mark = _version_and_mark(path)
+    if 0 < version < current and copy_mark == mark:
         log.info(
             "Keeping the earlier pre-migration copy", extra={"fields": {"path": path}}
         )
@@ -374,6 +389,7 @@ def _back_up(
         for left in [partial, *backups_dir.glob("pre-*.partial")]:
             _discard(left)
         _check_space(connection, backups_dir)
+        connection.execute(f"PRAGMA application_id = {randbelow(2**31 - 1) + 1}")
         connection.execute("VACUUM INTO ?", (str(partial),))
         partial.rename(path)
         copied = True
@@ -418,19 +434,21 @@ def _discard(partial: Path) -> None:
             )
 
 
-def _version_of(path: Path) -> int:
-    """The schema version of a database copy, 0 if missing or unreadable."""
+def _version_and_mark(path: Path) -> tuple[int, int]:
+    """The schema version of a database copy, and the number stored just before
+    it was made; zeros if missing or unreadable."""
     if not path.is_file():
-        return 0
+        return 0, 0
     try:
         copy = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
         try:
             [version] = copy.execute("PRAGMA user_version").fetchone()
+            [mark] = copy.execute("PRAGMA application_id").fetchone()
         finally:
             copy.close()
     except sqlite3.Error:
-        return 0
-    return version
+        return 0, 0
+    return version, mark
 
 
 def _delete_older_copies(backups_dir: Path, keep: Path) -> None:

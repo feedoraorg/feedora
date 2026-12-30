@@ -282,6 +282,32 @@ def test_a_copy_left_by_an_earlier_successful_upgrade_is_replaced(
     copy.close()
 
 
+def test_a_copy_of_another_database_is_not_taken_for_this_one_s(
+    tmp_path, db, migrations
+):
+    backups = tmp_path / "backups"
+    add(migrations, "0001_first.sql", "CREATE TABLE a (x);")
+    migrate(db.writer, backups, migrations)
+    add(migrations, "0002_second.sql", "CREATE TABLE b (y);")
+    add(migrations, "0003_third.sql", "CREATE TABLE c (z);")
+    migrate(db.writer, backups, migrations)
+    # Another database, at a version in between, is put in its place by hand.
+    other = open_database(tmp_path / "other")
+    try:
+        other.writer.execute("CREATE TABLE a (x)")
+        other.writer.execute("CREATE TABLE b (y)")
+        other.writer.execute("INSERT INTO a VALUES ('other')")
+        other.writer.execute("PRAGMA user_version = 2")
+        migrate(other.writer, backups, migrations)
+    finally:
+        other.close()
+
+    copy = sqlite3.connect(backups / "pre-0003.db")
+    assert version(copy) == 2
+    assert copy.execute("SELECT x FROM a").fetchall() == [("other",)]
+    copy.close()
+
+
 def test_a_failed_copy_stops_before_any_migration(tmp_path, db, migrations):
     add(migrations, "0001_first.sql", "CREATE TABLE a (x);")
     migrate(db.writer, tmp_path / "backups", migrations)

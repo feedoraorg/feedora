@@ -13,18 +13,28 @@ Everything Feedora keeps is in `/data`, the `data` volume of `compose.yaml`.
 | `secret.key` | The key to your saved passwords: AI providers and mail folders. Not there if you set `FEEDORA_SECRET_KEY` |
 | `models/` | The [embedding model](embedding-model.md). Feedora downloads it again if needed |
 | `audio/` | The audio of your digests |
-| `backups/` | The copy made before an upgrade |
+| `backups/` | The copy made before an upgrade, and what a restore replaced |
 
 ## Back up
 
+Run these commands in the folder of `compose.yaml`, on Linux, macOS or WSL. They work with a volume and with a [folder](#use-a-folder-instead-of-a-volume).
+
 - **The database only:** download it in Settings › Data. The file is compressed (`.gz`). It has no secret key and no audio.
-- **Everything:** stop Feedora, copy the volume, then start it again. If you set `FEEDORA_SECRET_KEY`, keep it with your copy.
+- **Everything:** stop Feedora, copy `/data` without the model, then start it again:
 
-Keep your copies private. Without the secret key, you have to enter your AI provider keys and mail folder passwords again.
+  ```sh
+  docker compose stop feedora
+  docker compose run --rm -T feedora tar -cz -C /data --exclude=./models . > feedora-data.tar.gz
+  docker compose up -d
+  ```
 
-## Restore
+Keep your copies private, and one of them on another machine. Keep your `compose.yaml` too, with `FEEDORA_SECRET_KEY` if you set it: without the secret key, you have to enter your AI provider keys and mail folder passwords again.
 
-Run these in the folder of `compose.yaml`. Your copy is named `feedora.db` here: decompress a downloaded one with `gunzip`, then rename it.
+The sign-ins of the [signed-in browser](signed-in-browser.md) are in its own volume. They aren't in these copies: sign in again on a new server.
+
+## Restore the database
+
+`feedora restore` takes a downloaded copy, compressed or not. It checks the copy first: if the file is damaged or isn't Feedora's, nothing changes.
 
 1. Stop Feedora:
 
@@ -32,10 +42,10 @@ Run these in the folder of `compose.yaml`. Your copy is named `feedora.db` here:
    docker compose stop feedora
    ```
 
-2. Put your copy in place:
+2. Restore your copy, named `feedora.db.gz` here:
 
    ```sh
-   docker compose run --rm -v ./feedora.db:/tmp/restore.db:ro feedora sh -c 'cp /tmp/restore.db /data/restore.db && rm -f /data/feedora.db-wal /data/feedora.db-shm && mv /data/restore.db /data/feedora.db'
+   docker compose run --rm -T feedora feedora restore - < feedora.db.gz
    ```
 
 3. Start Feedora:
@@ -44,21 +54,48 @@ Run these in the folder of `compose.yaml`. Your copy is named `feedora.db` here:
    docker compose up -d
    ```
 
-If step 2 says "Permission denied", run `chmod 644 feedora.db` and try again. Don't use `docker cp`: Feedora couldn't write to the file.
+What the copy replaces is kept in `/data/backups/before-restore-…`: the database and the audio of your digests. The command prints the folder's name, and how to go back to it. Once all is well, delete the folder, which takes as much space as your database:
+
+```sh
+docker compose exec feedora sh -c 'rm -r /data/backups/before-restore-*'
+```
 
 An old copy also brings back its password, signed-in devices and feed addresses. Afterwards, sign out your other devices. If you changed your password or a feed address since the copy, change it again.
 
+## Restore everything
+
+On a new server, or with a new volume, put back `compose.yaml` and your copy, then:
+
+```sh
+docker compose run --rm -T feedora tar -xz -C /data < feedora-data.tar.gz
+docker compose up -d
+```
+
+Do this only when `/data` is empty. If Feedora already started there, restore the database only.
+
 ## If an upgrade fails
 
-Before an upgrade changes the database, Feedora saves a copy in `/data/backups/`. It keeps only the latest one. A failed upgrade stops Feedora, and the log says why. If the copy itself failed, nothing changed: just do step 1.
+Before an upgrade changes the database, Feedora saves a copy in `/data/backups/`. It keeps only the latest one. A failed upgrade stops Feedora, and the log says why: `docker logs feedora`. If the copy itself failed, nothing changed: just do step 3.
 
 To go back to the previous version:
 
-1. In `compose.yaml`, set the [previous version](image-tags.md) as the image's tag. Do the same for `feedora-browser` if you use it.
-2. Restore as above, with this command as step 2. Use the name of your copy, shown in the log.
+1. Stop Feedora, then find the copy's name:
 
    ```sh
-   docker compose run --rm feedora sh -c 'cp /data/backups/pre-0001.db /data/restore.db && rm -f /data/feedora.db-wal /data/feedora.db-shm && mv /data/restore.db /data/feedora.db'
+   docker compose stop feedora
+   docker compose run --rm feedora ls -l /data/backups
+   ```
+
+2. Restore it. What you did since the upgrade is not in it:
+
+   ```sh
+   docker compose run --rm feedora feedora restore /data/backups/pre-0001.db
+   ```
+
+3. In `compose.yaml`, set the [previous version](image-tags.md) as the image's tag. Do the same for `feedora-browser` if you use it. Then start Feedora:
+
+   ```sh
+   docker compose up -d
    ```
 
 ## Use a folder instead of a volume
