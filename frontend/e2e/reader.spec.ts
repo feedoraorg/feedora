@@ -139,11 +139,16 @@ function row({ id, title, url, read, starred, sources }: Item): ItemRow {
 /** Serves the list and the articles of `items`, and records state changes.
     A change to an article listed in `failing` answers 500. */
 async function serveItems(page: Page, items: Item[], failing: number[] = []) {
-	await serveStatus(page, { time_zone: "Europe/Paris" }, SOURCES, {
-		items: items.map(row),
-		next_cursor: null,
-		newest: "newest-1",
-	});
+	await serveStatus(
+		page,
+		{ time_zone: "Europe/Paris", topic_suggestions: 0 },
+		SOURCES,
+		{
+			items: items.map(row),
+			next_cursor: null,
+			newest: "newest-1",
+		},
+	);
 	// The articles' images: one that exists, any other is missing.
 	await page.route("https://feedora.example.com/*.png", (route) =>
 		route.request().url().endsWith("/chart.png")

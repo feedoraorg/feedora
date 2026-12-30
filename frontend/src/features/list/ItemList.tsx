@@ -25,6 +25,7 @@ import {
 import { type ListRoute, navigate, routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
 import type { ItemRow as Row, SearchRow } from "../../lib/apiTypes";
+import { IS_DEMO } from "../../lib/demo";
 import { t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
 import { timeAgo } from "../../lib/time";
@@ -130,6 +131,15 @@ export function ItemList({
 				{t("list.firstFetch")}
 			</p>
 		);
+	} else if (view.view === "picked") {
+		empty = (
+			<div className={styles.empty}>
+				<p>{t("list.noPicked")}</p>
+				<Button isDisabled={IS_DEMO} onPress={() => navigate({ view: "pick" })}>
+					{t("digests.pickArticles")}
+				</Button>
+			</div>
+		);
 	} else if (!choice.unread && view.view === "source") {
 		empty = (
 			<div className={styles.empty}>
@@ -140,13 +150,7 @@ export function ItemList({
 	} else if (!choice.unread) {
 		empty = (
 			<p className={styles.empty}>
-				{t(
-					view.view === "starred"
-						? "list.noStarred"
-						: view.view === "picked"
-							? "list.noPicked"
-							: "list.noArticles",
-				)}
+				{t(view.view === "starred" ? "list.noStarred" : "list.noArticles")}
 			</p>
 		);
 	} else {

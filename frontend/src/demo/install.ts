@@ -32,7 +32,11 @@ let server = load();
 server.catch(() => {});
 
 // Signing in and out are the host's to answer.
-const SESSION = new Set(["/api/auth/login", "/api/auth/logout-all"]);
+const SESSION = new Set([
+	"/api/auth/login",
+	"/api/auth/logout",
+	"/api/auth/logout-all",
+]);
 
 function isApi(url: URL): boolean {
 	return url.origin === location.origin && url.pathname.startsWith("/api/");

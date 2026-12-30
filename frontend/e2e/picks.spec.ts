@@ -246,6 +246,9 @@ test("p and the reader's ⋯ pick an article, and Picked shows it until cleared,
 	const cleared = page.getByRole("alertdialog", { name: "Picks cleared" });
 	await expect(cleared).toBeVisible();
 	await expect(list.getByRole("link")).toHaveCount(0);
+	await expect(
+		list.getByRole("button", { name: "Pick articles…" }),
+	).toBeVisible();
 	// Undo picks it again at its own time.
 	await cleared.getByRole("button", { name: "Undo" }).click();
 	await expect(list.getByRole("link")).toHaveText([/Article 1/]);

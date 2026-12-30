@@ -38,7 +38,9 @@ test("a wrong password gets the app's own refusal", async () => {
 	expect(empty.status).toBe(401);
 });
 
-test("signing out everywhere ends the visit", async () => {
-	const answer = await ask("/api/auth/logout-all", { method: "POST" });
-	expect(answer.headers.get("Set-Cookie")).toContain("Max-Age=0");
+test("signing out, here or everywhere, ends the visit", async () => {
+	for (const path of ["/api/auth/logout", "/api/auth/logout-all"]) {
+		const answer = await ask(path, { method: "POST" });
+		expect(answer.headers.get("Set-Cookie")).toContain("Max-Age=0");
+	}
 });

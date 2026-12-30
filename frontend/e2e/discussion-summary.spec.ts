@@ -126,11 +126,16 @@ async function serve(page: Page, item: Item, answers: Answer[] = []) {
 		story_others: 0,
 		picture: null,
 	};
-	await serveStatus(page, { time_zone: "Europe/Paris" }, [], {
-		items: [row],
-		next_cursor: null,
-		newest: "newest-1",
-	});
+	await serveStatus(
+		page,
+		{ time_zone: "Europe/Paris", topic_suggestions: 0 },
+		[],
+		{
+			items: [row],
+			next_cursor: null,
+			newest: "newest-1",
+		},
+	);
 	await page.route("/api/settings", (route) =>
 		route.fulfill({
 			json: {

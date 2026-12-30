@@ -110,11 +110,16 @@ const ROW: ItemRow = {
 /** Serves the story's second article; unlinking takes a member out of the
     story the article is served with. Returns the articles unlinked. */
 async function serveStory(page: Page) {
-	await serveStatus(page, { time_zone: "Europe/Paris" }, [SOURCE], {
-		items: [ROW],
-		next_cursor: null,
-		newest: "newest-1",
-	});
+	await serveStatus(
+		page,
+		{ time_zone: "Europe/Paris", topic_suggestions: 0 },
+		[SOURCE],
+		{
+			items: [ROW],
+			next_cursor: null,
+			newest: "newest-1",
+		},
+	);
 	const split: number[] = [];
 	await page.route(/\/api\/items\/1$/, (route) => {
 		const left = MEMBERS.filter((member) => !split.includes(member.id));
@@ -219,11 +224,16 @@ test("a long story shows its first 3 articles, then Show N more", async ({
 		read: false,
 		sources: [{ id: 2, title: "Ars Technica" }],
 	}));
-	await serveStatus(page, { time_zone: "Europe/Paris" }, [SOURCE], {
-		items: [ROW],
-		next_cursor: null,
-		newest: "newest-1",
-	});
+	await serveStatus(
+		page,
+		{ time_zone: "Europe/Paris", topic_suggestions: 0 },
+		[SOURCE],
+		{
+			items: [ROW],
+			next_cursor: null,
+			newest: "newest-1",
+		},
+	);
 	await page.route(/\/api\/items\/1$/, (route) =>
 		route.fulfill({ json: item(many) }),
 	);

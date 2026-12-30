@@ -49,7 +49,7 @@ const DIGEST: Digest = {
 };
 
 async function serve(page: Page) {
-	await serveStatus(page, { time_zone: "Europe/Paris" });
+	await serveStatus(page, { time_zone: "Europe/Paris", topic_suggestions: 0 });
 	await page.route("/api/digests/5", (route) =>
 		route.fulfill({ json: DIGEST }),
 	);
@@ -284,7 +284,7 @@ test("Listen scrolls the paragraph it reads into view while it is followed", asy
 }) => {
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await stubSpeech(page);
-	await serveStatus(page, { time_zone: "Europe/Paris" });
+	await serveStatus(page, { time_zone: "Europe/Paris", topic_suggestions: 0 });
 	// Paragraphs enough to run well past a screen, each read in one part.
 	const long = {
 		...DIGEST,
@@ -452,11 +452,16 @@ async function serveArticle(page: Page, item: Item = ITEM) {
 		story_others: 0,
 		picture: null,
 	};
-	await serveStatus(page, { time_zone: "Europe/Paris" }, [], {
-		items: [row],
-		next_cursor: null,
-		newest: "newest-1",
-	});
+	await serveStatus(
+		page,
+		{ time_zone: "Europe/Paris", topic_suggestions: 0 },
+		[],
+		{
+			items: [row],
+			next_cursor: null,
+			newest: "newest-1",
+		},
+	);
 	await page.route("/api/items/1", (route) => route.fulfill({ json: item }));
 	await page.goto("/item/1");
 	await expect(page.getByRole("heading", { name: item.title })).toBeVisible();

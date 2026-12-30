@@ -41,6 +41,12 @@
 	overflow-y: auto;
 }
 
+.notFound {
+	display: grid;
+	justify-items: start;
+	gap: var(--space-3);
+}
+
 /* What takes the keyboard's focus stops under the pane's sticky bar, not
    behind it. The bar's own controls have no margin (ui/Bar.module.css): it
    would scroll the pane, as a scroll padding on the pane does. */

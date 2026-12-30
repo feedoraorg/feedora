@@ -45,7 +45,7 @@ import { useShortcut } from "../lib/shortcuts";
 import { whenOpened } from "../lib/whenOpened";
 import { BackToTop } from "../ui/BackToTop";
 import { Bar } from "../ui/Bar";
-import { PlainButton } from "../ui/Button";
+import { LinkButton, PlainButton } from "../ui/Button";
 import { Drawer } from "../ui/Drawer";
 import { IconButton } from "../ui/IconButton";
 import { ArrowLeftIcon, PanelLeftIcon } from "../ui/icons/icons";
@@ -380,6 +380,12 @@ function Panes({ route }: { route: Route }) {
 				</Suspense>
 			</main>
 		);
+	} else if (isGone && !isReaderOpen) {
+		content = (
+			<NotFound header={header()}>
+				<p role="alert">{t("error.not_found")}</p>
+			</NotFound>
+		);
 	} else if ("itemId" in paneRoute) {
 		const view = listViewOf(paneRoute);
 		content = paneArea(
@@ -518,7 +524,7 @@ function Panes({ route }: { route: Route }) {
 			</main>
 		);
 	} else {
-		content = <main className={styles.page}>{header()}</main>;
+		content = <NotFound header={header()} />;
 	}
 
 	return (
@@ -570,6 +576,25 @@ function Panes({ route }: { route: Route }) {
 			)}
 			<StatusBanners />
 		</div>
+	);
+}
+
+/** A mistyped address, or a view that is gone: a way on. */
+function NotFound({
+	header,
+	children,
+}: {
+	header: ReactNode;
+	children?: ReactNode;
+}) {
+	return (
+		<main className={styles.page}>
+			{header}
+			<div className={styles.notFound}>
+				{children}
+				<LinkButton href="/">{t("view.toStream")}</LinkButton>
+			</div>
+		</main>
 	);
 }
 

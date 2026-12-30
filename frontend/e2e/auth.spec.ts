@@ -177,6 +177,9 @@ test("a wrong password, then too many attempts, are shown", async ({
 	await expect(page.getByRole("alert")).toHaveText(
 		"The username or the password is wrong.",
 	);
+	await expect(
+		page.getByRole("link", { name: "Forgotten password?" }),
+	).toHaveAttribute("href", "https://feedora.org/docs/forgotten-password/");
 
 	await submit.click();
 	await expect(page.getByRole("alert")).toHaveText(

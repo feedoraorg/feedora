@@ -36,7 +36,10 @@ export async function gate({ request, next }: Context): Promise<Response> {
 			? setCookie(THIRTY_DAYS)
 			: problem("login_failed");
 	}
-	if (request.method === "POST" && pathname === "/api/auth/logout-all") {
+	if (
+		request.method === "POST" &&
+		(pathname === "/api/auth/logout" || pathname === "/api/auth/logout-all")
+	) {
 		return setCookie(0);
 	}
 	const cookies = (request.headers.get("Cookie") ?? "").split("; ");

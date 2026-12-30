@@ -209,7 +209,7 @@ export function ListPane({
 				{view.view === "picked" && (
 					<MenuItem id="pickArticles">{t("digests.pickArticles")}</MenuItem>
 				)}
-				{view.view === "picked" && (
+				{view.view === "picked" && !!status?.picked && (
 					<MenuItem id="clearPicks">{t("list.clearPicks")}</MenuItem>
 				)}
 				{own && <MenuItem id="own">{own.label}</MenuItem>}

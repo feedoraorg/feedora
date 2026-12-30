@@ -112,17 +112,20 @@ function AccountRows({
 			<WorksInDemo>
 				<Row label={t("account.devices")}>
 					{() => (
-						<DialogTrigger>
-							<Button variant="dangerOutline">
-								{t("account.signOutEverywhere")}
-							</Button>
-							<Dialog
-								title={t("account.signOutEverywhereTitle")}
-								role="alertdialog"
-							>
-								{(close) => <SignOutEverywhere onCancel={close} />}
-							</Dialog>
-						</DialogTrigger>
+						<div className={styles.buttons}>
+							<SignOut />
+							<DialogTrigger>
+								<Button variant="dangerOutline">
+									{t("account.signOutEverywhere")}
+								</Button>
+								<Dialog
+									title={t("account.signOutEverywhereTitle")}
+									role="alertdialog"
+								>
+									{(close) => <SignOutEverywhere onCancel={close} />}
+								</Dialog>
+							</DialogTrigger>
+						</div>
 					)}
 				</Row>
 			</WorksInDemo>
@@ -317,14 +320,28 @@ function PasswordForm({
 	);
 }
 
-/** Signs out every device; this one then opens sign-in, reloaded so that
+/** Signs out with `path`; this device then opens sign-in, reloaded so that
     nothing loaded with the session stays. */
-function SignOutEverywhere({ onCancel }: { onCancel: () => void }) {
-	const signOut = useMutation({
-		mutationFn: () => api("post", "/api/auth/logout-all"),
+function useSignOut(path: "/api/auth/logout" | "/api/auth/logout-all") {
+	return useMutation({
+		mutationFn: () => api("post", path),
 		onSuccess: () => location.assign(routeUrl({ view: "login", next: "/" })),
 		onError: (error) => toastFailure(error, t("account.signOutFailed")),
 	});
+}
+
+/** Signs out this device alone, at once: signing in again undoes it. */
+function SignOut() {
+	const signOut = useSignOut("/api/auth/logout");
+	return (
+		<Button isPending={signOut.isPending} onPress={() => signOut.mutate()}>
+			{t("account.signOut")}
+		</Button>
+	);
+}
+
+function SignOutEverywhere({ onCancel }: { onCancel: () => void }) {
+	const signOut = useSignOut("/api/auth/logout-all");
 	return (
 		<>
 			<DialogQuestion>{t("account.signOutEverywhereText")}</DialogQuestion>

@@ -524,6 +524,9 @@ test("the address of a view that no longer exists has a title, which Skip to the
 		await page.goto(path);
 		await expect(page).toHaveTitle("Page not found · Feedora");
 		await expect(page.getByText("This no longer exists.")).toBeVisible();
+		await expect(
+			page.getByRole("link", { name: "Go to Stream" }),
+		).toHaveAttribute("href", "/");
 	}
 	await page.getByRole("button", { name: "Skip to the content" }).focus();
 	await page.keyboard.press("Enter");

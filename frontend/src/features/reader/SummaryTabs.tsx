@@ -12,6 +12,7 @@ import { Card } from "../../ui/Card";
 import { SparklesIcon } from "../../ui/icons/icons";
 import { type TabItem, Tabs } from "../../ui/Tabs";
 import type { ListenTarget } from "../listen/start";
+import { useStatus } from "../status/useStatus";
 import {
 	SetupLinks,
 	SummaryActions,
@@ -77,6 +78,10 @@ export function SummaryTabs({
 			discussionSummary.asking
 		),
 	};
+	// Without a text model, nothing to show and nothing to write: Summarize
+	// still brings the tabs, with the way to set one up.
+	const isWithoutModel = useStatus().data?.topic_suggestions === null;
+	if (isWithoutModel && !has.summary && !has.discussion) return null;
 	const tabs: TabItem<SummaryTab>[] = [];
 	if (has.summary || onSummarize) {
 		tabs.push({

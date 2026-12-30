@@ -96,7 +96,12 @@ type Answer =
 
 /** Serves the article and answers each summary request with the next of
     `answers`, recording the requests. */
-async function serve(page: Page, item: Item, answers: Answer[]) {
+async function serve(
+	page: Page,
+	item: Item,
+	answers: Answer[],
+	{ hasModel = true } = {},
+) {
 	const row: ItemRow = {
 		id: item.id,
 		title: item.title,
@@ -112,11 +117,16 @@ async function serve(page: Page, item: Item, answers: Answer[]) {
 		story_others: 0,
 		picture: null,
 	};
-	await serveStatus(page, { time_zone: "Europe/Paris" }, [], {
-		items: [row],
-		next_cursor: null,
-		newest: "newest-1",
-	});
+	await serveStatus(
+		page,
+		{ time_zone: "Europe/Paris", topic_suggestions: hasModel ? 0 : null },
+		[],
+		{
+			items: [row],
+			next_cursor: null,
+			newest: "newest-1",
+		},
+	);
 	await page.route("/api/settings", (route) =>
 		route.fulfill({
 			json: {
@@ -238,6 +248,25 @@ test("Summarize streams the summary into a card above the text", async ({
 		textBox?.y ?? 0,
 	);
 	expect(asked()).toBe(1);
+});
+
+test("without a text model the tabs wait for Summarize, which says how to set one up", async ({
+	page,
+}) => {
+	const failed = {
+		status: 409,
+		code: "ai_not_configured",
+		detail: "Set up Text generation in Settings first.",
+	};
+	await serve(page, ITEM, [failed], { hasModel: false });
+	await page.goto("/item/1");
+	const article = reader(page);
+	await expect(article.getByText(/consomme moins/).first()).toBeVisible();
+	await expect(article.getByRole("tab")).toHaveCount(0);
+	await summarize(page).click();
+	await expect(
+		article.getByRole("tabpanel", { name: "Article" }).getByRole("link"),
+	).not.toHaveCount(0);
 });
 
 test("the empty Summary tab's Summarize writes the summary", async ({

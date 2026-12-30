@@ -33,10 +33,12 @@ async function serveAccount(page: Page) {
 					json: { code: "password_wrong", detail: "Wrong." },
 				});
 	});
-	await page.route("/api/auth/logout-all", (route) => {
-		sent.push({ path: "/api/auth/logout-all", body: null });
-		return route.fulfill({ status: 204 });
-	});
+	for (const path of ["/api/auth/logout", "/api/auth/logout-all"]) {
+		await page.route(path, (route) => {
+			sent.push({ path, body: null });
+			return route.fulfill({ status: 204 });
+		});
+	}
 	return sent;
 }
 
@@ -121,6 +123,23 @@ test("the username changes", async ({ page }) => {
 			body: { username: "Kim ", current_password: "feedora at home" },
 		},
 	]);
+});
+
+test("Sign out leaves this device at once, and opens sign-in", async ({
+	page,
+}) => {
+	const { sent, account } = await open(page);
+	await page.route("/api/status", (route) =>
+		route.fulfill({
+			status: 401,
+			contentType: PROBLEM,
+			json: { code: "not_signed_in", detail: "Sign in." },
+		}),
+	);
+	await account.getByRole("button", { name: "Sign out", exact: true }).click();
+	await expect(page).toHaveURL("/login");
+	await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+	expect(sent).toEqual([{ path: "/api/auth/logout", body: null }]);
 });
 
 test("Sign out everywhere asks first, then opens sign-in", async ({ page }) => {

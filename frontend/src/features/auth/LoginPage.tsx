@@ -7,7 +7,9 @@ import { navigate } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
+import { Link } from "../../ui/Link";
 import { TextField } from "../../ui/TextField";
+import { DOCS_URL } from "../system/about";
 import { AuthPage, FormError } from "./AuthPage";
 import styles from "./AuthPage.module.css";
 import { formatWait, signedIn } from "./signIn";
@@ -81,6 +83,11 @@ export function LoginPage({ next }: { next: string }) {
 					isRequired
 				/>
 				{error && <FormError>{error}</FormError>}
+				{error && (
+					<Link href={`${DOCS_URL}forgotten-password/`} isExternal>
+						{t("login.forgotten")}
+					</Link>
+				)}
 				<Button
 					type="submit"
 					variant="primary"
