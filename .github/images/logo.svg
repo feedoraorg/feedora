@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="160" height="160">
+  <title>Feedora</title>
+  <!-- The logo of frontend/public/favicon.svg, animated once for the README: the
+       feed sign appears on the tile and turns upright, then the eye spreads
+       from its dot like one more wave. With reduced motion, or without CSS, it
+       is the plain logo. -->
+  <style>
+    .sign, .sign *, .reveal { transform-origin: 16px 18.1px; }
+    @media (prefers-reduced-motion: no-preference) {
+      .sign { animation: upright .7s 1s cubic-bezier(.5, 0, .2, 1) both; }
+      .dot { animation: emit .3s .1s ease-out both; }
+      .near { animation: emit .35s .25s ease-out both; }
+      .far { animation: emit-far 2.4s ease-out both; }
+      .reveal { animation: reveal .8s 1.65s cubic-bezier(.3, 0, .3, 1) both; }
+    }
+    @keyframes emit { from { transform: scale(.3); opacity: 0; } }
+    @keyframes emit-far {
+      0%, 17% { transform: scale(.5); opacity: 0; }
+      32%, 72% { transform: none; opacity: 1; }
+      100% { transform: scale(1.5); opacity: 0; }
+    }
+    @keyframes upright { from { transform: translate(-5.4px, 3.3px) rotate(45deg); } }
+    @keyframes reveal { from { transform: scale(0); } }
+  </style>
+  <defs>
+    <clipPath id="eye"><circle class="reveal" cx="16" cy="18.1" r="16"/></clipPath>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="#EE802F"/>
+  <g class="sign" fill="none" stroke="#FFFFFF" stroke-width="2.9" stroke-linecap="round">
+    <circle class="dot" cx="16" cy="18.1" r="2.9" fill="#FFFFFF" stroke="none"/>
+    <path class="near" d="M11.08 13.97A6.42 6.42 0 0 1 20.92 13.97"/>
+    <path class="far" opacity="0" d="M7.65 11.09A10.9 10.9 0 0 1 24.35 11.09"/>
+  </g>
+  <g clip-path="url(#eye)">
+    <path d="M4.09 15.82A13.4 13.4 0 0 1 27.91 15.82A13.4 13.4 0 0 1 4.09 15.82Z" fill="#FFFFFF"/>
+    <path d="M11.08 13.97A6.42 6.42 0 0 1 20.92 13.97" fill="none" stroke="#EE802F" stroke-width="2.9" stroke-linecap="round"/>
+    <circle cx="16" cy="18.1" r="2.9" fill="#EE802F"/>
+  </g>
+</svg>

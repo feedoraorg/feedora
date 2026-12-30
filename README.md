@@ -1,56 +1,120 @@
-# Feedora
+<p align="center">
+  <img src=".github/images/logo.svg" width="128" height="128" alt="">
+</p>
 
-A personal, self-hosted news reader.
+<h1 align="center">Feedora</h1>
 
-Feedora collects your feeds, sites, newsletters and podcasts, keeps the full text of every article, and uses AI to sort, summarize, translate and read them aloud. It runs as a single Docker container on your own server, and your data stays there.
+<p align="center">A personal, self-hosted news reader.</p>
 
-## What it does
+<p align="center">
+  <a href="https://feedora.org">Website</a> ·
+  <a href="https://demo.feedora.org">Demo</a> ·
+  <a href="https://feedora.org/docs/">Documentation</a> ·
+  <a href="https://github.com/feedoraorg/feedora/releases">Releases</a>
+</p>
 
-- **Sources defined by a URL:** paste the address of a feed, a website, or an account or page on a site such as YouTube or Hacker News, or import an OPML file. See [all supported sites](docs/supported-sites.md).
-- **Sites without a feed:** an AI model reads a page that lists articles once and writes the rules that find them; you review what they find before adding the source, and later fetches make no AI call.
-- **Signed-in sites:** with the optional browser container, sign in to sites from Feedora and read pages that need an account or load with JavaScript, where the site's terms allow it; Feedora never stores your passwords or cookies.
-- **Saved pages:** save any web page as an article, from the app, from Android's share menu or with a bookmarklet.
-- **A full-text archive:** the readable text of every article is kept and searchable, and searches can be saved as views.
-- **Filters that hide what you don't want:** by age, title keywords and blocked domains, with a view to restore anything they hid in the last 30 days.
-- **Fast on phone and desktop:** an installable web app with keyboard shortcuts, light and dark themes, an interface in 20 languages, and categories to group your sources.
-- **AI on demand:** summaries, translations and a chat about any article, through any OpenAI-compatible provider, cloud or local. Feedora shows the usage and estimated cost of each month; set a spending limit or prepaid credit at a paid provider, as Feedora does not cap spending.
-- **Local intelligence:** duplicate stories merged, your own topics, and a personal ranking learned from your 👍 and 👎, all computed on your server.
-- **Topic suggestions:** the AI reads the headlines no topic covers yet and suggests topics for them, which you add, review or dismiss; weekly if you like.
-- **Digests and listening:** AI digests of any list's unread articles or of the ones you pick, as text or audio, and Listen, which reads articles, summaries and digests aloud with your device's own voice, for free.
-- **Podcasts and videos:** podcast episodes and audio files play in the player bar, videos in place, and platform players (YouTube, Vimeo, Spotify and more) on request; YouTube videos come with their transcript when YouTube has captions.
-- **Feeds of lists:** follow Starred, a category, a topic or a saved search in any feed reader, at a private address.
+Feedora collects your feeds, sites, newsletters and podcasts, keeps the full text of every article, and uses AI to sort, summarize, translate and read them aloud. It is a web app for your computer and your phone, with one account, and runs as a single Docker container on your own server.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/reader-dark.webp">
+  <img src=".github/images/reader-light.webp" alt="Feedora with its sidebar, a list of articles, and an open article with its summary.">
+</picture>
+
+## Features
+
+### Follow
+
+- **Feeds and podcasts:** paste the address of a site and Feedora finds its feed, or import an OPML file.
+- **Pages without a feed:** an AI model writes the reading rules once and you check them. Later visits use no AI.
+- **Videos and communities:** YouTube channels with their transcripts, Hacker News, Lemmy, Discourse and [more](docs/supported-sites.md).
+- **Newsletters:** read from a [folder of your own mailbox](docs/email-newsletters.md).
+- **Pages that need a full browser or a sign-in:** read through an [optional second container](docs/signed-in-browser.md), where the site's terms allow it.
+
+### Read
+
+- **Full text:** the readable text of each article is kept and searchable. You can also save any web page.
+- **Highlights and notes:** mark a passage, add a note, and find it again later.
+- **Listen:** your device's own voice reads articles, summaries and digests aloud.
+- **On every screen:** an installable app with keyboard shortcuts, light and dark themes, and an interface in 20 languages.
+
+### Sort, on your server
+
+A [small AI model](docs/embedding-model.md) runs on your server's processor, without a graphics card or a subscription.
+
+- **Merged stories:** articles about the same story become one, with its other sources listed.
+- **Topics:** describe a subject once, and new articles are sorted into it.
+- **Most relevant:** a ranking that learns from your 👍 and 👎 and your reading.
+- **Search:** by words and by meaning, with searches you can keep as views.
+- **Trending:** the subjects that several of your sources suddenly cover.
+
+You can also hide articles with filters, by age, title words or domain, and restore what they hid for 30 days.
+
+### Write, with the AI provider you choose
+
+Any OpenAI-compatible service works, in the cloud or on your own machine. It is optional, and Feedora shows the estimated cost.
+
+- **Summaries and translations** of any article.
+- **Chat** about an article and the other coverage of its story.
+- **Digests** of up to 100 articles, grouped by theme, to read or to listen to like a podcast.
+
+## Your data
+
+Your articles, settings and history are in one folder on your server. Feedora has no telemetry, analytics or update checks. It connects only to your sources and the pages they link to, to the AI provider you choose, and to Hugging Face, once, to download its local model. A cloud provider receives the text it works on.
+
+You can download the database, export your sources as OPML, or follow your lists in another reader through private feeds.
 
 ## Quick start
 
-Feedora runs as one Docker container. You need a 64-bit server (amd64 or arm64) with 2 cores, 2 GB of RAM and 2 GB of free disk space, and Docker Engine 20.10.10 or later with Docker Compose. Save this as `compose.yaml` (it is also in the repository):
+You need a 64-bit server (amd64 or arm64) with 2 cores, 2 GB of RAM and 2 GB of free disk space, and Docker Engine 20.10.10 or later with Docker Compose.
 
-```yaml
-services:
-  feedora:
-    image: ghcr.io/feedoraorg/feedora:latest
-    container_name: feedora
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:7755:7755"
-    volumes:
-      - data:/data
+1. Save this as `compose.yaml`:
 
-volumes:
-  data:
-```
+   ```yaml
+   services:
+     feedora:
+       image: ghcr.io/feedoraorg/feedora:latest
+       container_name: feedora
+       restart: unless-stopped
+       ports:
+         - "127.0.0.1:7755:7755"
+       volumes:
+         - data:/data
 
-Start it with `docker compose up -d`, then open it:
+     # The signed-in browser (optional). Remove the # to add it.
+     # feedora-browser:
+     #   image: ghcr.io/feedoraorg/feedora-browser:latest
+     #   container_name: feedora-browser
+     #   restart: unless-stopped
+     #   shm_size: 2g
+     #   volumes:
+     #     - browser-data:/profile
 
-- **On the machine that runs it:** open `http://localhost:7755` in Chrome, Edge or Firefox (Safari needs HTTPS there too).
-- **From your phone or another computer:** browsers need HTTPS to sign in. The [install guide](docs/install.md#start-feedora) helps you choose how: Tailscale, a reverse proxy, or plain HTTP on a home network you trust.
+   volumes:
+     data:
+     # browser-data:
+   ```
 
-Enter the one-time setup code from `docker logs feedora`. Nothing else needs to be set: the time zone comes from your browser when you create the account. Summaries, translations, chat and digests need an AI provider, which you add in Settings › AI.
+2. Start it:
 
-The image runs as a non-root user and holds no setuid or setgid file; Feedora writes only to `/data`. `docker build -t ghcr.io/feedoraorg/feedora:latest .` builds the image from a checkout instead.
+   ```sh
+   docker compose up -d
+   ```
 
-## Documentation
+3. On the same machine, open `http://localhost:7755` in Chrome, Edge or Firefox. From your phone or another computer, or with Safari, browsers need HTTPS to sign in: [choose the way that fits you](docs/install.md#start-feedora).
 
-The [documentation](docs/README.md) covers the rest of running Feedora: [configuration](docs/configuration.md), the [reverse proxy](docs/reverse-proxy.md), [data and backups](docs/data-and-backups.md), a [forgotten password](docs/forgotten-password.md), the [embedding model](docs/embedding-model.md), the [signed-in browser](docs/signed-in-browser.md), [supported sites and their limits](docs/supported-sites.md), [email newsletters](docs/email-newsletters.md) and [image tags](docs/image-tags.md).
+4. Create your account with the one-time setup code from the logs:
+
+   ```sh
+   docker logs feedora
+   ```
+
+The signed-in browser is a second container that reads pages which load with JavaScript or need a sign-in. To add it, now or later, remove the `#` from its lines, `browser-data:` at the end included, then run `docker compose up -d`: Feedora finds it by itself. Plan for 4 GB of RAM in total and 1 GB more disk space, and [check the site's terms](docs/signed-in-browser.md#terms-of-the-sites) first.
+
+Everything else is a setting in the app. For summaries, translations, chat and digests, add an AI provider in Settings › AI.
+
+To update, run `docker compose pull`, then `docker compose up -d`. Before a new major or minor version, read its [release notes](https://github.com/feedoraorg/feedora/releases) and [back up your data](docs/data-and-backups.md#back-up).
+
+The [documentation](docs/README.md) covers the rest, such as the [reverse proxy](docs/reverse-proxy.md), [configuration](docs/configuration.md) and [image tags](docs/image-tags.md).
 
 ## Development
 
@@ -58,25 +122,25 @@ The backend needs Python 3.13 and [uv](https://docs.astral.sh/uv/). From `backen
 
 ```sh
 uv sync
-uv run feedora dev   # API on 127.0.0.1:7755, auto-reload, data in ./data
-uv run pytest -n auto   # tests on every core; -m timing alone after, as CI does
+uv run feedora dev                      # the API on 127.0.0.1:7755, with its data in ./data
+uv run pytest -n auto -m "not timing"   # the tests, on every core
+uv run pytest -m timing                 # the tests that time the app, on their own
 ```
 
-The frontend needs Node 22. From `frontend/`:
+The frontend needs Node.js 22. From `frontend/`:
 
 ```sh
 npm ci
-npm run dev           # the app on localhost:5173, proxying /api to the backend
-npx playwright install chromium   # once, the browser for the end-to-end tests
-npx playwright test   # end-to-end tests: builds the app and starts the backend serving it
+npm run dev                       # the app on localhost:5173, with the backend running
+npx vitest run                    # the unit tests
+npx playwright install chromium   # once, for the end-to-end tests
+npx playwright test               # the end-to-end tests, which start their own backend
 ```
 
 ## Contributing
 
-Bug reports and ideas are welcome as [issues](https://github.com/feedoraorg/feedora/issues/new/choose); pull requests aren't taken. See [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) to report a vulnerability in private.
+Bug reports and ideas are welcome as [issues](https://github.com/feedoraorg/feedora/issues/new/choose). Pull requests aren't taken: [CONTRIBUTING.md](CONTRIBUTING.md) says why. Report a vulnerability in private, as [SECURITY.md](SECURITY.md) explains.
 
 ## License
 
-Feedora is free software under the [GNU Affero General Public License v3.0](LICENSE).
-
-Feedora is free, and stays free. If it is useful to you, you can [support its development](https://github.com/sponsors/feedoraorg).
+Feedora is free software under the [GNU Affero General Public License v3.0](LICENSE). If it is useful to you, you can [support its development](https://github.com/sponsors/feedoraorg).
