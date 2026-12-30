@@ -38,6 +38,11 @@ test("finds the group a hash names, in its section", () => {
 	});
 	expect(placeOf("reading")).toEqual({ section: "data", anchor: "reading" });
 	expect(placeOf("danger")).toEqual({ section: "data", anchor: "danger" });
+	expect(placeOf("filters")).toEqual({
+		section: "sources",
+		anchor: "filters",
+	});
+	expect(placeOf("hidden")).toEqual({ section: "sources", anchor: "hidden" });
 });
 
 test("offers every fetch interval the API accepts", () => {

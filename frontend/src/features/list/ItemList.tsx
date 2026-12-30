@@ -29,8 +29,10 @@ import { t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
 import { timeAgo } from "../../lib/time";
 import { Button } from "../../ui/Button";
+import { Link } from "../../ui/Link";
 import { openStep, type Step } from "../reader/step";
 import { useSettings } from "../settings/useSettings";
+import { useSourceStats } from "../sources/sourceStats";
 import { useSourceName } from "../sources/useSources";
 import { isNetworkError, setStatusList } from "../status/status";
 import { useStatus } from "../status/useStatus";
@@ -128,6 +130,13 @@ export function ItemList({
 				{t("list.firstFetch")}
 			</p>
 		);
+	} else if (!choice.unread && view.view === "source") {
+		empty = (
+			<div className={styles.empty}>
+				<p>{t("list.noArticles")}</p>
+				<HiddenByFilters sourceId={view.id} />
+			</div>
+		);
 	} else if (!choice.unread) {
 		empty = (
 			<p className={styles.empty}>
@@ -165,6 +174,23 @@ export function ItemList({
 				)
 			}
 		/>
+	);
+}
+
+/** What the filter rules hid of a source with nothing to show, with the way
+    to it: the source would look broken otherwise. */
+function HiddenByFilters({ sourceId }: { sourceId: number }) {
+	const { locale } = useLocale();
+	const hidden =
+		useSourceStats().data?.find(({ id }) => id === sourceId)?.hidden ?? 0;
+	if (hidden === 0) return null;
+	return (
+		<>
+			<p>
+				{t("list.hiddenByFilters", { count: hidden.toLocaleString(locale) })}
+			</p>
+			<Link href="/settings#hidden">{t("hidden.title")}</Link>
+		</>
 	);
 }
 

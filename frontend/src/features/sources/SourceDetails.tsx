@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, Suspense, useEffect, useRef, useState } from "react";
+import {
+	type FormEvent,
+	type ReactNode,
+	Suspense,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { useLocale } from "react-aria-components";
 import { routeUrl } from "../../app/router";
 import { api } from "../../lib/api";
@@ -468,7 +475,7 @@ function OwnRules({ id }: { id: number }) {
 	return (
 		<p className={styles.help}>
 			{own > 0 && `${t("sourceDetails.ownRules", { count: own })} · `}
-			<Link href="/settings#sources" className={styles.link}>
+			<Link href="/settings#filters" className={styles.link}>
 				{t("filters.title")}
 			</Link>
 		</p>
@@ -493,15 +500,22 @@ function SourceFigures({
 	const value = (label: (figures: SourceStats) => string) =>
 		figures ? label(figures) : "…";
 	const count = (figure: number) => figure.toLocaleString(locale);
-	const rows: [string, string][] = [
+	const rows: [string, ReactNode][] = [
 		[
 			t(isFeed ? "sourceStats.arrived" : "sourceStats.arrivedPages"),
 			value((f) => arrivedLabel(f, locale)),
 		],
 	];
 	// Filters never hide a saved page.
-	if (isFeed)
-		rows.push([t("sourceStats.hidden"), value((f) => count(f.hidden))]);
+	if (isFeed) {
+		const hidden = value((f) => count(f.hidden));
+		const link = (
+			<Link href="/settings#hidden" className={styles.link}>
+				{hidden}
+			</Link>
+		);
+		rows.push([t("sourceStats.hidden"), figures?.hidden ? link : hidden]);
+	}
 	rows.push(
 		[t("sourceStats.opened"), value((f) => openedLabel(f, locale))],
 		[t("sourceStats.readTime"), value((f) => durationLabel(f.read_seconds))],

@@ -154,14 +154,14 @@ export function useChangeRule(id: number, onSaved: () => void) {
 	};
 }
 
-/** Adds a rule of a kind, on, for every source, with its default
-    parameters. */
+/** Adds a rule of a kind for every source, with its default parameters; off,
+    so that nothing is hidden before its fields and scope are set. */
 export function useAddRule(onAdded: (rule: Rule) => void) {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: (kind: RuleKind) =>
 			api("post", "/api/filters", {
-				body: { kind, params: NEW_PARAMS[kind] },
+				body: { kind, params: NEW_PARAMS[kind], enabled: false },
 			}),
 		onSuccess: (rule) => {
 			queryClient.setQueryData<Rules>(RULES_KEY, (rules) =>

@@ -135,6 +135,21 @@ async function openDetails(page: Page) {
 	return page.getByRole("region", { name: "Source details" });
 }
 
+test("an empty source says what the filter rules hid", async ({ page }) => {
+	await serveSource(page, source());
+	await page.goto("/source/2");
+	const list = page.getByRole("region", { name: "Articles" });
+	await list.getByRole("button", { name: "Show all articles" }).click();
+	await expect(list).toContainText("No articles yet.");
+	await expect(list).toContainText(
+		"Hidden by filter rules in the last 30 days: 6.",
+	);
+	await list.getByRole("link", { name: "Recently hidden" }).click();
+	await expect(
+		page.getByRole("region", { name: "Recently hidden" }),
+	).toBeInViewport();
+});
+
 test("a source's ⋯ holds Mark all as read and Source details, no digest", async ({
 	page,
 }) => {
@@ -234,6 +249,10 @@ test("source details show the last 30 days", async ({ page }) => {
 	const figures = dialog.getByRole("region", { name: "Last 30 days" });
 	await expect(figures).toContainText("New articles84 · about 20 a week");
 	await expect(figures).toContainText("Hidden by filters6");
+	await expect(figures.getByRole("link", { name: "6" })).toHaveAttribute(
+		"href",
+		"/settings#hidden",
+	);
 	await expect(figures).toContainText("Opened21 · 27%");
 	await expect(figures).toContainText("Reading time1 h 40 min");
 	await expect(figures).toContainText("Liked / disliked4 / 1");

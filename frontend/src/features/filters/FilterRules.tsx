@@ -150,7 +150,10 @@ function RuleCard({
 					<p id={`${id}-help`} className={settings.help}>
 						{t(`filters.help.${rule.kind}`)}
 					</p>
-					<p className={settings.help}>{hiddenCountLabel(rule.hidden)}</p>
+					{!rule.enabled && <p className={settings.help}>{t("filters.off")}</p>}
+					{(rule.enabled || rule.hidden > 0) && (
+						<p className={settings.help}>{hiddenCountLabel(rule.hidden)}</p>
+					)}
 				</div>
 				<Switch
 					aria-label={t("filters.onFor", { rule: ruleName(rule.kind) })}

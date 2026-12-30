@@ -193,12 +193,17 @@ export function SectionContent({
 				</Group>
 				<Group
 					title={t("filters.title")}
+					anchor="filters"
 					description={t("filters.description")}
 					isCards
 				>
 					<FilterRules onSaved={onSaved} />
 				</Group>
-				<Group title={t("hidden.title")} description={t("hidden.help")}>
+				<Group
+					title={t("hidden.title")}
+					description={t("hidden.help")}
+					anchor="hidden"
+				>
 					<RecentlyHidden />
 				</Group>
 				<Group title={t("opml.title")}>

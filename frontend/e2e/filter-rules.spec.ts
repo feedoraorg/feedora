@@ -329,8 +329,13 @@ test("Add rule adds one of the kind chosen and focuses it", async ({
 	const domains = rule(page, "Blocked domains");
 	await expect(domains.getByRole("textbox", { name: "Domains" })).toBeFocused();
 	expect(requests.map((r) => r.body)).toEqual([
-		{ kind: "domain", params: { domains: [] } },
+		{ kind: "domain", params: { domains: [] }, enabled: false },
 	]);
+	// Off until its fields are set, and says so.
+	await expect(domains.getByRole("switch", { name: "On" })).not.toBeChecked();
+	await expect(domains).toContainText("Off: it hides nothing until");
+	await domains.getByRole("switch", { name: "On" }).press("Space");
+	await expect(domains).toContainText("Hid no article in the last 30 days.");
 });
 
 test("deleting a rule asks whether to show what it hid", async ({ page }) => {
