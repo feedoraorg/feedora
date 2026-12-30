@@ -171,6 +171,30 @@ test("Save search waits for words to search", async ({ page }) => {
 	).toBeDisabled();
 });
 
+test("Edit sends only what changed, and shows what another device saved", async ({
+	page,
+}) => {
+	const saved = [KERNEL];
+	const lists = await serveSaved(page, saved);
+	const patches: unknown[] = [];
+	await page.route("/api/saved-searches/5", (route) => {
+		const body = route.request().postDataJSON();
+		patches.push(body);
+		// Its words were changed elsewhere while the form was open.
+		saved[0] = { ...KERNEL, query: "linux kernel", ...body };
+		return route.fulfill({ json: saved[0] });
+	});
+	await page.goto("/saved/5");
+	await listAction(page, "Edit search");
+	const dialog = page.getByRole("dialog", { name: "Edit saved search" });
+	await dialog.getByRole("textbox", { name: "Name" }).fill("Kernels");
+	lists.length = 0;
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await expect(page.getByRole("heading", { name: "Kernels" })).toBeVisible();
+	expect(patches).toEqual([{ name: "Kernels" }]);
+	await expect.poll(() => lists.length).toBeGreaterThan(0);
+});
+
 test("Edit renames a saved search and changes its words and source", async ({
 	page,
 }) => {

@@ -1043,6 +1043,7 @@
 	"error.resetting": "È in corso il ripristino di Feedora.",
 	"error.setup_required": "Crea l’account per continuare.",
 	"error.source_gone": "Questo feed non esiste più: dai alla fonte un nuovo indirizzo o eliminala.",
+	"error.source_moved": "Nel frattempo l’indirizzo di questa fonte è stato modificato altrove. Controllalo e riprova.",
 	"error.too_long_for_bar": "Questo testo è troppo lungo per la barra degli indirizzi.",
 	"error.topic_name_taken": "Un altro argomento ha questo nome.",
 	"error.typing": "È ancora in corso la digitazione del testo nella finestra. Riprova quando ha finito.",

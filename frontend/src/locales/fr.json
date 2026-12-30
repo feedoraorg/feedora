@@ -1043,6 +1043,7 @@
 	"error.resetting": "Feedora est en cours de réinitialisation.",
 	"error.setup_required": "Créez le compte pour continuer.",
 	"error.source_gone": "Ce flux n’existe plus : donnez une nouvelle adresse à la source ou supprimez-la.",
+	"error.source_moved": "L’adresse de cette source a été modifiée ailleurs entre-temps. Vérifiez-la, puis réessayez.",
 	"error.too_long_for_bar": "Ce texte est trop long pour la barre d’adresse.",
 	"error.topic_name_taken": "Un autre thème porte ce nom.",
 	"error.typing": "Du texte est encore en cours de saisie dans la fenêtre. Réessayez quand c’est fini.",

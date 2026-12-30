@@ -1043,6 +1043,7 @@
 	"error.resetting": "Feedora is being reset.",
 	"error.setup_required": "Create the account to continue.",
 	"error.source_gone": "This feed is gone: give the source a new address or delete it.",
+	"error.source_moved": "This source's address was changed elsewhere meanwhile. Check it, then try again.",
 	"error.too_long_for_bar": "This text is too long for the address bar.",
 	"error.topic_name_taken": "Another topic has this name.",
 	"error.typing": "Text is still being typed in the window. Try again once it ends.",

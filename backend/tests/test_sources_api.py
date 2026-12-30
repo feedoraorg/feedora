@@ -1339,6 +1339,37 @@ def test_the_masked_url_sent_back_keeps_the_credentials(run, call):
     assert site.asked == []
 
 
+@pytest.mark.parametrize(
+    "elsewhere",
+    [
+        "UPDATE sources SET url = 'https://third.example.com/feed'",
+        "UPDATE sources SET password_enc = x'00'",
+    ],
+)
+def test_a_new_url_never_replaces_one_saved_while_it_was_checked(run, call, elsewhere):
+    writers = []
+
+    class Meanwhile(Site):
+        def __call__(self, request):
+            for db in writers:
+                db.execute(elsewhere)
+            return super().__call__(request)
+
+    site = Meanwhile({OTHER_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
+
+    async def body(db, headers):
+        source_id = add_stored_source(db)
+        writers.append(db)
+        change = {"url": OTHER_URL, "custom_title": "Mine"}
+        reply = await call(headers, "PATCH", f"/api/sources/{source_id}", change)
+        kept = db.execute("SELECT url, custom_title FROM sources").fetchone()
+        return reply, kept
+
+    (status, problem), (url, title) = run(site, body)
+    assert (status, problem["code"]) == (409, "source_moved")
+    assert (url != OTHER_URL, title) == (True, None)
+
+
 def test_a_new_url_with_a_pause_applies_both_to_a_gone_source(run, call):
     site = Site({OTHER_URL: httpx2.Response(200, headers=XML, content=RSS_FEED)})
 

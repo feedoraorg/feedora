@@ -1043,6 +1043,7 @@
 	"error.resetting": "Feedora återställs.",
 	"error.setup_required": "Skapa kontot för att fortsätta.",
 	"error.source_gone": "Flödet finns inte längre: ge källan en ny adress eller radera den.",
+	"error.source_moved": "Källans adress har under tiden ändrats någon annanstans. Kontrollera den och försök igen.",
 	"error.too_long_for_bar": "Texten är för lång för adressfältet.",
 	"error.topic_name_taken": "Ett annat ämne har det här namnet.",
 	"error.typing": "Text skrivs fortfarande i fönstret. Försök igen när det är klart.",

@@ -1043,6 +1043,7 @@
 	"error.resetting": "Feedora sıfırlanıyor.",
 	"error.setup_required": "Devam etmek için hesabı oluşturun.",
 	"error.source_gone": "Bu besleme kaldırılmış: kaynağa yeni bir adres verin ya da silin.",
+	"error.source_moved": "Bu kaynağın adresi bu arada başka bir yerde değiştirildi. Kontrol edip yeniden deneyin.",
 	"error.too_long_for_bar": "Bu metin adres çubuğu için çok uzun.",
 	"error.topic_name_taken": "Bu adda başka bir konu var.",
 	"error.typing": "Pencerede hâlâ metin yazılıyor. Bitince tekrar deneyin.",

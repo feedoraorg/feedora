@@ -35,6 +35,9 @@ export function EditSavedSearch({
 	const queryClient = useQueryClient();
 	const loaded = useSources().data;
 	const sources = loaded ?? [];
+	// As the form opened: only what the user changed since is sent, which leaves
+	// what another device saved meanwhile.
+	const [opened] = useState(saved);
 	const [name, setName] = useState(saved.name);
 	const [query, setQuery] = useState(saved.query);
 	const [source, setSource] = useState(
@@ -55,13 +58,18 @@ export function EditSavedSearch({
 		mutationFn: () =>
 			api("patch", "/api/saved-searches/{saved_search_id}", {
 				path: { saved_search_id: saved.id },
-				body: { name, query, source_id: sourceId },
+				body: {
+					name: name === opened.name ? undefined : name,
+					query: query === opened.query ? undefined : query,
+					// Null, for every source, is sent too.
+					source_id: sourceId === opened.source_id ? undefined : sourceId,
+				},
 			}),
-		onSuccess: () => {
+		onSuccess: (now) => {
 			onClose();
 			void queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_KEY });
 			// Other words or another source list and count other articles.
-			if (query !== saved.query || sourceId !== saved.source_id) {
+			if (now.query !== opened.query || now.source_id !== opened.source_id) {
 				void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 				void queryClient.invalidateQueries({ queryKey: ITEMS_KEY });
 			}

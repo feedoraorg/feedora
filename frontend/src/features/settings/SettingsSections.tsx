@@ -251,6 +251,9 @@ function useSaveSettings(onSaved: () => void) {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationKey: SETTINGS_KEY,
+		// One at a time, in the order made: of two quick changes to a setting,
+		// the last one stays.
+		scope: { id: "settings" },
 		mutationFn: (change: Change) =>
 			api("patch", "/api/settings", { body: change }),
 		onMutate: async (change) => {

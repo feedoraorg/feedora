@@ -280,6 +280,7 @@ function ProviderForm({
 	const { locale } = useLocale();
 	const urlId = useId();
 	const [preset, setPreset] = useState<string | null>(null);
+	const [opened] = useState(provider);
 	const [name, setName] = useState(provider?.name ?? "");
 	const [baseUrl, setBaseUrl] = useState(provider?.base_url ?? "");
 	const [key, setKey] = useState("");
@@ -339,7 +340,14 @@ function ProviderForm({
 			const path = { provider_id: provider.id };
 			const saved = await api("patch", "/api/providers/{provider_id}", {
 				path,
-				body: { name, base_url: baseUrl, api_key },
+				// Only what the user changed, which leaves what another device saved
+				// meanwhile; a key goes with the address it was typed for.
+				body: {
+					name: name === opened?.name ? undefined : name,
+					base_url:
+						api_key || baseUrl !== opened?.base_url ? baseUrl : undefined,
+					api_key,
+				},
 			});
 			return keyChange === "remove"
 				? api("delete", "/api/providers/{provider_id}/key", { path })

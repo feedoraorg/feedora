@@ -1000,6 +1000,7 @@
 	"error.resetting": "Feedora đang được đặt lại.",
 	"error.setup_required": "Tạo tài khoản để tiếp tục.",
 	"error.source_gone": "Nguồn cấp này không còn: hãy đặt địa chỉ mới cho nguồn hoặc xóa nó.",
+	"error.source_moved": "Trong lúc đó, địa chỉ của nguồn này đã được đổi ở nơi khác. Hãy kiểm tra rồi thử lại.",
 	"error.too_long_for_bar": "Văn bản này quá dài cho thanh địa chỉ.",
 	"error.topic_name_taken": "Đã có chủ đề khác mang tên này.",
 	"error.typing": "Văn bản vẫn đang được nhập trong cửa sổ. Thử lại khi xong.",

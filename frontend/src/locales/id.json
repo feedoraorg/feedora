@@ -1000,6 +1000,7 @@
 	"error.resetting": "Feedora sedang diatur ulang.",
 	"error.setup_required": "Buat akun untuk melanjutkan.",
 	"error.source_gone": "Feed ini hilang: beri sumber alamat baru atau hapus.",
+	"error.source_moved": "Alamat sumber ini sudah diubah di tempat lain. Periksa, lalu coba lagi.",
 	"error.too_long_for_bar": "Teks ini terlalu panjang untuk bilah alamat.",
 	"error.topic_name_taken": "Topik lain sudah memakai nama ini.",
 	"error.typing": "Teks masih diketik di jendela. Coba lagi setelah selesai.",

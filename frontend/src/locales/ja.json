@@ -1000,6 +1000,7 @@
 	"error.resetting": "Feedora をリセットしています。",
 	"error.setup_required": "続けるにはアカウントを作成してください。",
 	"error.source_gone": "このフィードは消滅しました：ソースに新しいアドレスを設定するか、削除してください。",
+	"error.source_moved": "このソースのアドレスは、その間に別の場所で変更されました。確認してから、もう一度お試しください。",
 	"error.too_long_for_bar": "このテキストはアドレスバーには長すぎます。",
 	"error.topic_name_taken": "同じ名前のトピックがすでにあります。",
 	"error.typing": "ウィンドウでまだ入力中です。終わってからもう一度お試しください。",

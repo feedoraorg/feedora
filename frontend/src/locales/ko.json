@@ -1000,6 +1000,7 @@
 	"error.resetting": "Feedora를 초기화하는 중입니다.",
 	"error.setup_required": "계속하려면 계정을 만드세요.",
 	"error.source_gone": "이 피드가 사라졌습니다: 소스에 새 주소를 지정하거나 삭제하세요.",
+	"error.source_moved": "그 사이 다른 곳에서 이 소스의 주소가 변경되었습니다. 확인한 뒤 다시 시도하세요.",
 	"error.too_long_for_bar": "이 텍스트는 주소 표시줄에 넣기에 너무 깁니다.",
 	"error.topic_name_taken": "같은 이름의 주제가 이미 있습니다.",
 	"error.typing": "창에 아직 텍스트를 입력하는 중입니다. 끝나면 다시 시도하세요.",

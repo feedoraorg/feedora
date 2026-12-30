@@ -72,8 +72,8 @@ async function serveProviders(page: Page, stored: Provider[] = []) {
 			}
 			if (method === "PATCH") {
 				Object.assign(provider, {
-					name: body.name,
-					base_url: body.base_url,
+					...(body.name && { name: body.name }),
+					...(body.base_url && { base_url: body.base_url }),
 					...(body.api_key
 						? { key_last4: body.api_key.slice(-4), needs_key: false }
 						: {}),
@@ -262,20 +262,20 @@ test("Edit keeps the key, replaces it, or removes it", async ({ page }) => {
 		{
 			method: "PATCH",
 			path: "/api/providers/1",
-			body: { name: "OpenAI", base_url, api_key: "sk-new-wxyz" },
+			body: { base_url, api_key: "sk-new-wxyz" },
 		},
 		test,
 		{
 			method: "PATCH",
 			path: "/api/providers/1",
-			body: { name: "OpenAI work", base_url },
+			body: { name: "OpenAI work" },
 		},
 		{ method: "DELETE", path: "/api/providers/1/key", body: null },
 		test,
 		{
 			method: "PATCH",
 			path: "/api/providers/1",
-			body: { name: "OpenAI", base_url },
+			body: { name: "OpenAI" },
 		},
 	]);
 });
@@ -312,7 +312,6 @@ test("a new server's address asks for its key", async ({ page }) => {
 		method: "PATCH",
 		path: "/api/providers/1",
 		body: {
-			name: "OpenAI",
 			base_url: "https://api.example.com/v1",
 			api_key: "sk-other-wxyz",
 		},

@@ -1043,6 +1043,7 @@
 	"error.resetting": "Feedora se está restableciendo.",
 	"error.setup_required": "Crea la cuenta para continuar.",
 	"error.source_gone": "Este feed ya no existe: dale a la fuente una nueva dirección o elimínala.",
+	"error.source_moved": "Mientras tanto, la dirección de esta fuente se cambió en otro lugar. Compruébala y vuelve a intentarlo.",
 	"error.too_long_for_bar": "Este texto es demasiado largo para la barra de direcciones.",
 	"error.topic_name_taken": "Otro tema tiene este nombre.",
 	"error.typing": "Todavía se está escribiendo texto en la ventana. Vuelve a intentarlo cuando termine.",

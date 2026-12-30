@@ -409,8 +409,6 @@ test("Edit topic closed by Escape keeps its fields and marks for the next open",
 		[
 			"PATCH",
 			{
-				name: KERNEL.name,
-				description: "",
 				keywords: "Linux",
 				examples: [{ item_id: 11, belongs: true }],
 			},
@@ -482,10 +480,8 @@ test("Edit changes a topic", async ({ page }) => {
 		page.getByRole("heading", { name: "Kernel", exact: true }),
 	).toBeVisible();
 	expect(saves).toEqual([
-		[
-			"PATCH",
-			{ name: "Kernel", description: "", keywords: "Linux", examples: [] },
-		],
+		// Not the description, which another device may have changed.
+		["PATCH", { name: "Kernel", keywords: "Linux", examples: [] }],
 	]);
 });
 

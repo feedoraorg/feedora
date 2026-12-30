@@ -78,7 +78,15 @@ export function TopicEditor({
 			return topic
 				? api("patch", "/api/topics/{topic_id}", {
 						path: { topic_id: topic.id },
-						body,
+						// Only what the user changed, which leaves what another device
+						// saved meanwhile.
+						body: {
+							name: name === base.name ? undefined : name,
+							description:
+								description === base.description ? undefined : description,
+							keywords: keywords === base.keywords ? undefined : keywords,
+							examples,
+						},
 					})
 				: api("post", "/api/topics", {
 						body: suggestion ? { ...body, suggestion_id: suggestion.id } : body,

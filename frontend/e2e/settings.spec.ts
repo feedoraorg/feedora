@@ -668,6 +668,39 @@ test("a change made offline is undone at once, and never sent", async ({
 	expect(changes).toEqual([]);
 });
 
+test("quick changes to one setting are saved one at a time, the last one last", async ({
+	page,
+}) => {
+	await page.setViewportSize(DESKTOP);
+	await serveStatus(page);
+	let settings: Settings = { ...DEFAULT_SETTINGS };
+	const sent: boolean[] = [];
+	let answer: () => void = () => {};
+	await page.route("/api/settings", async (route) => {
+		const request = route.request();
+		if (request.method() !== "PATCH") return route.fulfill({ json: settings });
+		const change = request.postDataJSON();
+		sent.push(change.article_pictures);
+		if (sent.length === 1)
+			await new Promise<void>((resolve) => {
+				answer = resolve;
+			});
+		settings = { ...settings, ...change };
+		return route.fulfill({ json: settings });
+	});
+	await page.goto("/settings#appearance");
+	const pictures = page.getByRole("switch", { name: "Article pictures" });
+	await pictures.press("Space");
+	await expect(pictures).not.toBeChecked();
+	await pictures.press("Space");
+	await expect(pictures).toBeChecked();
+	await expect.poll(() => sent).toEqual([false]);
+	answer();
+	await expect.poll(() => sent).toEqual([false, true]);
+	await expect(pictures).toBeChecked();
+	expect(settings.article_pictures).toBe(true);
+});
+
 test("a refused change leaves a later one in place", async ({ page }) => {
 	await page.setViewportSize(DESKTOP);
 	await serveStatus(page);

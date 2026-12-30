@@ -217,6 +217,8 @@ class _Stored(NamedTuple):
     status: SourceStatus
     # Its rules read the page through the signed-in browser.
     via_browser: bool
+    # A mail folder's password.
+    password_enc: bytes | None
 
 
 @router.post("/preview")
@@ -317,8 +319,16 @@ async def change(
         moved = await _new_address(request, source_id, source, body.url.strip())
     # No await from here: `discover` checked the feed is no other source.
     with transaction(db):
-        status = _stored(db, source_id).status
+        now = _stored(db, source_id)
+        status = now.status
         if moved is not None:
+            if (now.url, now.password_enc) != (source.url, source.password_enc):
+                raise Problem(
+                    409,
+                    "source_moved",
+                    "Its address was changed elsewhere meanwhile. Check it, then"
+                    " try again.",
+                )
             status = "active" if status == "gone" else status
             _move(db, request.app.state.secrets, source_id, *moved, status)
         if body.custom_title is not None:
@@ -610,7 +620,8 @@ _ONLY_HERE = (
 
 def _stored(db: sqlite3.Connection, source_id: int) -> _Stored:
     row = db.execute(
-        "SELECT s.kind, s.url, s.status, coalesce(r.via_browser, 0) FROM sources s"
+        "SELECT s.kind, s.url, s.status, coalesce(r.via_browser, 0),"
+        " s.password_enc FROM sources s"
         " LEFT JOIN source_rules r ON r.source_id = s.id WHERE s.id = ?",
         (source_id,),
     ).fetchone()

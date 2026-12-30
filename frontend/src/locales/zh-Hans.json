@@ -1001,6 +1001,7 @@
 	"error.resetting": "Feedora 正在重置。",
 	"error.setup_required": "请创建账户以继续。",
 	"error.source_gone": "此订阅源已失效：请为来源设置新地址，或将其删除。",
+	"error.source_moved": "此来源的地址在此期间已在别处更改。请检查后重试。",
 	"error.too_long_for_bar": "此文本对地址栏来说太长。",
 	"error.topic_name_taken": "已有主题使用此名称。",
 	"error.typing": "窗口中仍在输入文本。请在输入结束后重试。",

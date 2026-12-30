@@ -1088,6 +1088,7 @@
 	"error.resetting": "Feedora se obnovuje do výchozího stavu.",
 	"error.setup_required": "Pro pokračování vytvořte účet.",
 	"error.source_gone": "Tento kanál zanikl: zadejte zdroji novou adresu, nebo ho smažte.",
+	"error.source_moved": "Adresa tohoto zdroje byla mezitím změněna jinde. Zkontrolujte ji a zkuste to znovu.",
 	"error.too_long_for_bar": "Tento text je pro adresní řádek příliš dlouhý.",
 	"error.topic_name_taken": "Jiné téma už má tento název.",
 	"error.typing": "V okně se ještě píše text. Zkuste to znovu, až skončí.",

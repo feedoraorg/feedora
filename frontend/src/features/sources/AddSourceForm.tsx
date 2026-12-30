@@ -272,7 +272,12 @@ export function AddSourceForm({
 				void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 				return stored;
 			},
-			setError,
+			(message) => {
+				setError(message);
+				// Its address may have been changed elsewhere: show it.
+				if (editing)
+					void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
+			},
 		);
 		if (!added) return;
 		edit("");

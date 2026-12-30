@@ -1043,6 +1043,7 @@
 	"error.resetting": "Feedora wordt gereset.",
 	"error.setup_required": "Maak het account aan om verder te gaan.",
 	"error.source_gone": "Deze feed bestaat niet meer: geef de bron een nieuw adres of verwijder haar.",
+	"error.source_moved": "Het adres van deze bron is intussen ergens anders gewijzigd. Controleer het en probeer het opnieuw.",
 	"error.too_long_for_bar": "Deze tekst is te lang voor de adresbalk.",
 	"error.topic_name_taken": "Een ander onderwerp heeft deze naam.",
 	"error.typing": "Er wordt nog tekst getypt in het venster. Probeer het opnieuw als dat klaar is.",

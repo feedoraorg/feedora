@@ -1129,6 +1129,7 @@
 	"error.resetting": "Trwa resetowanie Feedory.",
 	"error.setup_required": "Utwórz konto, aby kontynuować.",
 	"error.source_gone": "Tego kanału już nie ma: nadaj źródłu nowy adres lub je usuń.",
+	"error.source_moved": "Adres tego źródła został w międzyczasie zmieniony gdzie indziej. Sprawdź go i spróbuj ponownie.",
 	"error.too_long_for_bar": "Ten tekst jest za długi na pasek adresu.",
 	"error.topic_name_taken": "Inny temat ma już tę nazwę.",
 	"error.typing": "W oknie wciąż trwa wpisywanie tekstu. Spróbuj ponownie, gdy się skończy.",
