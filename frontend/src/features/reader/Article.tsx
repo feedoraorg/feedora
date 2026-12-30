@@ -116,7 +116,7 @@ export function Article({
 	// The article as shown: its translation, or the one being written, in
 	// place of its title, text and language (product §6, Translation).
 	const item = useShownItem(query.data, translate);
-	useMarkReadOnOpen(item);
+	useMarkReadOnOpen(item, query.isFetching);
 	useReadingTime(item);
 	useArticleShortcuts(item);
 	useAnnounceStep(id, item, query.isError, announce);

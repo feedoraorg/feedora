@@ -7,8 +7,14 @@ import type { Item } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { sendReadingTime, startReadingTimer } from "../../lib/readingTimer";
 import { isChangingHighlights } from "../highlights/pending";
-import { itemKey, patchItems } from "../list/items";
-import { isChangingState, useChangeState } from "../list/state";
+import {
+	itemKey,
+	itemWith,
+	loadOverChanges,
+	patchItems,
+	showInRows,
+} from "../list/items";
+import { changesNow, useChangeState } from "../list/state";
 
 // How often the open article is asked again while its text is still to be
 // extracted, so that the text shows once it is, without reopening it.
@@ -27,19 +33,22 @@ export function useItem(
 		enabled,
 		staleTime,
 		queryKey: itemKey(id),
-		queryFn: ({ signal }) => {
-			// While a change of its state is on its way, the copy shown stays:
-			// an answer loaded now may predate the change and undo it.
+		queryFn: async ({ signal }) => {
+			// While a change of its highlights is on its way, the copy shown
+			// stays: an answer loaded now may predate it and undo it.
 			const shown = queryClient.getQueryData<Item>(itemKey(id));
-			if (
-				shown &&
-				(isChangingState(queryClient, id) || isChangingHighlights(id))
-			)
-				return shown;
-			return api("get", "/api/items/{item_id}", {
-				signal,
-				path: { item_id: id },
-			});
+			if (shown && isChangingHighlights(id)) return shown;
+			const item = await loadOverChanges(
+				() =>
+					api("get", "/api/items/{item_id}", {
+						signal,
+						path: { item_id: id },
+					}),
+				itemWith,
+				changesNow(queryClient),
+			);
+			showInRows(queryClient, item);
+			return item;
 		},
 		retry: retryServerErrors,
 		refetchOnWindowFocus: false,
@@ -56,15 +65,23 @@ export function useItem(
 }
 
 /** Marks the article read once it is open, at once in every list. Decided
-    once, as it first loads: Mark as unread then keeps it unread. */
-export function useMarkReadOnOpen(item: Item | undefined) {
+    once: at once for a copy that is unread, else, while `isLoading`, by the
+    load, since the copy may be older than a Mark as unread on another device.
+    Mark as unread, pressed meanwhile or later, keeps it unread. */
+export function useMarkReadOnOpen(item: Item | undefined, isLoading: boolean) {
 	const changeState = useChangeState();
 	const queryClient = useQueryClient();
 	const decided = useRef(false);
+	const waited = useRef(false);
 	useEffect(() => {
 		if (!item || decided.current) return;
+		if (item.read && isLoading) {
+			waited.current = true;
+			return;
+		}
 		decided.current = true;
-		if (item.read) return;
+		// Read as it opened and unread before the load ended: pressed here.
+		if (item.read || (waited.current && isLoading)) return;
 		changeState(
 			item.id,
 			{ read: true, read_via: "open" },
@@ -91,7 +108,7 @@ export function useMarkReadOnOpen(item: Item | undefined) {
 					: cached,
 			);
 		}
-	}, [item, changeState, queryClient]);
+	}, [item, isLoading, changeState, queryClient]);
 }
 
 /** Records the active reading time while the article is open. */

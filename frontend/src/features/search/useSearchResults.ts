@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import {
+	keepPreviousData,
+	useInfiniteQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../lib/api";
+import { loadOverChanges, pageWith } from "../list/items";
+import { changesNow } from "../list/state";
 import {
 	isSearchable,
 	type SearchFilters,
@@ -14,6 +20,7 @@ import {
     search view's and Pick articles…' (product §5, §8). `key` changes with
     the words and filters, so a new search can start at the top. */
 export function useSearchResults(q: string, filters: SearchFilters) {
+	const queryClient = useQueryClient();
 	const key = JSON.stringify(searchKey(q, filters));
 	// The date range ends when the search started, so that its pages agree.
 	const [started, setStarted] = useState(() => ({ key, at: Date.now() }));
@@ -21,10 +28,18 @@ export function useSearchResults(q: string, filters: SearchFilters) {
 	const results = useInfiniteQuery({
 		queryKey: searchKey(q, filters),
 		queryFn: ({ pageParam, signal }) =>
-			api("get", "/api/search", {
-				signal,
-				query: { ...searchQuery(q, filters, started.at), cursor: pageParam },
-			}),
+			loadOverChanges(
+				() =>
+					api("get", "/api/search", {
+						signal,
+						query: {
+							...searchQuery(q, filters, started.at),
+							cursor: pageParam,
+						},
+					}),
+				pageWith,
+				changesNow(queryClient),
+			),
 		initialPageParam: null as string | null,
 		getNextPageParam: (page) => page.next_cursor,
 		enabled: isSearchable(q),

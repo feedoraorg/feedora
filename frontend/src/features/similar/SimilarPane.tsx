@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef } from "react";
 import type { ListRoute } from "../../app/router";
 import { api, retryServerErrors } from "../../lib/api";
 import { t } from "../../lib/i18n";
 import { Rows } from "../list/ItemList";
 import listStyles from "../list/ItemList.module.css";
-import { ITEMS_KEY } from "../list/items";
+import { ITEMS_KEY, loadOverChanges, pageWith } from "../list/items";
+import { changesNow } from "../list/state";
 import { useStatus } from "../status/useStatus";
 
 export type SimilarPaneProps = {
@@ -31,13 +32,19 @@ export function SimilarPane({
 }: SimilarPaneProps) {
 	const timeZone = useStatus().data?.time_zone ?? "UTC";
 	const pane = useRef<HTMLElement>(null);
+	const queryClient = useQueryClient();
 	const similar = useInfiniteQuery({
 		queryKey: [...ITEMS_KEY, "similar", route.id],
 		queryFn: async ({ signal }) => ({
-			...(await api("get", "/api/items/{item_id}/similar", {
-				signal,
-				path: { item_id: route.id },
-			})),
+			...(await loadOverChanges(
+				() =>
+					api("get", "/api/items/{item_id}/similar", {
+						signal,
+						path: { item_id: route.id },
+					}),
+				pageWith,
+				changesNow(queryClient),
+			)),
 			next_cursor: null,
 		}),
 		initialPageParam: null,

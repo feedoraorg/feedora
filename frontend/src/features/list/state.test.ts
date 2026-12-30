@@ -3,7 +3,15 @@
 import { type InfiniteData, QueryClient } from "@tanstack/react-query";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Item, ItemPage, ItemRow } from "../../lib/apiTypes";
-import { itemKey, itemsKey } from "./items";
+import {
+	itemKey,
+	itemsKey,
+	itemWith,
+	loadOverChanges,
+	pageWith,
+	patchItem,
+	showInRows,
+} from "./items";
 import {
 	knownState,
 	patchOf,
@@ -240,4 +248,84 @@ test("the state is asked again until Feedora answers, and not once refused", asy
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+test("a load takes over the changes made while it was under way", async () => {
+	const queryClient = new QueryClient();
+	let answer: (page: ItemPage) => void = () => {};
+	const loading = loadOverChanges<ItemPage>(
+		() => new Promise((resolve) => (answer = resolve)),
+		pageWith,
+		// One was on its way to the server already.
+		new Map([[1, { read: true }]]),
+	);
+	patchItem(queryClient, 1, { starred: true });
+	patchItem(queryClient, 2, { starred: true, feedback: 1 });
+	patchItem(queryClient, 2, { starred: false });
+	const loaded = [row(1), row(2, { starred: true }), row(3)];
+	answer({ items: loaded, next_cursor: null, newest: null });
+	const page = await loading;
+	expect(page.items).toEqual([
+		row(1, { read: true, starred: true }),
+		row(2),
+		row(3),
+	]);
+
+	// The next load starts anew: its answer knows them.
+	const later = await loadOverChanges(
+		async () => ({ items: loaded }),
+		pageWith,
+		new Map(),
+	);
+	expect(later.items).toEqual(loaded);
+});
+
+test("an article's load takes over the changes of its story too", async () => {
+	const story = [{ id: 2, read: false }];
+	const item = { id: 1, read: false, starred: true, story } as Item;
+	expect(
+		itemWith(
+			item,
+			new Map([
+				[2, { read: true }],
+				[1, { read: true }],
+			]),
+		),
+	).toMatchObject({
+		read: true,
+		starred: true,
+		story: [{ id: 2, read: true }],
+	});
+});
+
+test("a loaded article's state shows in its row, and in its story's", () => {
+	const queryClient = new QueryClient();
+	const key = itemsKey(
+		{ view: "stream" },
+		{ unread: true, top: false, oldest: false },
+	);
+	queryClient.setQueryData<InfiniteData<ItemPage>>(key, {
+		pages: [
+			{ items: [row(1), row(2), row(3)], next_cursor: null, newest: null },
+		],
+		pageParams: [null],
+	});
+	const items = () =>
+		queryClient.getQueryData<InfiniteData<ItemPage>>(key)?.pages[0]?.items;
+	const before = items();
+	const loaded = { id: 1, read: false, starred: false, picked: false };
+	showInRows(queryClient, { ...loaded, story: [] } as unknown as Item);
+	// Nothing new: the same rows.
+	expect(items()).toBe(before);
+	showInRows(queryClient, {
+		...loaded,
+		starred: true,
+		story: [{ id: 3, read: true }],
+	} as Item);
+	expect(items()).toEqual([
+		row(1, { starred: true }),
+		row(2),
+		row(3, { read: true }),
+	]);
+	expect(items()?.[1]).toBe(before?.[1]);
 });

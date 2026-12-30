@@ -42,10 +42,105 @@ export function patchItems(
 	ids: readonly number[],
 	patch: ItemPatch,
 ) {
+	for (const changes of loads) addChange(changes, ids, patch);
+	patchRows(queryClient, ids, patch);
+	for (const id of ids) {
+		queryClient.setQueryData<Item>(
+			itemKey(id),
+			(item) => item && { ...item, ...patch },
+		);
+	}
+}
+
+/** The state changes made here, by article. */
+export type Changes = Map<number, ItemPatch>;
+
+// Of each load under way, the changes made since it began: its answer may
+// predate them.
+const loads = new Set<Changes>();
+
+export function addChange(
+	changes: Changes,
+	ids: readonly number[],
+	patch: ItemPatch,
+) {
+	for (const id of ids) changes.set(id, { ...changes.get(id), ...patch });
+}
+
+/** Loads an article or a page of a list and puts the changes made meanwhile
+    over it with `apply`; `changes` holds those still on their way to the
+    server as it begins. */
+export async function loadOverChanges<T>(
+	load: () => Promise<T>,
+	apply: (loaded: T, changes: Changes) => T,
+	changes: Changes,
+): Promise<T> {
+	loads.add(changes);
+	try {
+		return apply(await load(), changes);
+	} finally {
+		loads.delete(changes);
+	}
+}
+
+/** Rows show no feedback. */
+function rowPatchOf({ feedback: _, ...patch }: ItemPatch) {
+	return patch;
+}
+
+/** A loaded page of a list with `changes` over its rows. */
+export function pageWith<T extends { items: { id: number }[] }>(
+	page: T,
+	changes: Changes,
+): T {
+	if (!page.items.some(({ id }) => changes.has(id))) return page;
+	return {
+		...page,
+		items: page.items.map((row) => ({
+			...row,
+			...rowPatchOf(changes.get(row.id) ?? {}),
+		})),
+	};
+}
+
+/** A loaded article with `changes` over it and its story. */
+export function itemWith(item: Item, changes: Changes): Item {
+	return {
+		...item,
+		...changes.get(item.id),
+		story: item.story.map((member) => ({
+			...member,
+			read: changes.get(member.id)?.read ?? member.read,
+		})),
+	};
+}
+
+/** Shows a loaded article's state, and its story's, in the lists' rows. */
+export function showInRows(queryClient: QueryClient, item: Item) {
+	const { id, read, starred, picked, story } = item;
+	patchRows(queryClient, [id], { read, starred, picked });
+	for (const read of [true, false]) {
+		const members = story.filter((member) => member.read === read);
+		patchRows(
+			queryClient,
+			members.map((member) => member.id),
+			{ read },
+		);
+	}
+}
+
+/** Changes rows in every list; those that show it already keep their object. */
+function patchRows(
+	queryClient: QueryClient,
+	ids: readonly number[],
+	patch: ItemPatch,
+) {
 	const patched = new Set(ids);
-	const has = (page: ItemPage) => page.items.some((i) => patched.has(i.id));
-	// Rows show no feedback.
-	const { feedback: _, ...rowPatch } = patch;
+	const rowPatch = rowPatchOf(patch);
+	const fields = Object.entries(rowPatch) as [keyof typeof rowPatch, boolean][];
+	const differs = (row: ItemPage["items"][number]) =>
+		patched.has(row.id) && fields.some(([key, value]) => row[key] !== value);
+	const has = (page: ItemPage) => page.items.some(differs);
 	queryClient.setQueriesData<InfiniteData<ItemPage>>(
 		{ queryKey: ITEMS_KEY },
 		(data) => {
@@ -57,7 +152,7 @@ export function patchItems(
 						? {
 								...page,
 								items: page.items.map((i) =>
-									patched.has(i.id) ? { ...i, ...rowPatch } : i,
+									differs(i) ? { ...i, ...rowPatch } : i,
 								),
 							}
 						: page,
@@ -65,12 +160,6 @@ export function patchItems(
 			};
 		},
 	);
-	for (const id of ids) {
-		queryClient.setQueryData<Item>(
-			itemKey(id),
-			(item) => item && { ...item, ...patch },
-		);
-	}
 }
 
 /** Starred's or Picked's rows (`mark`) without the articles unstarred or

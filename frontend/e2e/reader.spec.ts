@@ -154,6 +154,7 @@ async function serveItems(page: Page, items: Item[], failing: number[] = []) {
 	await page.route(/\/api\/items\/\d+(\/state)?$/, (route) => {
 		const request = route.request();
 		const id = Number(/\/items\/(\d+)/.exec(request.url())?.[1]);
+		const found = items.find((i) => i.id === id);
 		if (request.method() === "PUT") {
 			changes.push([id, request.postDataJSON()]);
 			if (failing.includes(id)) {
@@ -163,11 +164,19 @@ async function serveItems(page: Page, items: Item[], failing: number[] = []) {
 					json: { code: "internal", detail: "Internal error" },
 				});
 			}
+			// As on the server, 👎 also marks read.
+			const { read_via: _, ...change } = request.postDataJSON();
+			if (change.feedback === -1) change.read ??= true;
+			if (found) Object.assign(found, change);
 			return route.fulfill({
-				json: { read: true, starred: false, feedback: null },
+				json: {
+					read: found?.read ?? true,
+					starred: found?.starred ?? false,
+					picked: found?.picked ?? false,
+					feedback: found?.feedback ?? null,
+				},
 			});
 		}
-		const found = items.find((i) => i.id === id);
 		return found
 			? route.fulfill({ json: found })
 			: route.fulfill({
@@ -924,6 +933,111 @@ test("the ⋯ menu groups its actions, without Settings or Edit topics", async (
 	]);
 	// About the article, what Feedora knows of it, what changes its text.
 	await expect(menu.getByRole("separator")).toHaveCount(2);
+});
+
+test("a slow count holds back no change, and is read once they are done", async ({
+	page,
+}) => {
+	const changes = await serveItems(page, [item(1), item(2, { title: "Two" })]);
+	let isHeld = false;
+	let release = () => {};
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let counts = 0;
+	await page.route(isStatus, async (route) => {
+		counts += 1;
+		if (isHeld) await held;
+		await route.fulfill({ json: status() }).catch(() => {});
+	});
+	await page.goto("/item/1");
+	const star = toolbar(page).getByRole("button", { name: "Star" });
+	await expect(star).toBeVisible();
+	await expect.poll(() => changes.length).toBe(1);
+	isHeld = true;
+	const before = counts;
+	await star.click();
+	await expect.poll(() => changes.length).toBe(2);
+	// The counts are on their way: the next changes don't wait for them.
+	await expect.poll(() => counts).toBeGreaterThan(before);
+	await star.click();
+	await expect.poll(() => changes.length).toBe(3);
+	release();
+	expect(changes.slice(1)).toEqual([
+		[1, { starred: true }],
+		[1, { starred: false }],
+	]);
+});
+
+test("an article opened again is read again after another device changed it", async ({
+	page,
+}) => {
+	const items = [item(1), item(2, { title: "Two", read: true })];
+	const changes = await serveItems(page, items);
+	await page.goto("/item/1");
+	const bar = toolbar(page);
+	await expect.poll(() => changes).toHaveLength(1);
+	await page.keyboard.press("j");
+	await expect(
+		reader(page).getByRole("heading", { name: "Two" }),
+	).toBeVisible();
+
+	// Another device starred it and marked it unread.
+	Object.assign(items[0] ?? {}, { read: false, starred: true });
+	await page.keyboard.press("k");
+	await expect(bar.getByRole("button", { name: "Star" })).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	await expect
+		.poll(() => changes.slice(1))
+		.toEqual([[1, { read: true, read_via: "open" }]]);
+	// Its row follows, though its list wasn't loaded again.
+	await expect(
+		page
+			.locator("li[data-id='1']")
+			.getByRole("img", { name: "Starred", includeHidden: true }),
+	).toHaveCount(1);
+});
+
+test("marking read on opening keeps what the load brings", async ({ page }) => {
+	const items = [item(1), item(2, { title: "Two", read: true })];
+	const changes = await serveItems(page, items);
+	await page.goto("/item/1");
+	const bar = toolbar(page);
+	await expect.poll(() => changes).toHaveLength(1);
+	await reader(page).getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Mark as unread" }).click();
+	await expect.poll(() => changes).toHaveLength(2);
+	await page.keyboard.press("j");
+	await expect(
+		reader(page).getByRole("heading", { name: "Two" }),
+	).toBeVisible();
+
+	// Starred on another device; the answer of the next load comes late, from
+	// before the opening marks the article read.
+	Object.assign(items[0] ?? {}, { starred: true });
+	const answer = { ...items[0] };
+	let release = () => {};
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await page.route(/\/api\/items\/1$/, async (route) => {
+		await held;
+		await route.fulfill({ json: answer }).catch(() => {});
+	});
+	await page.keyboard.press("k");
+	await expect.poll(() => changes).toHaveLength(3);
+	expect(changes[2]).toEqual([1, { read: true, read_via: "open" }]);
+	release();
+	await expect(bar.getByRole("button", { name: "Star" })).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	await reader(page).getByRole("button", { name: "More actions" }).click();
+	await expect(
+		page.getByRole("menuitem", { name: "Mark as unread" }),
+	).toBeVisible();
 });
 
 test("without a connection, a change is rolled back without a toast", async ({

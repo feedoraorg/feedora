@@ -57,13 +57,20 @@ async function serveRows(page: Page, rows: ItemRow[]) {
 		newest: "newest-1",
 	});
 	const changes: unknown[] = [];
+	const states = new Map(
+		rows.map(({ id, read, starred, picked }) => [
+			id,
+			{ read, starred, picked, feedback: null },
+		]),
+	);
 	await page.route(/\/api\/items\/\d+\/state$/, (route) => {
 		const request = route.request();
 		const id = Number(/\/items\/(\d+)/.exec(request.url())?.[1]);
+		const { read_via, ...change } = request.postDataJSON();
 		changes.push([id, request.postDataJSON()]);
-		return route.fulfill({
-			json: { read: false, starred: false, feedback: null },
-		});
+		const state = { ...states.get(id), ...change };
+		states.set(id, state);
+		return route.fulfill({ json: state });
 	});
 	return changes;
 }

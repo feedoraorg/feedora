@@ -113,7 +113,8 @@ export function PickingView({
 			changed.filter((id) => !picked.has(id)),
 			{ picked: false },
 		);
-		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+		// New digest opens on Picked by its count (DigestForm).
+		await queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 	};
 	const cancel = async () => {
 		if (isCancelling) return;
