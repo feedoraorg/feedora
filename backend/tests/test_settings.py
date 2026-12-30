@@ -359,6 +359,8 @@ def test_reset_all_settings_keeps_the_time_zone_retention_and_internal_keys(
         "keep_text_days": 365,
         "audio_keep_days": 0,
         "time_zone": "Europe/Paris",
+        "automatic_summaries_per_day": 10,
+        "automatic_language": "fr",
         "devices_reset_at": reset_at,
     }
     assert answer == expected
@@ -367,13 +369,15 @@ def test_reset_all_settings_keeps_the_time_zone_retention_and_internal_keys(
     assert other[1]["region"] == "DE"
     assert rows == [
         (None, "audio_keep_days", "0"),
+        (1, "automatic_language", '"fr"'),
+        (None, "automatic_summaries_per_day", "10"),
         (1, "devices_reset_at", json.dumps(reset_at)),
         (1, "implicit_since", '"2026-12-01T00:00:00Z"'),
         (None, "keep_text_days", "365"),
         (other_id, "region", '"DE"'),
         (None, "time_zone", '"Europe/Paris"'),
     ]
-    assert sorted(woken) == ["auto-summary", "fetch", "pictures"]
+    assert sorted(woken) == ["fetch", "pictures"]
 
 
 def test_reset_all_settings_keeps_reading_activity_off(run, app, asgi_get):

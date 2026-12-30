@@ -633,7 +633,7 @@ for (const language of ["en", "ar"]) {
 		await page.setViewportSize({ width: 320, height: 568 });
 		await expect(bottom).toHaveCount(5);
 		await page.getByRole("button", { name: "More actions" }).click();
-		for (const name of ["Summarize", "Chat", "Open original"])
+		for (const name of ["Regenerate summary", "Chat", "Open original"])
 			await expect(page.getByRole("menuitem", { name })).toBeVisible();
 		await page.getByRole("menuitem", { name: "Listen" }).click();
 		await expect(page.getByRole("region", { name: "Player" })).toBeVisible();

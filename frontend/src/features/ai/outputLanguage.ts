@@ -50,19 +50,23 @@ function capitalized(name: string, language: string): string {
 
 /** "Same as interface", naming the language it follows, the 20 languages
     named in the interface language `language` and sorted, then "Other
-    language…". Same as interface follows the interface language setting
-    when one is chosen, else the language shown, which each start saves on
-    Automatic (useAppearance). */
+    language…". Same as interface follows the interface language
+    setting; on Automatic, the language a browser saved last
+    (`automaticLanguage`), which may not be the one shown here. */
 export function outputLanguageOptions(
 	language: string,
 	interfaceSetting: string,
+	automaticLanguage: string | null,
 ): Option<string>[] {
 	const named = names(language, "language");
 	const options = OUTPUT_LANGUAGES.map((tag) => ({
 		id: tag,
 		label: capitalized(named.of(tag) ?? tag, language),
 	})).sort((a, b) => a.label.localeCompare(b.label, language));
-	const followed = interfaceSetting === "auto" ? language : interfaceSetting;
+	const followed =
+		interfaceSetting === "auto"
+			? (automaticLanguage ?? language)
+			: interfaceSetting;
 	return [
 		{
 			id: "interface",

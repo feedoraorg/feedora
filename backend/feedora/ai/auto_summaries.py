@@ -7,8 +7,9 @@ background on the text model, best score first.
 It runs once a scored fetch cycle ends (the embed loop wakes it), when a
 source's switch is turned on and when the text model or its provider changes.
 An article is eligible when one of its sources has the switch on, it is unread,
-listed in the last 7 days, not hidden, and its story has no summary in the
-output language yet; one per story, the member with the most text, if that is
+listed in the last 7 days, not hidden, and its story has no summary yet, in any
+language: a new output language, as from a browser in another one, never pays
+for the same articles again; one per story, the member with the most text, if that is
 at least MIN_CHARS long. An article Summarize would ask about first
 (ASK_ABOVE_TOKENS) is left out: nobody is there to agree. One summary per pass.
 
@@ -292,30 +293,26 @@ class AutoSummaryLoop:
         text = answer_text(answer)
         if not text:
             raise ProviderError("ai_bad_response", "The model wrote nothing.")
-        if self._still_wanted(user_id, written):
+        if self._still_wanted(written):
             store_summary(db, usage, written, text)
         if usage.unrecorded:
             # Not in the count of the daily limit: go on slowly.
             raise ExplainedError("The usage of a summary can't be recorded.")
         return True
 
-    def _still_wanted(self, user_id: int, written: Written) -> bool:
+    def _still_wanted(self, written: Written) -> bool:
         """Whether the summary written has none to take the place of: one the
         user asked for meanwhile stays."""
-        if output_language(self._db, user_id).tag != written.language.tag:
-            return False
         row = self._db.execute(
-            "SELECT 1 FROM summaries"
-            " WHERE item_id = ? AND kind = 'article' AND lang = ?",
-            (written.item_id, written.language.tag),
+            "SELECT 1 FROM summaries WHERE item_id = ? AND kind = 'article'",
+            (written.item_id,),
         ).fetchone()
         return row is None
 
     def _check(self, user_id: int, written: Written, setting: tuple) -> None:
         """Raises `_Stale` when the call, its turn come, is no longer due."""
         db = self._db
-        lang = output_language(db, user_id).tag
-        row = self._candidates(user_id, lang, written.item_id).fetchone()
+        row = self._candidates(user_id, written.item_id).fetchone()
         if row is None:
             raise _Stale
         _, _, _, read, text_hash, _, summarized = row
@@ -323,15 +320,13 @@ class AutoSummaryLoop:
             read
             or summarized
             or text_hash != written.text_hash
-            or lang != written.language.tag
+            or output_language(db, user_id).tag != written.language.tag
             or text_setting(db) != setting
             or self._limit_until() is not None
         ):
             raise _Stale
 
-    def _candidates(
-        self, user_id: int, lang: str, item_id: int | None = None
-    ) -> sqlite3.Cursor:
+    def _candidates(self, user_id: int, item_id: int | None = None) -> sqlite3.Cursor:
         """The recent articles of the sources with the switch on, with what the
         other rules need; only `item_id`, when given."""
         since = db_time(datetime.now(UTC) - timedelta(days=RECENT_DAYS))
@@ -341,9 +336,9 @@ class AutoSummaryLoop:
             f" {STORY_SCORE.format(item='i')} AS story_score,"
             # On the cluster index: an article not in a story yet has none.
             " EXISTS (SELECT 1 FROM summaries m WHERE m.item_id = i.id"
-            "  AND m.kind = 'article' AND m.lang = :lang)"
+            "  AND m.kind = 'article')"
             " OR EXISTS (SELECT 1 FROM items o JOIN summaries m"
-            "  ON m.item_id = o.id AND m.kind = 'article' AND m.lang = :lang"
+            "  ON m.item_id = o.id AND m.kind = 'article'"
             "  WHERE o.cluster_id = i.cluster_id)"
             " FROM items i LEFT JOIN item_state s"
             " ON s.item_id = i.id AND s.user_id = :user"
@@ -352,7 +347,7 @@ class AutoSummaryLoop:
             "  JOIN sources so ON so.id = a.source_id"
             "  WHERE a.item_id = i.id AND so.auto_summaries)"
             + ("" if item_id is None else " AND i.id = :item"),
-            {"user": user_id, "lang": lang, "since": since, "item": item_id},
+            {"user": user_id, "since": since, "item": item_id},
         )
 
     def _eligible(self) -> list[tuple[int, int]]:
@@ -365,8 +360,7 @@ class AutoSummaryLoop:
         failed: set[int] = set()
         counted: dict[tuple[int, str | None], int] = {}
         for [user_id] in db.execute("SELECT id FROM users ORDER BY id").fetchall():
-            lang = output_language(db, user_id).tag
-            rows = self._candidates(user_id, lang)
+            rows = self._candidates(user_id)
             # Each story's member with the most text, among those left.
             best: dict[int, tuple[int, int, str, float]] = {}
             for item_id, story, seen, read, text_hash, score, summarized in rows:

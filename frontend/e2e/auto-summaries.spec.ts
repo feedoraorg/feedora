@@ -61,3 +61,14 @@ test("Summarize new articles automatically is off in Source details, and saves a
 		screenshot: "source-auto-summaries",
 	});
 });
+
+test("the switch says when it waits for a text model", async ({ page }) => {
+	await serveStatus(page, { topic_suggestions: null }, [
+		{ ...SOURCE, auto_summaries: true },
+	]);
+	await page.goto("/source/1");
+	await listAction(page, "Source details");
+	await expect(
+		page.getByText("Waits for a Text generation model:"),
+	).toBeVisible();
+});

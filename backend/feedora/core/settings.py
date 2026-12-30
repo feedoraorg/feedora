@@ -125,8 +125,8 @@ AiOutputLanguage = Literal["interface"] | OutputLanguage
 FETCH_JOB = "fetch"
 # The loop woken when the time zone changes, to plan its run again.
 HOUSEKEEPING_JOB = "housekeeping"
-# The loop woken when automatic summaries or the output language change, and
-# when the text model or its provider does.
+# The loop woken when automatic summaries change, and when the text model or its
+# provider does.
 AUTO_SUMMARY_JOB = "auto-summary"
 # The loop of automatic topic suggestions, woken after each scored fetch cycle
 # and when its setting is switched on.
@@ -197,14 +197,17 @@ INSTANCE_KEYS = frozenset(
 )
 USER_KEYS = frozenset(Settings.model_fields) - INSTANCE_KEYS
 # What Reset all settings leaves as it is: the defaults would move schedules
-# to UTC, delete article text or audio at the next housekeeping, or turn
-# reading activity back on, a privacy choice.
+# to UTC, delete article text or audio at the next housekeeping, raise a limit
+# on paid calls, or turn reading activity back on, a privacy choice. The
+# language Automatic chose is a browser's answer, no choice to reset.
 KEPT_BY_RESET = frozenset(
     {
         "time_zone",
         "keep_text_days",
         "audio_keep_days",
+        "automatic_summaries_per_day",
         "use_reading_activity",
+        "automatic_language",
     }
 )
 
@@ -359,13 +362,7 @@ async def change_settings(
         request.app.state.jobs.wake(AUDIO_JOB)
     if body.article_pictures:
         request.app.state.jobs.wake(PICTURE_JOB)
-    if (
-        body.automatic_summaries_per_day is not None
-        or body.ai_output_language is not None
-        or body.interface_language is not None
-        or body.automatic_language is not None
-    ):
-        # A new daily limit, or the output language may have changed.
+    if body.automatic_summaries_per_day is not None:
         request.app.state.jobs.wake(AUTO_SUMMARY_JOB)
     if body.use_reading_activity is not None:
         # The labels from reading time and AI actions come or go.
@@ -395,7 +392,5 @@ async def reset_settings(request: Request, session: SignedIn) -> Settings:
         state.jobs.wake(FETCH_JOB)
     if article_pictures(db) and not had_pictures:
         state.jobs.wake(PICTURE_JOB)
-    # The daily limit and the output language may have changed.
-    state.jobs.wake(AUTO_SUMMARY_JOB)
     log.info("Settings reset to their defaults")
     return after

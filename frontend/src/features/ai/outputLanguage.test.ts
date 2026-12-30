@@ -18,16 +18,20 @@ test("offers the 20 languages models handle best", () => {
 });
 
 test("names them in the interface language, sorted, after Same as interface", () => {
-	const options = outputLanguageOptions("fr", "fr");
+	const options = outputLanguageOptions("fr", "fr", null);
 	expect(options[0]).toEqual({
 		id: "interface",
 		label: "Same as interface (Français)",
 	});
-	// On Automatic, the language shown; else the one chosen.
-	expect(outputLanguageOptions("fr", "auto")[0]?.label).toBe(
+	// On Automatic, the one the server follows, else the one shown; else the
+	// one chosen.
+	expect(outputLanguageOptions("fr", "auto", null)[0]?.label).toBe(
 		"Same as interface (Français)",
 	);
-	expect(outputLanguageOptions("fr", "en")[0]?.label).toBe(
+	expect(outputLanguageOptions("fr", "auto", "en")[0]?.label).toBe(
+		"Same as interface (Anglais)",
+	);
+	expect(outputLanguageOptions("fr", "en", "ja")[0]?.label).toBe(
 		"Same as interface (Anglais)",
 	);
 	expect(options.at(-1)).toEqual({ id: "other", label: "Other language…" });

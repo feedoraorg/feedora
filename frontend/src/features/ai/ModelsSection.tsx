@@ -42,6 +42,7 @@ export function ModelsSection({
 		outputLanguageOptions(
 			document.documentElement.lang,
 			settings.interface_language,
+			settings.automatic_language,
 		).find((option) => option.id === choiceOf(output))?.label ??
 		(output === "interface" ? undefined : output.name);
 	return (

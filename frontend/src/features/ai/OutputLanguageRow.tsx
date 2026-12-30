@@ -35,10 +35,12 @@ function storedCode(value: Value): string {
 export function OutputLanguageRow({
 	value,
 	interfaceSetting,
+	automaticLanguage,
 	onChange,
 }: {
 	value: Value;
 	interfaceSetting: string;
+	automaticLanguage: string | null;
 	onChange: (value: Value) => void;
 }) {
 	const language = document.documentElement.lang;
@@ -70,7 +72,11 @@ export function OutputLanguageRow({
 				<div className={rows.form}>
 					<Select
 						{...labels}
-						options={outputLanguageOptions(language, interfaceSetting)}
+						options={outputLanguageOptions(
+							language,
+							interfaceSetting,
+							automaticLanguage,
+						)}
 						value={choice}
 						onChange={(id) => {
 							setOtherPicked(id === "other");

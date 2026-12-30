@@ -49,8 +49,17 @@ test("outputTag follows the output language, else the interface's", () => {
 			...settings,
 			ai_output_language: "interface",
 			interface_language: "auto",
+			automatic_language: null,
 		}),
 	).toBe("en");
+	expect(
+		outputTag({
+			...settings,
+			ai_output_language: "interface",
+			interface_language: "auto",
+			automatic_language: "fr",
+		}),
+	).toBe("fr");
 });
 
 test("languageName names a language as Settings does, as in a sentence", () => {

@@ -18,6 +18,7 @@ from feedora.ai.client import Client, ProviderError
 from feedora.ai.limits import Priority
 from feedora.core.db import db_time, transaction
 from feedora.core.jobs import ExplainedError
+from feedora.core.settings import SettingsChange, save_settings
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ai"
 LONG = "Une phrase sur la loi votée mardi au parlement. " * 40
@@ -114,6 +115,7 @@ def test_the_eligible_articles_best_first_one_per_story(run, app):
         db.execute(
             "UPDATE items SET cluster_id = ? WHERE id IN (?, ?)", (lead, lead, longer)
         )
+        # Written in another output language: it counts too.
         french = article(db, source, 5, 0.6)
         db.execute(
             "INSERT INTO summaries (item_id, kind, lang, text, model, prompt_hash,"
@@ -156,16 +158,16 @@ def test_the_eligible_articles_best_first_one_per_story(run, app):
         actions = db.execute(
             "SELECT count(*) FROM item_state WHERE ai_action_at IS NOT NULL"
         ).fetchone()
-        expected = (best, longer, good, both, french, low, unscored)
+        expected = (best, longer, good, both, low, unscored)
         return expected, first, skipped, summarized(db), actions
 
     expected, first, skipped, done, [actions] = run(body)
     assert done == list(expected)
-    assert first.backlog == 6
+    assert first.backlog == 5
     assert skipped == {
         "failed": 0,
         "read": 1,
-        "summarized": 1,
+        "summarized": 2,
         "same_story": 1,
         "too_short": 1,
         "too_long": 0,
@@ -429,13 +431,15 @@ def test_a_call_that_cant_be_counted_makes_the_loop_wait(run, app):
 
 
 @pytest.mark.parametrize(
-    "change",
+    ("change", "wakes"),
     [
-        {"automatic_summaries_per_day": 50},
-        {"ai_output_language": "interface"},
+        ({"automatic_summaries_per_day": 50}, ["auto-summary"]),
+        # Nothing summarized is due again in another language.
+        ({"ai_output_language": "interface"}, []),
+        ({"automatic_language": "fr"}, []),
     ],
 )
-def test_a_settings_change_wakes_the_loop(run, app, asgi_get, change):
+def test_a_new_daily_limit_wakes_the_loop(run, app, asgi_get, change, wakes):
     async def body(db, headers):
         woken = []
         app.state.jobs.wake = woken.append
@@ -448,7 +452,26 @@ def test_a_settings_change_wakes_the_loop(run, app, asgi_get, change):
         )
         return reply.status, woken
 
-    assert run(body) == (200, ["auto-summary"])
+    assert run(body) == (200, wakes)
+
+
+def test_a_new_language_summarizes_only_new_articles(run, app):
+    """Opening Feedora in a browser of another language paid for the whole week's
+    summaries again."""
+
+    async def body(db, headers):
+        loop = set_up(app, db, answering())
+        source = add_source(db)
+        article(db, source, 1)
+        await until_idle(loop)
+        save_settings(db, 1, SettingsChange(automatic_language="fr"))
+        article(db, source, 2)
+        await until_idle(loop)
+        return db.execute(
+            "SELECT item_id, lang FROM summaries ORDER BY item_id"
+        ).fetchall()
+
+    assert run(body) == [(1, "en"), (2, "fr")]
 
 
 def test_the_rules_hold_at_their_edges(run, app):

@@ -67,6 +67,7 @@ export function LanguageSection({
 			<OutputLanguageRow
 				value={settings.ai_output_language}
 				interfaceSetting={settings.interface_language}
+				automaticLanguage={settings.automatic_language}
 				onChange={(ai_output_language) => onChange({ ai_output_language })}
 			/>
 			<WorksInDemo>

@@ -456,6 +456,11 @@ export function useArticleShortcuts(item: Item | undefined) {
 	);
 }
 
+/** Regenerate once there is a summary, which a new one replaces. */
+function summarizeLabel(item: Item): string {
+	return t(item.summary ? "summary.regenerate" : "reader.summarize");
+}
+
 /** Star, 👍 and 👎, each shown at once and rolled back with a toast if it
     fails (features/list/state.ts), then Summarize, Chat and Listen: two
     groups, set apart on a wide bar. Folded, the second is in ⋯ instead. */
@@ -497,7 +502,7 @@ function StateButtons({
 			{!isFolded && (
 				<span className={styles.group}>
 					<IconButton
-						label={t("reader.summarize")}
+						label={summarizeLabel(item)}
 						icon={<SparklesIcon />}
 						shortcut="summarize"
 						isDisabled={!onSummarize}
@@ -584,7 +589,7 @@ function EndButtons({
 					{folded && (
 						<>
 							<MenuItem id="summarize" isDisabled={!folded.onSummarize}>
-								{t("reader.summarize")}
+								{summarizeLabel(item)}
 							</MenuItem>
 							<MenuItem id="chat" isDisabled={!folded.onChat}>
 								{t("reader.chat")}

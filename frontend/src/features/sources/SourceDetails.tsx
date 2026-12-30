@@ -181,7 +181,10 @@ function SourceDetails({
 	const [isDeleting, setDeleting] = useState(initial === "delete");
 	const [isEditingUrl, setEditingUrl] = useState(initial === "editUrl");
 	const { locale } = useLocale();
-	const timeZone = useStatus().data?.time_zone ?? "UTC";
+	const status = useStatus().data;
+	const timeZone = status?.time_zone ?? "UTC";
+	// Topic suggestions are counted only with a text model set up.
+	const isWithoutTextModel = status?.topic_suggestions === null;
 	const rules = source.rules;
 	const [isAnalyzing, setAnalyzing] = useState(initial === "analyze");
 	// Focus returns to Analyze again once the analysis view closes.
@@ -419,7 +422,14 @@ function SourceDetails({
 						<SourceSwitch
 							id={`auto-summaries-${source.id}`}
 							label={t("sourceDetails.autoSummaries")}
-							help={t("sourceDetails.autoSummariesHelp")}
+							help={
+								isSummarized && isWithoutTextModel
+									? sentences(
+											t("sourceDetails.autoSummariesHelp"),
+											t("sourceDetails.autoSummariesWaiting"),
+										)
+									: t("sourceDetails.autoSummariesHelp")
+							}
 							isSelected={isSummarized}
 							onChange={(on) =>
 								summarizing.mutate({ auto_summaries: on }, onError)

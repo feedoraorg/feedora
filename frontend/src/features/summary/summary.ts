@@ -70,14 +70,14 @@ export function languageName(tag: string, language: string): string {
 }
 
 /** The language tag a new summary is written in: the output language, or
-    the interface language it follows, English for Automatic as on the
-    server. */
+    the interface language it follows; on Automatic, the one a browser saved
+    last, else English, as on the server. */
 export function outputTag(settings: Settings | undefined): string | undefined {
 	const language = settings?.ai_output_language;
 	if (!language) return undefined;
 	if (language !== "interface") return language.tag;
 	const shown = settings.interface_language;
-	return shown === "auto" ? "en" : shown;
+	return shown === "auto" ? (settings.automatic_language ?? "en") : shown;
 }
 
 /** What a summary of the article would cost, asked of the server. */

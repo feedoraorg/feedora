@@ -164,7 +164,7 @@ function reader(page: Page) {
 function summarize(page: Page) {
 	return page
 		.getByRole("toolbar", { name: "Article actions" })
-		.getByRole("button", { name: "Summarize" });
+		.getByRole("button", { name: /^(Summarize|Regenerate summary)$/ });
 }
 
 test("Summarize streams the summary into a card above the text", async ({
@@ -351,6 +351,8 @@ test("Summarize scrolls to the card when its top is out of view", async ({
 	const card = pane.getByRole("tabpanel", { name: "Article" });
 	await expect(card.getByText(SUMMARY.tldr)).toBeVisible();
 	expect(await pane.evaluate((p) => p.scrollTop)).toBe(0);
+	// Another press writes it again, and says so.
+	await expect(button).toHaveAccessibleName("Regenerate summary");
 
 	// Scrolled into the text: the card's top lands under the toolbar.
 	await pane.evaluate((p) => p.scrollTo(0, p.scrollHeight));

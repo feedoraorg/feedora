@@ -35,7 +35,7 @@ export function TranslateDialog({
 }) {
 	const language = document.documentElement.lang;
 	// Without "Same as interface", which names no language to translate to.
-	const options = outputLanguageOptions(language, language).slice(1);
+	const options = outputLanguageOptions(language, language, null).slice(1);
 	const [start] = useState(() =>
 		firstChoice(pickedLanguage(), preset ?? null, own),
 	);
