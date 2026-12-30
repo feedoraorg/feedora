@@ -3,10 +3,8 @@
 """The `feedora` command."""
 
 import argparse
-import http.client
 import os
 import sys
-import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -15,10 +13,11 @@ import uvicorn
 
 from feedora.app import create_app
 from feedora.auth.password_reset import reset_password
-from feedora.core.config import Config, ConfigError, load_config
+from feedora.core.config import ConfigError, load_config
 from feedora.core.logging import setup_logging
 from feedora.embeddings.state import reset_embeddings
 from feedora.embeddings.thresholds import print_model_thresholds
+from feedora.healthcheck import healthcheck
 from feedora.ranking.quality import print_ranking_quality
 from feedora.sources import check_sites
 from feedora.system.restore import restore
@@ -29,9 +28,6 @@ DEV_DEFAULTS = {
     "FEEDORA_DATA_DIR": "./data",
     "FEEDORA_HOST": "127.0.0.1",
 }
-# `feedora healthcheck` reaches a server listening on all addresses via loopback.
-LOOPBACK = {"0.0.0.0": "127.0.0.1", "::": "::1"}
-HEALTHCHECK_TIMEOUT_SECONDS = 5
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -101,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "check-sites":
         return check_sites.run(config, args.save, print)
     if args.command == "healthcheck":
-        return _healthcheck(config)
+        return healthcheck()
     if args.command == "reset-password":
         return reset_password(config)
     if args.command == "restore":
@@ -133,21 +129,3 @@ def main(argv: list[str] | None = None) -> int:
             **options,
         )
     return 0
-
-
-def _healthcheck(config: Config) -> int:
-    """Call `/healthz` for the image's HEALTHCHECK with urllib: there is no curl."""
-    host = LOOPBACK.get(config.host, config.host)
-    if ":" in host:
-        host = f"[{host}]"
-    # The server is local: an outbound proxy set in the environment must not apply.
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    try:
-        with opener.open(
-            f"http://{host}:{config.port}/healthz", timeout=HEALTHCHECK_TIMEOUT_SECONDS
-        ):
-            return 0
-    # Refused, timed out, an error status such as 503, or not an HTTP server at all.
-    except (OSError, http.client.HTTPException) as e:
-        print(f"feedora: health check failed: {e}", file=sys.stderr)
-        return 1

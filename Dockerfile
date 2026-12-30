@@ -54,6 +54,7 @@ ENV PATH=/app/.venv/bin:$PATH \
 USER feedora
 EXPOSE 7755
 # The start period leaves time for migrations; checks run every 2 s during it.
+# The module, not the feedora command, which loads the whole app.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --start-interval=2s \
-    CMD ["feedora", "healthcheck"]
+    CMD ["python", "-m", "feedora.healthcheck"]
 CMD ["feedora", "serve"]

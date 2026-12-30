@@ -10,7 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from fastapi import FastAPI
 
-from feedora import cli
+from feedora import cli, healthcheck
+from feedora.core.config import load_config
 
 CONFIG_VARIABLES = (
     "FEEDORA_PUBLIC_URL",
@@ -129,6 +130,34 @@ def test_a_command_prints_no_warning_of_a_library():
     )
 
     assert done.stderr == ""
+
+
+def test_the_images_health_check_loads_nothing_of_the_app(server):
+    done = subprocess.run(
+        [sys.executable, "-X", "importtime", "-m", "feedora.healthcheck"],
+        env=os.environ.copy(),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    loaded = {line.rpartition("|")[2].strip() for line in done.stderr.splitlines()}
+    assert "urllib.request" in loaded
+    assert {name for name in loaded if name.startswith("feedora")} == {"feedora"}
+    assert not loaded & {"fastapi", "uvicorn", "httpx2", "numpy"}
+
+
+def test_healthcheck_asks_where_the_server_listens_by_default():
+    config = load_config({})
+    assert (healthcheck.DEFAULT_HOST, int(healthcheck.DEFAULT_PORT)) == (
+        config.host,
+        config.port,
+    )
+
+
+def test_healthcheck_fails_on_a_port_that_isnt_one(monkeypatch, capsys):
+    monkeypatch.setenv("FEEDORA_PORT", "news")
+    assert healthcheck.healthcheck() == 1
+    assert "health check failed" in capsys.readouterr().err
 
 
 def test_healthcheck_passes_on_200(server):
