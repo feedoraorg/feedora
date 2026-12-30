@@ -20,6 +20,8 @@ export type Listening = {
 	index: number;
 	total: number;
 	paused: boolean;
+	/** The voice failed, and it paused there. */
+	failed: boolean;
 };
 
 let state: Listening | null = null;
@@ -33,6 +35,14 @@ let speaking: SpeechSynthesisUtterance | null = null;
 // cancelled before, which some browsers fire at once and others later, are
 // ignored.
 let generation = 0;
+// The parts the voice failed on since it last read one, where that began,
+// and whether it read any since the last press.
+let failures = 0;
+let failedAt = 0;
+let heard = false;
+// A voice may fail on one part, such as an emoji; on this many in a row, it
+// doesn't work.
+const MAX_FAILURES = 3;
 // A paragraph clicked or tapped, read once no second press follows.
 let tapped: ReturnType<typeof setTimeout> | undefined;
 /** When the paragraph read is scrolled into view (./follow): always, after
@@ -62,7 +72,7 @@ export function startListening(key: string): boolean {
 	if (found.length === 0) return false;
 	read = found;
 	lang = language;
-	set({ key, index: 0, total: read.length, paused: false });
+	set({ key, index: 0, total: read.length, paused: false, failed: false });
 	// After the silent utterance of the press (./start), not cancelling it:
 	// some browsers drop what is spoken right after a cancel.
 	speak(0, 0, "always", false);
@@ -108,39 +118,55 @@ function speak(index: number, from: number, show: Show, cancel = true) {
 	const shown =
 		show === "always" ||
 		(show === "following" && before !== undefined && onScreen(before));
+	if (show === "always") {
+		failures = 0;
+		heard = false;
+	}
 	pauseVideos();
 	quiet(cancel);
 	const current = generation;
 	part = from;
-	set({ ...state, index, paused: false });
+	set({ ...state, index, paused: false, failed: false });
 	const element = highlight(index);
 	if (shown && element) follow(element);
-	const next = () => {
+	const next = (hasFailed: boolean) => {
 		if (current !== generation || !state) return;
+		if (!hasFailed) heard = true;
+		else if (failures === 0) failedAt = index;
+		failures = hasFailed ? failures + 1 : 0;
+		if (failures === MAX_FAILURES) return giveUp();
 		const paragraph = read[index];
 		if (paragraph && part + 1 < paragraph.parts.length) {
 			part += 1;
 			say(paragraph.parts[part] ?? "", next);
 		} else if (index + 1 < read.length) speak(index + 1, 0, "following");
-		else finish();
+		else if (heard) finish();
+		else giveUp();
 	};
 	say(read[index]?.parts[from] ?? "", next);
 }
 
-function say(text: string, done: () => void) {
+function say(text: string, done: (hasFailed: boolean) => void) {
 	const utterance = new SpeechSynthesisUtterance(text);
 	if (lang) utterance.lang = lang;
 	// The voice chosen in Settings › Audio for the text's language.
 	const voice = voiceFor(lang, speechSynthesis.getVoices());
 	if (voice) utterance.voice = voice;
 	utterance.rate = readRate();
-	utterance.onend = done;
+	utterance.onend = () => done(false);
 	// A voice that fails on one part goes on with the next.
 	utterance.onerror = (event) => {
-		if (event.error !== "interrupted" && event.error !== "canceled") done();
+		if (event.error !== "interrupted" && event.error !== "canceled") done(true);
 	};
 	speaking = utterance;
 	speechSynthesis.speak(utterance);
+}
+
+/** Pauses where the voice began to fail, for Play to try again from. */
+function giveUp() {
+	quiet();
+	highlight(failedAt);
+	if (state) set({ ...state, index: failedAt, paused: true, failed: true });
 }
 
 /** At the end: back to the start, paused. */
@@ -216,7 +242,7 @@ document.addEventListener("click", (event) => {
 	const target = event.target;
 	if (!state || !(target instanceof Element) || target.closest(NOT_TEXT))
 		return;
-	if (selected || getSelection()?.toString()) return;
+	if (event.detail > 1 || selected || getSelection()?.toString()) return;
 	const index = paragraphOf(target);
 	if (index < 0) return;
 	clearTimeout(tapped);

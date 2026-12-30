@@ -215,6 +215,37 @@ test("Listen picks up the paragraph it was on when the app is on screen again", 
 	).toBeVisible();
 });
 
+test("Listen goes past a part its voice fails on, and stops where none works", async ({
+	page,
+}) => {
+	await stubSpeech(page);
+	await serve(page);
+	await openDigest(page);
+	await page.getByRole("button", { name: "Listen" }).click();
+	const player = page.getByRole("region", { name: "Player" });
+	const problem = player.getByText("Couldn't play it.");
+	await expect.poll(() => spoken(page)).toHaveLength(1);
+	// One part, then the voice works again.
+	await page.evaluate(() => window.fail());
+	await page.evaluate(() => window.finish());
+	await expect(paragraph(player)).toHaveText("Paragraph 3 of 4");
+	await expect(problem).toHaveCount(0);
+
+	// From the start, on every part: it stops where that began.
+	await player.getByRole("button", { name: "Previous paragraph" }).click();
+	const before = (await spoken(page)).length;
+	for (let i = 0; i < 3; i++) await page.evaluate(() => window.fail());
+	await expect(problem).toBeVisible();
+	await expect(paragraph(player)).toHaveText("Paragraph 2 of 4");
+	expect(await spoken(page)).toHaveLength(before + 2);
+
+	// Play tries again.
+	await player.getByRole("button", { name: "Play", exact: true }).click();
+	await expect(problem).toHaveCount(0);
+	expect((await spoken(page)).at(-1)).toBe("Économie");
+	expect(await page.evaluate(() => window.speaking)).toBe(true);
+});
+
 test("a click on a paragraph reads from it, unless a second press follows", async ({
 	page,
 }) => {
@@ -243,6 +274,17 @@ test("a click on a paragraph reads from it, unless a second press follows", asyn
 	await page.waitForTimeout(400);
 	expect(await spoken(page)).toHaveLength(before);
 	await expect(paragraph(player)).toHaveText("Paragraph 4 of 4");
+
+	// Nor where the browser selects no word, as Safari may.
+	await page.evaluate(() => getSelection()?.removeAllRanges());
+	await page.getByRole("heading", { name: "Économie" }).evaluate((heading) => {
+		for (const detail of [1, 2]) {
+			heading.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+			heading.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+		}
+	});
+	await page.waitForTimeout(400);
+	expect(await spoken(page)).toHaveLength(before);
 
 	// A click that clears a selection doesn't jump either.
 	await page.evaluate(() => {

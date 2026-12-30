@@ -667,15 +667,15 @@ function EndButtons({
 }
 
 /** Shares the original's address: the system share sheet where there is
-    one, else Copy link. */
+    one, else, or if it can't open, Copy link. */
 async function share(item: Item) {
 	if (navigator.share) {
 		try {
-			await navigator.share({ title: item.title, url: item.url });
-		} catch {
+			return await navigator.share({ title: item.title, url: item.url });
+		} catch (error) {
 			// Closing the share sheet rejects too, and needs no message.
+			if (error instanceof DOMException && error.name === "AbortError") return;
 		}
-		return;
 	}
 	await copyText(item.url, t("reader.linkCopied"));
 }

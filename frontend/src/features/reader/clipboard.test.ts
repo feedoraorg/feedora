@@ -34,13 +34,23 @@ describe("copyText", () => {
 	});
 
 	it.each([
-		["no clipboard", undefined],
-		["a refusal", { writeText: vi.fn().mockRejectedValue(new Error("no")) }],
-	])("says it couldn't copy on %s", async (_, clipboard) => {
-		withClipboard(clipboard);
-		const toast = vi.spyOn(toasts, "showToast").mockImplementation(() => {});
+		["no clipboard over http", undefined, false, "reader.copyNeedsHttps"],
+		["no clipboard over https", undefined, true, "reader.copyFailed"],
+		[
+			"a refusal",
+			{ writeText: vi.fn().mockRejectedValue(new Error("no")) },
+			true,
+			"reader.copyFailed",
+		],
+	] as const)(
+		"says it couldn't copy on %s",
+		async (_, clipboard, isSecure, message) => {
+			withClipboard(clipboard);
+			vi.stubGlobal("isSecureContext", isSecure);
+			const toast = vi.spyOn(toasts, "showToast").mockImplementation(() => {});
 
-		expect(await copyText("hello", "Copied")).toBe(false);
-		expect(toast).toHaveBeenCalledWith(t("reader.copyFailed"));
-	});
+			expect(await copyText("hello", "Copied")).toBe(false);
+			expect(toast).toHaveBeenCalledWith(t(message));
+		},
+	);
 });
