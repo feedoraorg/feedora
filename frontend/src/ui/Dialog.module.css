@@ -125,5 +125,13 @@
 		& .actions {
 			position: static;
 		}
+
+		/* No room to keep for them: it would push a field in error, over
+		   its message, off the dialog's top. */
+		&
+			.dialog
+			:where(a, button, input, textarea, [tabindex], [slot="errorMessage"]) {
+			scroll-margin-block-end: var(--space-2);
+		}
 	}
 }

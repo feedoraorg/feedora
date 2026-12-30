@@ -381,13 +381,9 @@ function Conversation({
 				className={styles.messages}
 				onScroll={({ currentTarget: element }) => {
 					const { height } = view.current;
-					// A taller conversation already at its end is the browser's
-					// own scroll, which can come before the observer; any other
-					// was made at the height last seen.
-					if (
-						element.clientHeight <= height ||
-						element.scrollTop + element.clientHeight < element.scrollHeight - 1
-					)
+					// In a list grown taller, it is the browser's own scroll, which
+					// can come before the observer, and Safari's short of the end.
+					if (element.clientHeight <= height)
 						view.current = { edge: element.scrollTop + height, height };
 				}}
 			>

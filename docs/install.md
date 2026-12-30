@@ -12,7 +12,7 @@ Feedora runs as one Docker container.
 - **A server:** a small VPS or home server is enough, with 2 cores, 2 GB of RAM and 2 GB of free disk space. The optional [signed-in browser](signed-in-browser.md) needs more.
 - **A 64-bit system:** amd64 or arm64.
 - **Docker:** Docker Engine 20.10.10 or later, with Docker Compose. Prefer version 28 or later: with an older one, other machines on the same local network can reach a port meant only for this machine.
-- **A browser:** Chrome or Edge 123, Firefox 121, Safari 17.5, or later.
+- **A browser:** Chrome or Edge 129, Firefox 133, Safari 18.4, or later.
 
 ## Start Feedora
 

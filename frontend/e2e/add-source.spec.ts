@@ -210,37 +210,40 @@ test("a refused address shows why, in the app's words", async ({ page }) => {
 	await expect(field).not.toHaveAttribute("aria-invalid", "true");
 });
 
-test("on a screen too short for its body, the whole dialog scrolls", async ({
-	page,
-}) => {
-	await serveSources(page, [source(1, "Le Monde", FEED)], () =>
-		problem(409, "source_exists"),
-	);
-	await page.setViewportSize({ width: 568, height: 256 });
-	await page.goto("/sources");
-	await page
-		.getByRole("main")
-		.getByRole("button", { name: "Add source" })
-		.click();
-	const dialog = page.getByRole("dialog", { name: "Add a source" });
-	const address = dialog.getByRole("textbox", { name: "Address" });
-	const preview = dialog.getByRole("button", { name: "Preview" });
-	await address.fill("bad!");
-	await preview.press("Enter");
-	await expect(address).toHaveAttribute("aria-invalid", "true");
-	// Each in turn shows whole, not cut by the dialog's edge, the steps too,
-	// above the actions rather than under them.
-	const steps = dialog.getByRole("list").first();
-	const last = async () => {
-		const box = await steps.boundingBox();
-		return (box?.y ?? 0) + (box?.height ?? 0);
-	};
-	expect(await last()).toBeLessThan((await preview.boundingBox())?.y ?? 0);
-	for (const control of [address, preview]) {
-		await control.focus();
-		await expect(control).toBeInViewport({ ratio: 0.99 });
-	}
-});
+for (const height of [200, 256, 320])
+	test(`on a screen ${height} px high, the whole dialog scrolls`, async ({
+		page,
+	}) => {
+		await serveSources(page, [source(1, "Le Monde", FEED)], () =>
+			problem(409, "source_exists"),
+		);
+		await page.setViewportSize({ width: 568, height });
+		await page.goto("/sources");
+		await page
+			.getByRole("main")
+			.getByRole("button", { name: "Add source" })
+			.click();
+		const dialog = page.getByRole("dialog", { name: "Add a source" });
+		const address = dialog.getByRole("textbox", { name: "Address" });
+		const preview = dialog.getByRole("button", { name: "Preview" });
+		await address.fill("bad!");
+		await preview.press("Enter");
+		await expect(address).toHaveAttribute("aria-invalid", "true");
+		// Sent, the field in error shows whole over its message.
+		await expect(address).toBeInViewport({ ratio: 0.99 });
+		// Each in turn shows whole, not cut by the dialog's edge, the steps too,
+		// above the actions rather than under them.
+		const steps = dialog.getByRole("list").first();
+		const last = async () => {
+			const box = await steps.boundingBox();
+			return (box?.y ?? 0) + (box?.height ?? 0);
+		};
+		expect(await last()).toBeLessThan((await preview.boundingBox())?.y ?? 0);
+		for (const control of [address, preview]) {
+			await control.focus();
+			await expect(control).toBeInViewport({ ratio: 0.99 });
+		}
+	});
 
 test("a discussion's address offers to save its post, not to find a feed", async ({
 	page,
