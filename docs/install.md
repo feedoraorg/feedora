@@ -11,7 +11,7 @@ Feedora runs as one Docker container.
 
 - **A server:** a small VPS or home server is enough, with 2 cores, 2 GB of RAM and 2 GB of free disk space. The optional [signed-in browser](signed-in-browser.md) needs more.
 - **A 64-bit system:** amd64 or arm64.
-- **Docker:** Docker Engine 20.10.10 or later, with Docker Compose.
+- **Docker:** Docker Engine 20.10.10 or later, with Docker Compose. Prefer version 28 or later: with an older one, other machines on the same local network can reach a port meant only for this machine.
 - **A browser:** Chrome or Edge 123, Firefox 121, Safari 17.5, or later.
 
 ## Start Feedora
@@ -60,11 +60,17 @@ Feedora runs as one Docker container.
    docker logs feedora
    ```
 
+   Each start makes a new code until the account exists: use the last one.
+
 Nothing else needs to be set. The time zone comes from your browser when you create the account, and everything else is a setting in the app.
 
 Summaries, translations, chat and digests need an AI provider, in the cloud or on your own machine. Add one in Settings › AI. Without it, topics, ranking, duplicates and search still work.
 
+Keep `compose.yaml` in the same folder: Docker names the volume after it. If Feedora asks for a setup code when you already have an account, it is on another volume. Don't create an account: go back to the first folder, or look for the volume with `docker volume ls`.
+
 ## Update
+
+Before a new major or minor version, such as 1.1 after 1.0, read its [release notes](https://github.com/feedoraorg/feedora/releases) and [make a copy of your data](data-and-backups.md#back-up). Then:
 
 ```sh
 docker compose pull
@@ -73,7 +79,25 @@ docker compose up -d
 
 The first command downloads the new image of every service in your `compose.yaml`, and the second restarts the ones that changed. If you added the [signed-in browser](signed-in-browser.md) to this file, it is updated too.
 
-Feedora copies its database before an upgrade that changes it: see [Data and backups](data-and-backups.md). To choose which versions you get, see [Image tags](image-tags.md).
+Feedora copies its database before an upgrade that changes it. If the new version doesn't start, see [If an upgrade fails](data-and-backups.md#if-an-upgrade-fails). To choose which versions you get, see [Image tags](image-tags.md).
+
+## Remove Feedora
+
+This removes the containers and keeps your data. `docker compose up -d` brings Feedora back:
+
+```sh
+docker compose down
+```
+
+This also deletes your data for good, with every volume named in `compose.yaml`: Feedora's, the signed-in browser's, and Caddy's if you added it:
+
+```sh
+docker compose down --volumes
+```
+
+If you use a [folder instead of a volume](data-and-backups.md#use-a-folder-instead-of-a-volume), delete it yourself. Your backups stay where you put them.
+
+To start over without removing anything, use Settings › Data › Reset Feedora.
 
 ## About the image
 

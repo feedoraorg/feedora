@@ -51,9 +51,23 @@ If you use the [signed-in browser](signed-in-browser.md), don't add `feedora-bro
 
 Do this only on a network you trust: Docker opens the port even if the machine's firewall blocks it.
 
-### If you can't sign in
+### What Feedora needs from it
 
-Check that your proxy passes on the `Host` header. If it can't, set [`FEEDORA_PUBLIC_URL`](configuration.md).
+- **A domain or subdomain of its own**, such as `https://feedora.example.com`. An address such as `https://example.com/feedora` doesn't work.
+- **The `Host` header**, with the port if it isn't 443. If you can't sign in, check this first. If your proxy can't pass it on, set [`FEEDORA_PUBLIC_URL`](configuration.md).
+- **WebSocket**, only for the window of the [signed-in browser](signed-in-browser.md).
+
+Caddy and Traefik do all this by themselves. With nginx, add these lines:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:7755;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+}
+```
 
 ## Without a reverse proxy
 
@@ -75,19 +89,14 @@ Check that your proxy passes on the `Host` header. If it can't, set [`FEEDORA_PU
 [Caddy](https://caddyserver.com) is a reverse proxy that sets up HTTPS by itself. Your sign-in page is then on the internet, so choose a strong password.
 
 1. Point your domain to the server, and open its ports 80 and 443.
-2. Replace your `compose.yaml` with this one, with your domain in place of `feedora.example.com`:
+2. In your `compose.yaml`, remove the `ports` lines of `feedora`, then add these lines, with your domain in place of `feedora.example.com`. Where a name such as `services:` is already there, add what is under it. Keep everything else, `volumes` above all: your data is there.
 
    ```yaml
    services:
      feedora:
-       image: ghcr.io/feedoraorg/feedora:latest
-       container_name: feedora
-       restart: unless-stopped
        networks:
          - default
          - proxy
-       volumes:
-         - data:/data
 
      caddy:
        image: caddy:2
@@ -105,7 +114,6 @@ Check that your proxy passes on the `Host` header. If it can't, set [`FEEDORA_PU
      proxy:
 
    volumes:
-     data:
      caddy-data:
    ```
 
