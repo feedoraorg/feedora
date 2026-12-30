@@ -21,12 +21,13 @@ from typing import Annotated
 
 import numpy as np
 from fastapi import APIRouter, Query, Request
-from pydantic import AwareDatetime, BaseModel
+from pydantic import BaseModel
 
 from feedora.auth.sessions import SignedIn
 from feedora.core.db import ReadThreads, db_time
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem
+from feedora.core.times import RequestTime
 from feedora.embeddings.vectors import Vectors
 from feedora.items import semantic
 from feedora.items.listing import (
@@ -90,8 +91,8 @@ async def search(
     source: RowId | None = None,
     topic: RowId | None = None,
     starred: bool = False,
-    since: AwareDatetime | None = None,
-    until: AwareDatetime | None = None,
+    since: RequestTime | None = None,
+    until: RequestTime | None = None,
     cursor: Annotated[str | None, Query(max_length=200)] = None,
 ) -> SearchPage:
     """One page of the articles matching `q`, read or not. `source` keeps one

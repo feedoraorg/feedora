@@ -29,6 +29,7 @@ from feedora.core.ids import RowId
 from feedora.core.limits import LARGE_BODY_BYTES
 from feedora.core.problems import Problem
 from feedora.core.settings import read_settings
+from feedora.core.times import RequestTime
 from feedora.items.listing import (
     View,
     check_view,
@@ -51,13 +52,12 @@ _READ_VIA_STRENGTH = {"bulk": 0, "cluster": 0, "manual": 1, "open": 2}
 
 
 def _since_the_app(value: datetime) -> datetime:
-    # Year 1 at +01:00 has no UTC time to store.
     if value < EARLIEST:
         raise ValueError("a time before Feedora")
     return value
 
 
-StateTime = Annotated[AwareDatetime, AfterValidator(_since_the_app)]
+StateTime = Annotated[RequestTime, AfterValidator(_since_the_app)]
 
 
 class StateChange(BaseModel):

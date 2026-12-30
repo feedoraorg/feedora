@@ -216,8 +216,14 @@ def test_filters_by_source_starred_and_date(run, app, asgi_get):
         assert await found(f"since={since}&until={until}") == [starred]
         status, page = await get(app, asgi_get, headers, "q=kernel&source=999")
         assert (status, page["code"]) == (404, "not_found")
-        status, page = await get(app, asgi_get, headers, "q=kernel&since=2026-11-01")
-        assert (status, page["code"]) == (422, "validation_error")
+        # Without a time zone, or with no such time in UTC.
+        for since in (
+            "2026-11-01",
+            "0001-01-01T00:00:00%2B01:00",
+            "9999-12-31T23:59:59-12:00",
+        ):
+            status, page = await get(app, asgi_get, headers, f"q=kernel&since={since}")
+            assert (status, page["code"]) == (422, "validation_error")
 
     run(body)
 

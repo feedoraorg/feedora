@@ -585,11 +585,14 @@ def test_undo_leaves_what_another_mark_all_as_read_marked(run, app, asgi_get):
         undo = await send(app, asgi_get, headers, "POST", path, marked)
         without = {"ids": marked["ids"]}
         untimed = await send(app, asgi_get, headers, "POST", path, without)
-        return items, undo, untimed[0], read_items(db)
+        # A time that UTC has no year for.
+        late = without | {"read_at": "9999-12-31T23:59:59-12:00"}
+        too_late = await send(app, asgi_get, headers, "POST", path, late)
+        return items, undo, (untimed[0], too_late[0]), read_items(db)
 
-    items, undo, untimed, read = run(body)
+    items, undo, refused, read = run(body)
     assert undo == (200, {"ids": [items[1]]})
-    assert untimed == 422
+    assert refused == (422, 422)
     assert read == {items[0]: "bulk"}
 
 
