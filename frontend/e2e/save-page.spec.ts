@@ -328,7 +328,7 @@ test("a saved page is deleted from the reader after a confirmation", async ({
 		name: "Delete this saved page?",
 	});
 	await expect(dialog).toHaveAccessibleDescription(
-		"The article is deleted with its text, even when starred.",
+		"The article is deleted with its text, highlights and notes, even when starred.",
 	);
 	await expectAccessibleInBothSchemes(page);
 

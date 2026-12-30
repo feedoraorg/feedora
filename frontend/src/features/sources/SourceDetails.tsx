@@ -553,6 +553,7 @@ function DeleteSource({
 	onDeleted?: () => void;
 }) {
 	const queryClient = useQueryClient();
+	const { locale } = useLocale();
 	const counts = useQuery({
 		queryKey: ["delete-preview", source.id],
 		queryFn: ({ signal }) =>
@@ -574,7 +575,7 @@ function DeleteSource({
 			void queryClient.invalidateQueries({ queryKey: SOURCES_KEY });
 			void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 			void queryClient.invalidateQueries({ queryKey: ITEMS_KEY });
-			// Its saved searches now cover every source.
+			// The saved searches limited to it are gone.
 			void queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_KEY });
 			// A category it was the last of is gone.
 			void queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
@@ -593,7 +594,7 @@ function DeleteSource({
 				<>
 					<DialogQuestion isLive>
 						{counts.data
-							? deleteSummary(counts.data)
+							? deleteSummary(counts.data, locale)
 							: counts.isError
 								? counts.error.message
 								: t("sourceDetails.delete.loading")}

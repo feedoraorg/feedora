@@ -204,9 +204,15 @@ class SourceChange(BaseModel):
 
 class DeletePreview(BaseModel):
     # The articles deleted with the source, hidden ones included: those in no
-    # other source. Of these, the ones starred.
+    # other source. Of these, the ones starred, and their highlights.
     articles: int
     starred: int
+    highlights: int
+    # The names of the saved searches limited to the source, deleted with it.
+    searches: list[str]
+    # The published feeds that stop: its own, those of these searches, and its
+    # category's when no other source is in it.
+    feeds: int
 
 
 class _Stored(NamedTuple):
@@ -439,14 +445,38 @@ async def delete_preview(
             f" WHERE i.id IN ({_ONLY_HERE})",
             (session.user_id, source_id, source_id),
         ).fetchone()
-    return DeletePreview(articles=articles, starred=starred)
+        [highlights] = db.execute(
+            f"SELECT count(*) FROM highlights WHERE item_id IN ({_ONLY_HERE})",
+            (source_id, source_id),
+        ).fetchone()
+        searches = db.execute(
+            "SELECT name FROM saved_searches WHERE source_id = ?"
+            " ORDER BY name COLLATE NOCASE",
+            (source_id,),
+        ).fetchall()
+        [feeds] = db.execute(
+            "SELECT count(*) FROM list_feeds WHERE source_id = :id"
+            " OR saved_search_id IN"
+            "  (SELECT id FROM saved_searches WHERE source_id = :id)"
+            " OR category_id IN (SELECT category_id FROM sources WHERE id = :id"
+            "  AND category_id NOT IN (SELECT category_id FROM sources"
+            "   WHERE id != :id AND category_id IS NOT NULL))",
+            {"id": source_id},
+        ).fetchone()
+    return DeletePreview(
+        articles=articles,
+        starred=starred,
+        highlights=highlights,
+        searches=[name for [name] in searches],
+        feeds=feeds,
+    )
 
 
 @router.delete("/{source_id}", status_code=204)
 async def delete(source_id: RowId, request: Request) -> None:
     """Delete the source and the articles in no other source, with their state
-    and search rows. An article also in another source only loses this
-    appearance."""
+    and search rows, and the saved searches limited to it, with their feeds. An
+    article also in another source only loses this appearance."""
     db = request.app.state.db.writer
     with transaction(db):
         _stored(db, source_id)
@@ -457,6 +487,8 @@ async def delete(source_id: RowId, request: Request) -> None:
         articles = db.execute(
             f"DELETE FROM items WHERE id IN ({_ONLY_HERE})", only_here
         ).rowcount
+        # Left behind, they would cover every source, published ones too.
+        db.execute("DELETE FROM saved_searches WHERE source_id = ?", (source_id,))
         # Cascades to the appearances of articles also in other sources.
         db.execute("DELETE FROM sources WHERE id = ?", (source_id,))
         _remove_from_scopes(db, source_id)

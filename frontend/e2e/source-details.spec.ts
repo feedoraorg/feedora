@@ -101,7 +101,15 @@ async function serveSource(page: Page, initial: Source) {
 		}),
 	);
 	await page.route("/api/sources/2/delete-preview", (route) =>
-		route.fulfill({ json: { articles: 312, starred: 4 } }),
+		route.fulfill({
+			json: {
+				articles: 312,
+				starred: 4,
+				highlights: 3,
+				searches: ["Rail"],
+				feeds: 1,
+			},
+		}),
 	);
 	const previewed: unknown[] = [];
 	await page.route("/api/sources/preview", (route) => {
@@ -307,6 +315,9 @@ test("Delete says what goes, then closes the details", async ({ page }) => {
 	await dialog.getByRole("button", { name: "Delete" }).click();
 	const confirm = page.getByRole("alertdialog", { name: "Delete Le Monde?" });
 	await expect(confirm).toHaveAccessibleDescription(/312 articles, 4 starred/);
+	await expect(confirm).toHaveAccessibleDescription(
+		/notes included: 3\. The saved searches of this source alone are deleted too: Rail\. Published feeds that stop: 1\./,
+	);
 	// The count, which arrives after the dialog opened, is read out too.
 	await expect(confirm.getByText(/312 articles/)).toHaveAttribute(
 		"aria-live",

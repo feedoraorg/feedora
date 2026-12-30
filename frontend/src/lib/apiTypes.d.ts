@@ -140,6 +140,9 @@ export type DatabaseSize = {
 export type DeletePreview = {
 	articles: number;
 	starred: number;
+	highlights: number;
+	searches: string[];
+	feeds: number;
 };
 
 export type DeviceTranslation = {

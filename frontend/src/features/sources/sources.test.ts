@@ -135,14 +135,29 @@ test("a source says how many days ago it brought a new article", () => {
 });
 
 test("the delete confirmation says what goes", () => {
-	expect(deleteSummary({ articles: 312, starred: 4 })).toBe(
+	const only = { highlights: 0, searches: [], feeds: 0 };
+	expect(deleteSummary({ articles: 312, starred: 4, ...only }, "en")).toBe(
 		"This also deletes the articles found only in this source: 312 articles, 4 starred. Articles also in another source stay.",
 	);
-	expect(deleteSummary({ articles: 1, starred: 0 })).toBe(
+	expect(deleteSummary({ articles: 1, starred: 0, ...only }, "en")).toBe(
 		"This also deletes the articles found only in this source: 1 article. Articles also in another source stay.",
 	);
-	expect(deleteSummary({ articles: 0, starred: 0 })).toBe(
+	expect(deleteSummary({ articles: 0, starred: 0, ...only }, "en")).toBe(
 		"No article is found only in this source, so no article is deleted.",
+	);
+	expect(
+		deleteSummary(
+			{
+				articles: 0,
+				starred: 0,
+				highlights: 3,
+				searches: ["Rail", "Rust"],
+				feeds: 2,
+			},
+			"en",
+		),
+	).toBe(
+		"No article is found only in this source, so no article is deleted. Highlights that go with them, notes included: 3. The saved searches of this source alone are deleted too: Rail and Rust. Published feeds that stop: 2.",
 	);
 });
 

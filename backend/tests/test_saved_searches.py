@@ -256,27 +256,71 @@ def test_the_status_counts_each_saved_searchs_unread_and_new_articles(
     assert later["new"]["saved"] == [{"id": rust, "count": 1}]
 
 
-def test_a_deleted_source_leaves_its_saved_searches_over_every_source(
+def test_deleting_a_source_deletes_its_saved_searches_and_says_so_first(
     run, app, asgi_get
 ):
+    """Left over every source, a published one would serve other sources'
+    articles at the same address."""
+
     async def body(db, headers):
         gone, kept = add_source(db), add_source(db)
-        add_item(db, gone, 1, title="Rust")
-        on_kept = add_item(db, kept, 2, title="Rust too")
-        saved = await save(
+        own = add_item(db, gone, 1, title="Rust")
+        shared = add_item(db, gone, 2, title="Rust too")
+        with transaction(db):
+            db.execute(
+                "INSERT INTO item_sources (item_id, source_id, guid, first_seen_at)"
+                " SELECT item_id, ?, guid, first_seen_at FROM item_sources"
+                " WHERE item_id = ?",
+                (kept, shared),
+            )
+            db.execute(
+                "INSERT INTO categories (id, name, created_at)"
+                " VALUES (1, 'Trains', '2026-11-01T10:00:00Z')"
+            )
+            db.execute("UPDATE sources SET category_id = 1 WHERE id = ?", (gone,))
+            for item in (own, shared):
+                db.execute(
+                    "INSERT INTO highlights (user_id, item_id, quote, prefix, suffix,"
+                    " start, note, created_at, updated_at)"
+                    " VALUES (1, ?, 'q', '', '', 0, 'Ask', '2026-11-01T10:00:00Z',"
+                    " '2026-11-01T10:00:00Z')",
+                    (item,),
+                )
+        limited = await save(
             app, asgi_get, headers, name="Rust", query="rust", source_id=gone
         )
-        await send(app, asgi_get, headers, "DELETE", f"/api/sources/{gone}")
+        every = await save(app, asgi_get, headers, name="All", query="rust")
+        for view, id in [("saved", limited), ("saved", every), ("category", 1)]:
+            await send(
+                app,
+                asgi_get,
+                headers,
+                "POST",
+                "/api/list-feeds",
+                {"view": view, "id": id},
+            )
+        path = f"/api/sources/{gone}"
+        _, preview = await send(app, asgi_get, headers, "GET", f"{path}/delete-preview")
+        with transaction(db):
+            db.execute("UPDATE sources SET category_id = 1 WHERE id = ?", (kept,))
+        _, both = await send(app, asgi_get, headers, "GET", f"{path}/delete-preview")
+        await send(app, asgi_get, headers, "DELETE", path)
         _, after = await send(app, asgi_get, headers, "GET", "/api/saved-searches")
-        return (
-            on_kept,
-            after,
-            (await listed(app, asgi_get, headers, f"view=saved&id={saved}"))[0],
-        )
+        _, feeds = await send(app, asgi_get, headers, "GET", "/api/list-feeds")
+        return every, preview, both, after, feeds
 
-    on_kept, after, view = run(body)
-    assert after[0]["source_id"] is None
-    assert view == [on_kept]
+    every, preview, both, after, feeds = run(body)
+    assert preview == {
+        "articles": 1,
+        "starred": 0,
+        "highlights": 1,
+        "searches": ["Rust"],
+        "feeds": 2,
+    }
+    # The category keeps another source: its feed goes on.
+    assert both["feeds"] == 1
+    assert [(s["id"], s["source_id"]) for s in after] == [(every, None)]
+    assert sorted(feed["view"] for feed in feeds) == ["category", "saved"]
 
 
 @pytest.mark.timing

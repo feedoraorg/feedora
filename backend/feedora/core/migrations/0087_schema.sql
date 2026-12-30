@@ -363,8 +363,8 @@ CREATE INDEX highlights_item ON highlights (item_id);
 CREATE INDEX highlights_user ON highlights (user_id, created_at, id);
 
 -- List views over the articles that match a query, of one source when `source_id`
--- is set (items/saved_searches.py). A deleted source leaves its saved searches
--- over every source.
+-- is set (items/saved_searches.py). Deleting a source deletes them
+-- (sources/routes.py).
 CREATE TABLE saved_searches (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,

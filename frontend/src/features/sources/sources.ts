@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import type { Source } from "../../lib/apiTypes";
-import { plural, t } from "../../lib/i18n";
+import type { DeletePreview, Source } from "../../lib/apiTypes";
+import { listOf, plural, sentences, t } from "../../lib/i18n";
 
 export const SOURCES_KEY = ["sources"] as const;
 
@@ -90,13 +90,23 @@ export function lastNewLabel(lastNewAt: string | null, now: number): string {
 }
 
 /** What deleting a source deletes, as the confirmation says it. */
-export function deleteSummary({
-	articles,
-	starred,
-}: {
-	articles: number;
-	starred: number;
-}): string {
+export function deleteSummary(
+	{ articles, starred, highlights, searches, feeds }: DeletePreview,
+	locale: string,
+): string {
+	return sentences(
+		articleSummary(articles, starred),
+		highlights > 0 &&
+			t("sourceDetails.delete.highlights", {
+				count: highlights.toLocaleString(locale),
+			}),
+		searches.length > 0 &&
+			t("sourceDetails.delete.searches", { names: listOf(searches) }),
+		feeds > 0 && t("sourceDetails.delete.feeds", { count: feeds }),
+	);
+}
+
+function articleSummary(articles: number, starred: number): string {
 	if (articles === 0) return t("sourceDetails.delete.nothing");
 	const count = plural("sourceDetails.delete", articles);
 	const what =

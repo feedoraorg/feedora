@@ -1466,7 +1466,13 @@ def test_delete_preview_counts_the_articles_in_no_other_source(run, call):
     status, preview = run(Site({}), body)
     assert status == 200
     # Three of its own and the hidden one; one of them starred.
-    assert preview == {"articles": 4, "starred": 1}
+    assert preview == {
+        "articles": 4,
+        "starred": 1,
+        "highlights": 0,
+        "searches": [],
+        "feeds": 0,
+    }
 
 
 def test_delete_removes_the_source_and_its_own_articles(run, call):
