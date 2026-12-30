@@ -17,7 +17,6 @@ from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem
 from feedora.items.listing import (
-    IN_A_STORY,
     IN_CATEGORY,
     Scope,
     View,
@@ -121,26 +120,17 @@ def drop_unused(db: sqlite3.Connection) -> None:
     )
 
 
-def unread_counts(db: sqlite3.Connection, user_id: int) -> list[tuple[int, int]]:
-    """Each category's unread stories, as (id, count) when not zero: its
-    sources' unread articles, each once, a story's members giving way to their
-    story."""
-    rows = db.execute(
-        "SELECT category_id, count(*) - count(CASE WHEN shared THEN 1 END)"
-        " + count(DISTINCT CASE WHEN shared THEN cluster_id END)"
-        " FROM (SELECT DISTINCT so.category_id, i.id, i.cluster_id,"
-        f" {IN_A_STORY} AS shared"
-        " FROM sources so JOIN item_sources a ON a.source_id = so.id"
-        " JOIN items i ON i.id = a.item_id"
-        " WHERE so.category_id IS NOT NULL AND i.hidden_at IS NULL"
-        # The read articles are read once, rather than looked up for each
-        # article, as for the sources' counts.
-        " AND a.item_id NOT IN (SELECT item_id FROM item_state"
-        "  WHERE user_id = :user AND read_at IS NOT NULL))"
-        " GROUP BY category_id ORDER BY category_id",
-        {"user": user_id},
-    )
-    return [(category_id, count) for category_id, count in rows if count]
+def unread_counts(db: sqlite3.Connection) -> list[tuple[int, int]]:
+    """Each category's unread stories, as (id, count) when not zero. Within
+    `items.counts.unread_articles`."""
+    return db.execute(
+        "SELECT category_id, count(DISTINCT story) FROM"
+        # Looked up rather than joined, as in `listing.IN_STREAM`.
+        " (SELECT u.story,"
+        "  (SELECT category_id FROM sources WHERE id = a.source_id) AS category_id"
+        "  FROM unread u CROSS JOIN item_sources a ON a.item_id = u.id)"
+        " WHERE category_id IS NOT NULL GROUP BY category_id ORDER BY category_id"
+    ).fetchall()
 
 
 def new_counts(

@@ -6,24 +6,19 @@ show it."""
 
 import sqlite3
 
-from feedora.items.listing import IN_A_STORY, Scope, View, story_rows
+from feedora.items.listing import Scope, View, story_rows
 
 
 def unread_counts(db: sqlite3.Connection, user_id: int) -> list[tuple[int, int]]:
-    """Each topic's unread stories, as (id, count) when not zero: the unread
-    tagged articles, a story's members giving way to their story."""
-    rows = db.execute(
-        "SELECT topic_id, count(*) - count(CASE WHEN shared THEN 1 END)"
-        " + count(DISTINCT CASE WHEN shared THEN cluster_id END)"
-        f" FROM (SELECT t.topic_id, i.cluster_id, {IN_A_STORY} AS shared"
-        " FROM topics p JOIN item_topics t ON t.topic_id = p.id"
-        " JOIN items i ON i.id = t.item_id"
-        " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
-        " WHERE p.user_id = :user AND i.hidden_at IS NULL AND s.read_at IS NULL)"
-        " GROUP BY topic_id ORDER BY topic_id",
-        {"user": user_id},
-    )
-    return [(topic_id, count) for topic_id, count in rows if count]
+    """Each topic's unread stories, as (id, count) when not zero. Within
+    `items.counts.unread_articles`."""
+    return db.execute(
+        "SELECT t.topic_id, count(DISTINCT u.story) FROM topics p"
+        " CROSS JOIN item_topics t ON t.topic_id = p.id"
+        " CROSS JOIN unread u ON u.id = t.item_id"
+        " WHERE p.user_id = ? GROUP BY t.topic_id ORDER BY t.topic_id",
+        (user_id,),
+    ).fetchall()
 
 
 def new_counts(

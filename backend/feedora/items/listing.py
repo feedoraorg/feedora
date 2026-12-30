@@ -96,16 +96,18 @@ _TABLES = {
     View.TREND: "trends",
 }
 
-# Article {i} comes from a source shown in Stream.
+# Article {i} comes from a source shown in Stream. The sources are listed once and
+# + looks each article's own up in them: joined, SQLite reads every source for each
+# article when its statistics are older than an import that brought most of them.
 IN_STREAM = (
-    "EXISTS (SELECT 1 FROM item_sources a JOIN sources so ON so.id = a.source_id"
-    " WHERE a.item_id = {i}.id AND so.in_stream)"
+    "EXISTS (SELECT 1 FROM item_sources a WHERE a.item_id = {i}.id"
+    " AND +a.source_id IN (SELECT id FROM sources WHERE in_stream))"
 )
 
 # Article {i} comes from a source of category :category.
 IN_CATEGORY = (
-    "EXISTS (SELECT 1 FROM item_sources a JOIN sources so ON so.id = a.source_id"
-    " WHERE a.item_id = {i}.id AND so.category_id = :category)"
+    "EXISTS (SELECT 1 FROM item_sources a WHERE a.item_id = {i}.id"
+    " AND +a.source_id IN (SELECT id FROM sources WHERE category_id = :category))"
 )
 
 

@@ -21,7 +21,7 @@ from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem
-from feedora.items.listing import IN_A_STORY, View, saved_scope, story_rows
+from feedora.items.listing import View, saved_scope, story_rows
 from feedora.items.query import parse
 
 router = APIRouter(prefix="/saved-searches")
@@ -152,24 +152,40 @@ async def delete(
 
 
 def unread_counts(db: sqlite3.Connection, user_id: int) -> list[tuple[int, int]]:
-    """Each saved search's unread articles, as (id, count) when not zero."""
-    return _counts(db, user_id, unread=True, after=None)
+    """Each saved search's unread stories, as (id, count) when not zero. Within
+    `items.counts.unread_articles`."""
+    return _counts(
+        db,
+        user_id,
+        "SELECT count(DISTINCT u.story) FROM items_fts f"
+        " CROSS JOIN unread u ON u.id = f.rowid",
+        article="u",
+    )
 
 
 def new_counts(
     db: sqlite3.Connection, user_id: int, after: tuple[str, int]
 ) -> list[tuple[int, int]]:
-    """Each saved search's articles after marker `after`, read or not, as (id,
-    count) when not zero."""
-    return _counts(db, user_id, unread=False, after=after)
+    """Each saved search's rows after marker `after`, read or not, as (id,
+    count) when not zero: the new articles that are their story's row."""
+    return _counts(
+        db,
+        user_id,
+        "SELECT count(*) FROM items_fts f JOIN items i ON i.id = f.rowid",
+        article="i",
+        after=after,
+    )
 
 
 def _counts(
     db: sqlite3.Connection,
     user_id: int,
-    unread: bool,
-    after: tuple[str, int] | None,
+    select: str,
+    article: str,
+    after: tuple[str, int] | None = None,
 ) -> list[tuple[int, int]]:
+    """What `select` counts of the matches of each saved search; `article`
+    names their table."""
     # One FTS match per saved search: under 15 ms for words of 2+ letters over
     # 20k articles. Only fixed fragments are joined into the SQL; values are bound.
     counts = []
@@ -179,42 +195,21 @@ def _counts(
     ).fetchall()
     for saved_id, query, source_id in saved:
         scope = saved_scope(query, source_id)
-        # From the matches, rather than view_sql's lookup in them: about twice
-        # as fast for a query that matches most articles.
-        where = ["items_fts MATCH :match", "i.hidden_at IS NULL"]
-        if unread:
-            where.append("s.read_at IS NULL")
-        if after:
-            where.append("(i.first_seen_at, i.id) > (:seen_at, :last)")
+        where = ["items_fts MATCH :match"]
         if scope.source is not None:
             where.append(
                 "EXISTS (SELECT 1 FROM item_sources a"
-                " WHERE a.item_id = i.id AND a.source_id = :source)"
+                f" WHERE a.item_id = {article}.id AND a.source_id = :source)"
             )
+        params = {"user": user_id, **scope.bound()}
         if after:
-            # The new rows: the new articles that are their story's row.
-            where.extend(story_rows(View.SAVED, scope, unread=False))
-            counted = "count(*)"
-        else:
-            # A story counts once: the members of stories with several give
-            # way to their stories, each article looked up once.
-            counted = (
-                "count(*) - count(CASE WHEN shared THEN 1 END)"
-                " + count(DISTINCT CASE WHEN shared THEN cluster_id END)"
-            )
-        [count] = db.execute(
-            f"SELECT {counted} FROM (SELECT i.cluster_id, {IN_A_STORY} AS shared"
-            " FROM items_fts f JOIN items i ON i.id = f.rowid"
-            " LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
-            f" WHERE {' AND '.join(where)})",
-            {
-                "user": user_id,
-                "match": scope.match,
-                "source": scope.source,
-                "seen_at": after[0] if after else None,
-                "last": after[1] if after else None,
-            },
-        ).fetchone()
+            where += [
+                "i.hidden_at IS NULL",
+                "(i.first_seen_at, i.id) > (:seen_at, :last)",
+                *story_rows(View.SAVED, scope, unread=False),
+            ]
+            params |= {"seen_at": after[0], "last": after[1]}
+        [count] = db.execute(f"{select} WHERE {' AND '.join(where)}", params).fetchone()
         if count:
             counts.append((saved_id, count))
     return counts

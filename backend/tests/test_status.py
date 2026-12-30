@@ -18,11 +18,12 @@ from articles import (
     set_state,
 )
 from test_digests import set_up_model
+from test_topic_suggestions import add_topic
 from test_topics_api import add_suggestion
 
 from feedora.app import create_app
 from feedora.core.config import load_config
-from feedora.core.db import db_time
+from feedora.core.db import db_time, transaction
 from feedora.core.jobs import Job, JobError, Pass
 from feedora.core.settings import store_time_zone
 from feedora.items.listing import encode_key
@@ -427,6 +428,82 @@ def test_the_status_answers_within_100_ms_on_50k_articles(run, app, asgi_get, re
     assert status["unread"]["today"] == (98 if read == "usual" else 294)
     assert status["new"]["stream"] == 38
     assert p95 <= 0.1
+
+
+@pytest.mark.timing
+def test_the_status_answers_within_100_ms_with_every_kind_of_view(run, app, asgi_get):
+    """A reader with 500 sources in 20 categories, 20 topics on a third of the
+    articles and 3 saved searches, one matching them all, who leaves one
+    article in seven unread and has a source out of Stream."""
+
+    async def body(db, headers):
+        first = add_source(db)
+        fill_large(db, first, first)
+        with transaction(db):
+            others = [add_source(db) for _ in range(499)]
+            db.execute(
+                "UPDATE item_sources SET source_id = :low + item_id % 500",
+                {"low": first},
+            )
+            db.executemany(
+                "INSERT INTO categories (id, name, created_at) VALUES (?, ?, '')",
+                [(n, f"Category {n}") for n in range(1, 21)],
+            )
+            db.execute("UPDATE sources SET category_id = 1 + id % 20")
+            db.execute("UPDATE sources SET in_stream = 0 WHERE id = ?", (others[0],))
+            for n in range(1, 21):
+                add_topic(db, f"Topic {n}")
+            db.execute(
+                "INSERT INTO item_topics (item_id, topic_id, confidence, source)"
+                " SELECT id, (SELECT min(id) FROM topics) + id % 20, 0.7, 'model'"
+                " FROM items WHERE id % 3 = 0"
+            )
+            db.executemany(
+                "INSERT INTO saved_searches (user_id, name, query, created_at)"
+                " VALUES (1, ?, ?, '')",
+                [(word, word) for word in ("title", "4999", "missing")],
+            )
+            db.execute("UPDATE item_state SET read_at = NULL WHERE item_id % 7 = 0")
+            db.execute(
+                "INSERT INTO items_fts (rowid, title, content)"
+                " SELECT id, title, '' FROM items"
+            )
+        db.execute("PRAGMA optimize")
+        status = {}
+
+        async def request(_):
+            marker = encode_key(db_time(NOW + timedelta(minutes=LARGE)), LARGE)
+            status.update(
+                await get(app, asgi_get, headers, f"since={marker}&view=stream")
+            )
+
+        return status, await request_p95(request, 40)
+
+    status, p95 = run(body)
+    print(f"{p95 * 1000:.1f} ms")
+    unread = status["unread"]
+    assert (len(unread["sources"]), len(unread["categories"])) == (500, 20)
+    assert (len(unread["topics"]), len(unread["saved"])) == (20, 2)
+    assert status["new"]["stream"] == 0
+    assert p95 <= 0.1
+
+
+def test_an_article_waiting_for_its_story_counts_apart(run, app, asgi_get):
+    """Its text changed, so it left the story that carries its id: the story's
+    other articles keep it until they are matched again."""
+
+    async def body(db, headers):
+        source = add_source(db)
+        first = add_item(db, source, 1)
+        for n in (2, 3):
+            other = add_item(db, source, n)
+            db.execute("UPDATE items SET cluster_id = ? WHERE id = ?", (first, other))
+        db.execute("UPDATE items SET cluster_id = NULL WHERE id = ?", (first,))
+        return await get(app, asgi_get, headers)
+
+    unread = run(body)["unread"]
+    assert unread["stream"] == 2
+    assert [each["count"] for each in unread["sources"]] == [2]
 
 
 def test_the_pending_suggestions_count_once_a_text_model_is_set_up(run, app, asgi_get):
