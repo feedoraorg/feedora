@@ -172,11 +172,12 @@ function viewCount(view: ListView, counts: Counts): number {
 }
 
 /** The unread articles Mark all as read marks in the shown list: those of
-    the view, less the ones that arrived after the list was loaded. */
+    the view, less the ones that arrived after the list was loaded. Until the
+    poll has counted those still unread, every new one is left out. */
 export function markAllCount(view: ListView, status?: Status): number {
 	if (!status) return 0;
 	const unread = viewCount(view, status.unread);
-	return Math.max(0, unread - newCount(view, status));
+	return Math.max(0, unread - (status.new_unread ?? newCount(view, status)));
 }
 
 /** The article `j` (`delta` 1) or `k` (-1) opens from the open one: its

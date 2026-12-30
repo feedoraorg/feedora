@@ -29,7 +29,7 @@ import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
 import { openStep, type Step } from "../reader/step";
 import { useSettings } from "../settings/useSettings";
-import { isNetworkError, setStatusSince } from "../status/status";
+import { isNetworkError, setStatusList } from "../status/status";
 import { useStatus } from "../status/useStatus";
 import { useCompactRows } from "./density";
 import { useFirstFetch } from "./firstFetch";
@@ -95,9 +95,9 @@ export function ItemList({
 	const query = useItems(view, choice);
 	const newest = query.data?.pages[0]?.newest;
 	useEffect(() => {
-		if (newest !== undefined) setStatusSince(newest, queryClient);
-	}, [newest, queryClient]);
-	useEffect(() => () => setStatusSince(null, queryClient), [queryClient]);
+		if (newest !== undefined) setStatusList(newest, view, queryClient);
+	}, [newest, view, queryClient]);
+	useEffect(() => () => setStatusList(null, null, queryClient), [queryClient]);
 	const isEmpty =
 		query.data?.pages.every((page) => page.items.length === 0) === true &&
 		!query.hasNextPage;

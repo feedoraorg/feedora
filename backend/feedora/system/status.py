@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from feedora.auth.sessions import SignedIn
 from feedora.browser.webdriver import Availability
 from feedora.core.disk import low_free_bytes
+from feedora.core.ids import RowId
 from feedora.core.secrets import secret_changed_at
 from feedora.core.settings import app_time_zone
 from feedora.core.version import VERSION
@@ -21,6 +22,7 @@ from feedora.digests.routes import DigestView, unread_digests
 from feedora.highlights.routes import highlight_count
 from feedora.items import counts
 from feedora.items.listing import (
+    View,
     decode_key,
     newest_marker,
     stream_scope,
@@ -72,6 +74,9 @@ class Status(BaseModel):
     newest: str | None
     # The articles newer than `since`, for the "N new" banner; null without it.
     new: counts.Counts | None
+    # Of those, the unread ones of the shown list, `view` and `id`: Mark all as
+    # read leaves them. Null without `since` or `view`, or once the list is gone.
+    new_unread: int | None
     jobs: list[JobProgress]
     # When Feedora found that its secret key changed, so the AI provider keys
     # stored before must be entered again; null while they can be read.
@@ -97,10 +102,12 @@ async def status(
     request: Request,
     session: SignedIn,
     since: Annotated[str | None, Query(max_length=200)] = None,
+    view: View | None = None,
+    id: RowId | None = None,
 ) -> Status:
     after = decode_key(since, "since") if since else None
     # The counts grow with the archive: on a read thread.
-    read = await request.app.state.db.reads.run(_read, session.user_id, after)
+    read = await request.app.state.db.reads.run(_read, session.user_id, after, view, id)
     (
         unread,
         starred,
@@ -110,6 +117,7 @@ async def status(
         trending,
         newest,
         new,
+        new_unread,
         changed,
         suggestions,
     ) = read
@@ -127,6 +135,7 @@ async def status(
         trending=trending,
         newest=newest,
         new=new,
+        new_unread=new_unread,
         jobs=[
             JobProgress(name=job.name, backlog=job.backlog, failing=job.failing)
             for job in request.app.state.jobs.jobs
@@ -151,7 +160,13 @@ def _writing(jobs: DigestJobs, user_id: int) -> WritingDigest | None:
     )
 
 
-def _read(db: sqlite3.Connection, user_id: int, after: tuple[str, int] | None):
+def _read(
+    db: sqlite3.Connection,
+    user_id: int,
+    after: tuple[str, int] | None,
+    view: View | None,
+    view_id: int | None,
+):
     today = stream_scope(db, today_scope(datetime.now(UTC)))
     return (
         counts.unread_counts(db, user_id, today),
@@ -162,6 +177,9 @@ def _read(db: sqlite3.Connection, user_id: int, after: tuple[str, int] | None):
         unread_trends(db, user_id),
         newest_marker(db),
         counts.new_counts(db, user_id, after, today) if after else None,
+        counts.new_unread_count(db, user_id, after, view, view_id)
+        if after and view
+        else None,
         secret_changed_at(db),
         _pending_suggestions(db, user_id),
     )

@@ -719,6 +719,60 @@ test("Mark all as read confirms the count, and Undo restores the rows", async ({
 	).toBeFocused();
 });
 
+test("Mark all as read refuses an edited search, and says when its answer is lost", async ({
+	page,
+}) => {
+	const loads = await serveList(page, () => ({
+		...itemPage(ROWS),
+		definition: `words-${loads.length}`,
+	}));
+	await page.route("/api/saved-searches", (route) =>
+		route.fulfill({
+			json: [{ id: 7, name: "Energy", query: "solar", source_id: null }],
+		}),
+	);
+	await page.route(isStatus, (route) =>
+		route.fulfill({
+			json: status({
+				unread: {
+					stream: 3,
+					today: 0,
+					sources: [],
+					saved: [{ id: 7, count: 3 }],
+					topics: [],
+					categories: [],
+					trends: [],
+				},
+			}),
+		}),
+	);
+	const posts: unknown[] = [];
+	await page.route(/\/api\/items\/mark-read$/, (route) => {
+		posts.push(route.request().postDataJSON().definition);
+		if (posts.length === 2) return route.abort();
+		return route.fulfill({
+			status: 409,
+			contentType: "application/problem+json",
+			json: { code: "view_changed", detail: "Edited." },
+		});
+	});
+	await page.goto("/saved/7");
+	const unreadRows = list(page).getByRole("link", { name: /^Unread / });
+	await expect(unreadRows).toHaveCount(3);
+	const toast = page.getByRole("alertdialog");
+	for (const said of [/^This list was edited/, /may be marked as read/]) {
+		const before = loads.length;
+		await listAction(page, "Mark all as read");
+		await page.getByRole("button", { name: "Mark as read" }).click();
+		await expect(toast).toContainText(said);
+		// Nothing is shown as read before Feedora says so.
+		await expect(unreadRows).toHaveCount(3);
+		await toast.getByRole("button", { name: "Refresh" }).click();
+		await expect.poll(() => loads.length).toBe(before + 1);
+	}
+	expect(posts).toEqual(["words-1", "words-2"]);
+});
+
 test("Today, after Stream in the sidebar, lists today's articles and marks only them read", async ({
 	page,
 	isMobile,

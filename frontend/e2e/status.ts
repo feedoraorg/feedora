@@ -43,6 +43,7 @@ export function status(fields: Partial<Status> = {}): Status {
 		trending: 0,
 		newest: null,
 		new: null,
+		new_unread: null,
 		jobs: [],
 		secret_changed_at: null,
 		embedding_model_changed: false,

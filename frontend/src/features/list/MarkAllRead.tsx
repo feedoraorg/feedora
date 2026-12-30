@@ -7,16 +7,19 @@ import {
 } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import type { ListChoice, ListView } from "../../app/boot";
-import { api } from "../../lib/api";
+import { pollStatus } from "../../app/queryClient";
+import { ApiError, api } from "../../lib/api";
 import type { ItemPage, MarkedRead } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
 import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions, DialogQuestion } from "../../ui/Dialog";
 import { showToast } from "../../ui/toasts";
-import { STATUS_KEY } from "../status/status";
+import { SAVED_SEARCHES_KEY } from "../search/savedSearches";
+import { isNetworkError, STATUS_KEY } from "../status/status";
 import { toastFailure } from "../status/toastFailure";
 import { useStatus } from "../status/useStatus";
+import { TOPICS_KEY } from "../topics/topics";
 import { itemsKey, markAllCount, patchItems } from "./items";
 
 export type MarkAllReadProps = {
@@ -26,6 +29,15 @@ export type MarkAllReadProps = {
 	name: string;
 	/** Whether Shift+A asks too: not while the list is out of sight. */
 	hasShortcut: boolean;
+	/** Loads the shown list again, from its top. */
+	onRefresh: () => void;
+};
+
+/** The list Mark all as read was confirmed for, as it was loaded. */
+type Loaded = {
+	newest: string;
+	definition: string | null | undefined;
+	refresh: () => void;
 };
 
 /** Mark all as read: after a confirmation with the count, every unread
@@ -38,6 +50,7 @@ export function useMarkAllRead({
 	choice,
 	name,
 	hasShortcut,
+	onRefresh,
 }: MarkAllReadProps): { ask: () => void; dialog: ReactNode } {
 	const queryClient = useQueryClient();
 	const count = markAllCount(view, useStatus().data);
@@ -54,12 +67,13 @@ export function useMarkAllRead({
 		onError: (error) => toastFailure(error, t("list.markAll.undoFailed")),
 	});
 	const markAll = useMutation({
-		mutationFn: (upTo: string) =>
+		mutationFn: ({ newest, definition }: Loaded) =>
 			api("post", "/api/items/mark-read", {
 				body: {
 					view: view.view,
 					id: "id" in view ? view.id : undefined,
-					up_to: upTo,
+					up_to: newest,
+					definition,
 				},
 			}),
 		onSuccess: (marking) => {
@@ -71,17 +85,34 @@ export function useMarkAllRead({
 				onUndo: () => undo.mutate(marking),
 			});
 		},
-		onError: (error) => toastFailure(error, t("list.markAll.failed")),
+		onError: async (error, { refresh }) => {
+			const action = { label: t("list.refresh"), onAction: refresh };
+			if (error instanceof ApiError && error.code === "view_changed") {
+				void queryClient.invalidateQueries({ queryKey: SAVED_SEARCHES_KEY });
+				void queryClient.invalidateQueries({ queryKey: TOPICS_KEY });
+				return showToast(error.message, { action });
+			}
+			if (!isNetworkError(error))
+				return toastFailure(error, t("list.markAll.failed"));
+			// Only the answer may be lost: said once Feedora is back.
+			await pollStatus();
+			showToast(t("list.markAll.unsure"), { action });
+		},
 	});
 
 	const confirm = () => {
 		setOpen(false);
 		// The newest article when the list the user sees loaded, in either
 		// direction.
-		const newest = queryClient.getQueryData<InfiniteData<ItemPage>>(
+		const page = queryClient.getQueryData<InfiniteData<ItemPage>>(
 			itemsKey(view, choice),
-		)?.pages[0]?.newest;
-		if (newest) markAll.mutate(newest);
+		)?.pages[0];
+		if (page?.newest)
+			markAll.mutate({
+				newest: page.newest,
+				definition: page.definition,
+				refresh: onRefresh,
+			});
 		else showToast(t("list.markAll.none"));
 	};
 

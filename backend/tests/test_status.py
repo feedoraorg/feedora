@@ -87,6 +87,7 @@ def test_status_returns_the_version_the_time_zone_and_empty_counts(run, app, asg
         "trending": 0,
         "newest": None,
         "new": None,
+        "new_unread": None,
         "jobs": [
             {"name": "fetch", "backlog": 0, "failing": False},
             {"name": "browser-fetch", "backlog": 0, "failing": False},
@@ -212,6 +213,33 @@ def test_new_counts_the_articles_after_the_marker(run, app, asgi_get):
         "categories": [],
         "trends": [],
     }
+
+
+def test_the_new_unread_articles_of_the_shown_list_are_counted(run, app, asgi_get):
+    """What Mark all as read leaves: read or not, `new` counts them all."""
+
+    async def body(db, headers):
+        one, two = add_source(db), add_source(db)
+        add_item(db, one, 1)
+        since = f"since={(await get(app, asgi_get, headers))['newest']}"
+        arrived = [add_item(db, one, n) for n in (2, 3)]
+        add_item(db, two, 4)
+
+        async def left(query):
+            status = await get(app, asgi_get, headers, f"{since}{query}")
+            return status["new_unread"]
+
+        shown = f"&view=source&id={one}"
+        counts = [await left(shown)]
+        for item in arrived:
+            set_state(db, item, read_at=NOW)
+            counts.append(await left(shown))
+        others = [await left("&view=stream"), await left("")]
+        # A list deleted meanwhile, or named wrongly, never fails the poll.
+        gone = [await left("&view=source&id=99"), await left("&view=topic")]
+        return counts, others, gone
+
+    assert run(body) == ([2, 1, 0], [1, None], [None, None])
 
 
 def test_hidden_articles_are_not_counted(run, app, asgi_get):
@@ -386,7 +414,9 @@ def test_the_status_answers_within_100_ms_on_50k_articles(run, app, asgi_get, re
 
         async def request(n):
             marker = encode_key(db_time(NOW + timedelta(minutes=LARGE - n)), LARGE - n)
-            status.update(await get(app, asgi_get, headers, f"since={marker}"))
+            status.update(
+                await get(app, asgi_get, headers, f"since={marker}&view=stream")
+            )
 
         return status, await request_p95(request, 40)
 

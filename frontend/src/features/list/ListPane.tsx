@@ -105,11 +105,26 @@ export function ListPane({
 	);
 	// On a phone the reader takes the list's place (Shell.module.css).
 	const isHidden = useMediaQuery(PHONE) && route.itemId !== null;
+	const refresh = () => {
+		pane.current?.scrollTo({ top: 0 });
+		const key = itemsKey(view, choice);
+		// Only the first page is fetched again; the rest load on scrolling.
+		queryClient.setQueryData<InfiniteData<ItemPage>>(
+			key,
+			(data) =>
+				data && {
+					pages: data.pages.slice(0, 1),
+					pageParams: data.pageParams.slice(0, 1),
+				},
+		);
+		void queryClient.refetchQueries({ queryKey: key });
+	};
 	const markAll = useMarkAllRead({
 		view,
 		choice,
 		name: name ?? "",
 		hasShortcut: !isHidden,
+		onRefresh: refresh,
 	});
 	// The view's own dialog: Source details, or Edit for a saved search, a
 	// topic or a category.
@@ -163,21 +178,6 @@ export function ListPane({
 						: null;
 
 	const toTop = () => pane.current?.scrollTo({ top: 0 });
-	const refresh = () => {
-		pane.current?.scrollTo({ top: 0 });
-		const key = itemsKey(view, choice);
-		// Only the first page is fetched again; the rest load on scrolling.
-		queryClient.setQueryData<InfiniteData<ItemPage>>(
-			key,
-			(data) =>
-				data && {
-					pages: data.pages.slice(0, 1),
-					pageParams: data.pageParams.slice(0, 1),
-				},
-		);
-		void queryClient.refetchQueries({ queryKey: key });
-	};
-
 	const moreMenu = (
 		<MenuTrigger>
 			<IconButton ref={more} label={t("list.more")} icon={<EllipsisIcon />} />

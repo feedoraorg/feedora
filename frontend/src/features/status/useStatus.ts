@@ -7,7 +7,7 @@ import {
 	retryDelay,
 	STATUS_INTERVAL,
 	STATUS_KEY,
-	statusSince,
+	statusQuery,
 } from "./status";
 
 /** `GET /api/status` every 60 s while the tab is visible, and again when it
@@ -18,7 +18,7 @@ export function useStatus() {
 	const query = useQuery({
 		queryKey: STATUS_KEY,
 		queryFn: ({ signal }) =>
-			api("get", "/api/status", { signal, query: { since: statusSince() } }),
+			api("get", "/api/status", { signal, query: statusQuery() }),
 		refetchInterval: STATUS_INTERVAL,
 		// Fetched even when the browser says it's offline, so that the banner
 		// shows and the retries detect the way back.
@@ -40,7 +40,7 @@ export function useStatusData() {
 	return useQuery({
 		queryKey: STATUS_KEY,
 		queryFn: ({ signal }) =>
-			api("get", "/api/status", { signal, query: { since: statusSince() } }),
+			api("get", "/api/status", { signal, query: statusQuery() }),
 		enabled: false,
 	}).data;
 }

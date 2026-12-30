@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import type { QueryClient } from "@tanstack/react-query";
+import type { ListView } from "../../app/boot";
 import { ApiError } from "../../lib/api";
 import type { Status } from "../../lib/apiTypes";
 
@@ -29,26 +30,51 @@ export function isNewVersion(
 }
 
 // The newest article when the shown list was loaded, which the poll sends as
-// `since` to count the articles that arrived after it.
+// `since` to count the articles that arrived after it, and that list.
 let since: string | null = null;
+let shown: ListView | null = null;
 
-export function statusSince(): string | null {
-	return since;
+/** What the poll asks with. */
+export function statusQuery() {
+	return {
+		since,
+		view: shown?.view,
+		id: shown && "id" in shown ? shown.id : undefined,
+	};
 }
 
-/** Records the list's newest article, null once no list is shown. The new
-    counts so far were for another list: they are cleared, and a poll still
-    on its way with the old marker is replaced by one with the new marker. */
-export function setStatusSince(
+const isSame = (a: ListView | null, b: ListView | null) =>
+	a?.view === b?.view &&
+	(a && "id" in a ? a.id : null) === (b && "id" in b ? b.id : null);
+
+/** Records the list's newest article and the list, null once none is shown.
+    The new counts so far were for another list: they are cleared, and a poll
+    still on its way with the old marker is replaced by one with the new
+    marker. Another list with the same marker keeps the counts of every view,
+    without a poll of its own. */
+export function setStatusList(
 	marker: string | null,
+	view: ListView | null,
 	queryClient: QueryClient,
 ) {
-	if (marker === since) return;
+	if (marker === since) {
+		if (isSame(view, shown)) return;
+		shown = view;
+		queryClient.setQueryData<Status>(
+			STATUS_KEY,
+			(status) => status && { ...status, new_unread: null },
+		);
+		// One on its way would answer for the other list.
+		if (queryClient.isFetching({ queryKey: STATUS_KEY }))
+			void queryClient.refetchQueries({ queryKey: STATUS_KEY });
+		return;
+	}
 	const previous = since;
 	since = marker;
+	shown = view;
 	queryClient.setQueryData<Status>(
 		STATUS_KEY,
-		(status) => status && { ...status, new: null },
+		(status) => status && { ...status, new: null, new_unread: null },
 	);
 	// A poll without a marker counts nothing new.
 	if (previous !== null) {

@@ -16,6 +16,7 @@ best-ranked member in the view.
 
 import base64
 import binascii
+import hashlib
 import json
 import math
 import sqlite3
@@ -210,6 +211,10 @@ class ItemPage(BaseModel):
     # Whether Top's ranking changed since the page before was read: articles that
     # moved up past the cursor are on neither page.
     reranked: bool = False
+    # What the saved search or topic looked for when the page was read: Mark all
+    # as read passes it back, to refuse once it looks for something else. Null
+    # in the other views.
+    definition: str | None = None
 
 
 class Neighbor(BaseModel):
@@ -271,7 +276,9 @@ def _view_page(
 ) -> ItemPage:
     """`list_items`' reads, on a read thread."""
     scope = check_view(db, user_id, view, view_id)
-    return find_page(db, Listing(user_id, view, scope, unread), order, after)
+    page = find_page(db, Listing(user_id, view, scope, unread), order, after)
+    page.definition = view_definition(db, scope)
+    return page
 
 
 def find_page(
@@ -717,6 +724,22 @@ def check_view(
     if view is View.STREAM:
         return stream_scope(db, Scope())
     return Scope()
+
+
+def view_definition(db: sqlite3.Connection, scope: Scope) -> str | None:
+    """A short hash of what the view of `scope` looks for, when the user can
+    edit it: a saved search's words and source, a topic's name, description
+    and keywords."""
+    if scope.match is not None:
+        parts = [scope.match, scope.source]
+    elif scope.topic is not None:
+        parts = db.execute(
+            "SELECT name, description, keywords FROM topics WHERE id = ?",
+            (scope.topic,),
+        ).fetchone()
+    else:
+        return None
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
 
 
 def stream_scope(db: sqlite3.Connection, scope: Scope) -> Scope:

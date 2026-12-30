@@ -9,12 +9,14 @@ import sqlite3
 
 from pydantic import BaseModel
 
+from feedora.core.problems import Problem
 from feedora.items import saved_searches
 from feedora.items.listing import (
     FIRST_IN_STORY,
     IN_A_STORY,
     Scope,
     View,
+    check_view,
     story_rows,
     view_sql,
 )
@@ -135,6 +137,22 @@ def new_counts(
         categories=_by_id(categories.new_counts(db, user_id, after)),
         trends=_trend_counts(db, user_id, unread=False, after=after),
     )
+
+
+def new_unread_count(
+    db: sqlite3.Connection,
+    user_id: int,
+    after: tuple[str, int],
+    view: View,
+    view_id: int | None,
+) -> int | None:
+    """The view's unread rows after marker `after`: what Mark all as read leaves
+    of its unread count. None for a view that no longer exists."""
+    try:
+        scope = check_view(db, user_id, view, view_id)
+    except Problem:
+        return None
+    return _count(db, user_id, view, scope, unread=True, after=after)
 
 
 def _trend_counts(

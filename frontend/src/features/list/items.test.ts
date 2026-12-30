@@ -183,6 +183,10 @@ test("Mark all as read counts the view's unread articles listed", () => {
 	expect(markAllCount({ view: "topic", id: 3 }, status)).toBe(3);
 	expect(markAllCount({ view: "starred" }, status)).toBe(0);
 	expect(markAllCount({ view: "stream" })).toBe(0);
+	// Once counted, only the new ones still unread are left out.
+	const left = (new_unread: number) =>
+		markAllCount({ view: "stream" }, { ...status, new_unread });
+	expect([left(3), left(1), left(0)]).toEqual([9, 11, 12]);
 });
 
 test("j and k open the next and previous article, else the first", () => {

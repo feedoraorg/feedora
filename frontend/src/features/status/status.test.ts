@@ -10,8 +10,8 @@ import {
 	isNewVersion,
 	retryDelay,
 	STATUS_KEY,
-	setStatusSince,
-	statusSince,
+	setStatusList,
+	statusQuery,
 } from "./status";
 
 test("retries wait 2 s, doubling up to the 60 s poll interval", () => {
@@ -58,17 +58,45 @@ test("another list's marker clears the new counts and polls again", () => {
 	client.setQueryData(STATUS_KEY, counted);
 
 	// The first list: the poll had no marker, so it counted nothing.
-	setStatusSince("first", client);
-	expect(statusSince()).toBe("first");
+	setStatusList("first", { view: "stream" }, client);
+	expect(statusQuery()).toEqual({ since: "first", view: "stream" });
 	expect(refetch).not.toHaveBeenCalled();
 
 	client.setQueryData(STATUS_KEY, counted);
-	setStatusSince("first", client);
+	setStatusList("first", { view: "stream" }, client);
 	expect(client.getQueryData<Status>(STATUS_KEY)?.new).toEqual(counted.new);
 
-	setStatusSince("second", client);
+	setStatusList("second", { view: "stream" }, client);
 	expect(client.getQueryData<Status>(STATUS_KEY)?.new).toBeNull();
 	expect(refetch).toHaveBeenCalledWith({ queryKey: STATUS_KEY });
-	setStatusSince(null, client);
+	setStatusList(null, null, client);
 	expect(refetch).toHaveBeenCalledTimes(2);
+});
+
+test("another list with the same marker clears only its own count", async () => {
+	const client = new QueryClient();
+	const refetch = vi.spyOn(client, "refetchQueries").mockResolvedValue();
+	setStatusList("marker", { view: "source", id: 1 }, client);
+	const counted = { new: { stream: 2 }, new_unread: 1 } as unknown as Status;
+	client.setQueryData(STATUS_KEY, counted);
+
+	setStatusList("marker", { view: "source", id: 1 }, client);
+	expect(client.getQueryData(STATUS_KEY)).toBe(counted);
+
+	setStatusList("marker", { view: "source", id: 2 }, client);
+	expect(statusQuery()).toEqual({ since: "marker", view: "source", id: 2 });
+	expect(client.getQueryData(STATUS_KEY)).toEqual({
+		new: { stream: 2 },
+		new_unread: null,
+	});
+	expect(refetch).not.toHaveBeenCalled();
+
+	// A poll under way would answer for the list before.
+	void client.fetchQuery({
+		queryKey: STATUS_KEY,
+		queryFn: () => new Promise<Status>(() => {}),
+	});
+	setStatusList("marker", { view: "stream" }, client);
+	expect(refetch).toHaveBeenCalledOnce();
+	setStatusList(null, null, client);
 });

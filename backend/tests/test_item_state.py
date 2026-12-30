@@ -409,6 +409,56 @@ def test_mark_all_read_in_a_source_leaves_other_sources_unread(run, app, asgi_ge
     assert sorted(read) == mine
 
 
+@pytest.mark.parametrize("view", ["saved", "topic"])
+def test_mark_all_read_refuses_a_list_edited_since_it_was_loaded(
+    run, app, asgi_get, view
+):
+    """The new words match as many articles: only what the list looks for tells
+    them from the ones the user saw."""
+
+    async def body(db, headers):
+        source = add_source(db)
+        seen = add_item(db, source, 1, title="Solar panels")
+        unseen = add_item(db, source, 2, title="Wind farms")
+        if view == "saved":
+            db.execute(
+                "INSERT INTO saved_searches (id, user_id, name, query, created_at)"
+                " VALUES (1, 1, 'Energy', 'solar', '2026-11-01T00:00:00Z')"
+            )
+            edit = "UPDATE saved_searches SET query = 'wind'"
+        else:
+            db.execute(
+                "INSERT INTO topics (id, user_id, name, description, keywords,"
+                " threshold) VALUES (1, 1, 'Energy', '', 'solar', 0.5)"
+            )
+            db.execute(
+                "INSERT INTO item_topics (item_id, topic_id, source)"
+                " VALUES (?, 1, 'user')",
+                (seen,),
+            )
+            edit = "UPDATE topics SET keywords = 'wind'"
+        path = f"/api/items?view={view}&id=1"
+        page = json.loads((await asgi_get(app, path, headers)).body)
+        loaded = {
+            "view": view,
+            "id": 1,
+            "up_to": page["newest"],
+            "definition": page["definition"],
+        }
+        db.execute(edit)
+        refused = await mark_read(app, asgi_get, headers, **loaded)
+        nothing = read_items(db)
+        page = json.loads((await asgi_get(app, path, headers)).body)
+        loaded["definition"] = page["definition"]
+        status, marked = await mark_read(app, asgi_get, headers, **loaded)
+        return refused, nothing, status, marked["ids"], [seen, unseen]
+
+    (status, problem), nothing, again, marked, (seen, unseen) = run(body)
+    assert (status, problem["code"]) == (409, "view_changed")
+    assert nothing == {}
+    assert (again, marked) == (200, [unseen if view == "saved" else seen])
+
+
 def test_mark_all_read_in_starred_marks_what_arrived_up_to_the_marker(
     run, app, asgi_get
 ):

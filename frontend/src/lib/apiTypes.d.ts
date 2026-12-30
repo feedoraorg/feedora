@@ -384,6 +384,7 @@ export type ItemPage = {
 	next_cursor: string | null;
 	newest: string | null;
 	reranked?: boolean;
+	definition?: string | null;
 };
 
 export type ItemRow = {
@@ -484,6 +485,7 @@ export type MarkRead = {
 	view: View;
 	id?: number | null;
 	up_to: string;
+	definition?: string | null;
 };
 
 export type MarkUnread = {
@@ -997,6 +999,7 @@ export type Status = {
 	trending: number;
 	newest: string | null;
 	new: Counts | null;
+	new_unread: number | null;
 	jobs: JobProgress[];
 	secret_changed_at: string | null;
 	embedding_model_changed: boolean;
@@ -1281,6 +1284,8 @@ export interface paths {
 			path: never;
 			query: {
 				since?: string | null;
+				view?: View | null;
+				id?: number | null;
 			};
 			body: never;
 			response: Status;

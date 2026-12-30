@@ -27,8 +27,15 @@ from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId
 from feedora.core.limits import LARGE_BODY_BYTES
+from feedora.core.problems import Problem
 from feedora.core.settings import read_settings
-from feedora.items.listing import View, check_view, decode_key, view_sql
+from feedora.items.listing import (
+    View,
+    check_view,
+    decode_key,
+    view_definition,
+    view_sql,
+)
 from feedora.items.reader import Feedback
 from feedora.items.storage import check_item
 
@@ -97,6 +104,9 @@ class MarkRead(BaseModel):
     # The `newest` marker of the list as the user loaded it, in either
     # direction: articles that arrived since stay unread.
     up_to: Annotated[str, Field(max_length=200)]
+    # The list's `definition`, for a saved search or a topic: edited since, it
+    # holds articles the user hasn't seen, and nothing is marked.
+    definition: Annotated[str | None, Field(max_length=64)] = None
 
 
 class MarkUnread(BaseModel):
@@ -316,6 +326,12 @@ async def mark_read(
     now = datetime.now(UTC).replace(microsecond=0)
     db = request.app.state.db.writer
     scope = check_view(db, session.user_id, body.view, body.id)
+    if body.definition not in (None, view_definition(db, scope)):
+        raise Problem(
+            409,
+            "view_changed",
+            "This list was edited since it was loaded. Refresh it first.",
+        )
     seen_at, last = decode_key(body.up_to, "up_to")
     _, _, join, where = view_sql(body.view, scope, unread=False)
     params = {
