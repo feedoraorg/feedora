@@ -778,7 +778,7 @@
 	"settings.minutes": "{count} phút",
 	"settings.hours": "{count} giờ",
 	"filters.title": "Quy tắc lọc",
-	"filters.description": "Các quy tắc ẩn bài viết mới ngay khi đến, và không bao giờ xóa chúng: bài viết bị ẩn nếu khớp bất kỳ quy tắc nào, và quy tắc đầu tiên được nêu tên. Thay đổi áp dụng cho các bài đến sau đó.",
+	"filters.description": "Các quy tắc ẩn bài viết mới ngay khi đến: bài viết bị ẩn nếu khớp bất kỳ quy tắc nào, và quy tắc đầu tiên được nêu tên. Thay đổi áp dụng cho các bài đến sau đó. Bài viết bị ẩn sẽ bị xóa sau 30 ngày, trừ khi bạn khôi phục.",
 	"filters.help.max_age": "Bài ghim và các bài cũ của một nguồn cấp mới.",
 	"filters.help.title_pattern": "Từ khóa khớp với nguyên một từ, không phân biệt hoa thường. Viết biểu thức chính quy giữa hai dấu gạch chéo, như /^ask hn:/.",
 	"filters.help.domain": "Ẩn bài viết có liên kết trỏ đến các trang này hoặc tên miền con của chúng. Hữu ích với Hacker News và nguồn cấp tổng hợp.",

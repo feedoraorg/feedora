@@ -819,7 +819,7 @@
 	"settings.minutes": "{count} min",
 	"settings.hours": "{count} h",
 	"filters.title": "Filter rules",
-	"filters.description": "They hide new articles as they arrive, and never delete them: an article is hidden if any rule matches, and the first one is named. A change applies to the articles that arrive after it.",
+	"filters.description": "They hide new articles as they arrive: an article is hidden if any rule matches, and the first one is named. A change applies to the articles that arrive after it. A hidden article is deleted after 30 days, unless you restore it.",
 	"filters.help.max_age": "Stickied posts and a new feed's back catalog.",
 	"filters.help.title_pattern": "A keyword matches a whole word, ignoring case. Write a regular expression between slashes, such as /^ask hn:/.",
 	"filters.help.domain": "Hides articles whose link points to these sites or their subdomains. Useful for Hacker News and aggregator feeds.",

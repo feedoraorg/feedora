@@ -778,7 +778,7 @@
 	"settings.minutes": "{count} mnt",
 	"settings.hours": "{count} jam",
 	"filters.title": "Aturan filter",
-	"filters.description": "Aturan ini menyembunyikan artikel baru saat tiba, dan tidak pernah menghapusnya: artikel disembunyikan jika ada aturan yang cocok, dan aturan pertama yang disebutkan. Perubahan berlaku untuk artikel yang tiba setelahnya.",
+	"filters.description": "Aturan ini menyembunyikan artikel baru saat tiba: artikel disembunyikan jika ada aturan yang cocok, dan aturan pertama yang disebutkan. Perubahan berlaku untuk artikel yang tiba setelahnya. Artikel yang disembunyikan dihapus setelah 30 hari, kecuali Anda memulihkannya.",
 	"filters.help.max_age": "Postingan yang disematkan dan arsip lama feed baru.",
 	"filters.help.title_pattern": "Kata kunci cocok dengan kata utuh, tanpa membedakan huruf besar-kecil. Tulis ekspresi reguler di antara garis miring, seperti /^ask hn:/.",
 	"filters.help.domain": "Menyembunyikan artikel yang tautannya mengarah ke situs ini atau subdomainnya. Berguna untuk Hacker News dan feed agregator.",

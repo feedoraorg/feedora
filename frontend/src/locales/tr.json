@@ -819,7 +819,7 @@
 	"settings.minutes": "{count} dk",
 	"settings.hours": "{count} sa",
 	"filters.title": "Filtre kuralları",
-	"filters.description": "Yeni makaleleri gelirken gizler, asla silmez: herhangi bir kural eşleşirse makale gizlenir ve ilki gösterilir. Bir değişiklik, ondan sonra gelen makalelere uygulanır.",
+	"filters.description": "Yeni makaleleri gelirken gizler: herhangi bir kural eşleşirse makale gizlenir ve ilki gösterilir. Bir değişiklik, ondan sonra gelen makalelere uygulanır. Gizlenen bir makale, geri yüklemezseniz 30 gün sonra silinir.",
 	"filters.help.max_age": "Sabitlenmiş gönderiler ve yeni bir beslemenin eski içerikleri.",
 	"filters.help.title_pattern": "Bir anahtar kelime, büyük/küçük harf ayırt etmeden bütün bir kelimeyle eşleşir. Düzenli ifadeyi eğik çizgiler arasına yazın, ör. /^ask hn:/.",
 	"filters.help.domain": "Bağlantısı bu sitelere veya alt alan adlarına giden makaleleri gizler. Hacker News ve toplayıcı beslemeler için kullanışlı.",

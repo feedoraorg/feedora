@@ -11,7 +11,7 @@ Feedora collects your feeds, sites, newsletters and podcasts, keeps the full tex
 - **Signed-in sites:** with the optional browser container, sign in to sites from Feedora and read pages that need an account or load with JavaScript, where the site's terms allow it; Feedora never stores your passwords or cookies.
 - **Saved pages:** save any web page as an article, from the app, from Android's share menu or with a bookmarklet.
 - **A full-text archive:** the readable text of every article is kept and searchable, and searches can be saved as views.
-- **Filters that hide, never delete:** age, title keywords and blocked domains, with a view to restore anything hidden.
+- **Filters that hide what you don't want:** by age, title keywords and blocked domains, with a view to restore anything they hid in the last 30 days.
 - **Fast on phone and desktop:** an installable web app with keyboard shortcuts, light and dark themes, an interface in 20 languages, and categories to group your sources.
 - **AI on demand:** summaries, translations and a chat about any article, through any OpenAI-compatible provider, cloud or local. Feedora shows the usage and estimated cost of each month; set a spending limit or prepaid credit at a paid provider, as Feedora does not cap spending.
 - **Local intelligence:** duplicate stories merged, your own topics, and a personal ranking learned from your 👍 and 👎, all computed on your server.

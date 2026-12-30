@@ -819,7 +819,7 @@
 	"settings.minutes": "{count} Min.",
 	"settings.hours": "{count} Std.",
 	"filters.title": "Filterregeln",
-	"filters.description": "Sie blenden neue Artikel beim Eintreffen aus und löschen sie nie: Ein Artikel wird ausgeblendet, wenn eine Regel zutrifft, und die erste wird genannt. Eine Änderung gilt für die Artikel, die danach eintreffen.",
+	"filters.description": "Sie blenden neue Artikel beim Eintreffen aus: Ein Artikel wird ausgeblendet, wenn eine Regel zutrifft, und die erste wird genannt. Eine Änderung gilt für die Artikel, die danach eintreffen. Ein ausgeblendeter Artikel wird nach 30 Tagen gelöscht, wenn du ihn nicht wiederherstellst.",
 	"filters.help.max_age": "Angepinnte Beiträge und das ältere Archiv eines neuen Feeds.",
 	"filters.help.title_pattern": "Ein Stichwort trifft auf ein ganzes Wort zu, ohne Groß- und Kleinschreibung. Schreibe einen regulären Ausdruck zwischen Schrägstriche, etwa /^ask hn:/.",
 	"filters.help.domain": "Blendet Artikel aus, deren Link auf diese Websites oder ihre Subdomains zeigt. Nützlich für Hacker News und Aggregator-Feeds.",

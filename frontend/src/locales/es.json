@@ -819,7 +819,7 @@
 	"settings.minutes": "{count} min",
 	"settings.hours": "{count} h",
 	"filters.title": "Reglas de filtro",
-	"filters.description": "Ocultan los artículos nuevos al llegar, y nunca los eliminan: un artículo se oculta si coincide alguna regla, y se indica la primera. Un cambio se aplica a los artículos que lleguen después.",
+	"filters.description": "Ocultan los artículos nuevos al llegar: un artículo se oculta si coincide alguna regla, y se indica la primera. Un cambio se aplica a los artículos que lleguen después. Un artículo oculto se elimina a los 30 días, salvo que lo restaures.",
 	"filters.help.max_age": "Publicaciones fijadas y el archivo antiguo de un feed nuevo.",
 	"filters.help.title_pattern": "Una palabra clave coincide con una palabra entera, sin distinguir mayúsculas. Escribe una expresión regular entre barras, como /^ask hn:/.",
 	"filters.help.domain": "Oculta los artículos cuyo enlace apunta a estos sitios o a sus subdominios. Útil para Hacker News y los feeds agregadores.",

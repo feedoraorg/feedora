@@ -819,7 +819,7 @@
 	"settings.minutes": "{count} min",
 	"settings.hours": "{count} h",
 	"filters.title": "Règles de filtrage",
-	"filters.description": "Elles masquent les nouveaux articles à leur arrivée, sans jamais les supprimer : un article est masqué si une règle correspond, et la première est indiquée. Une modification s’applique aux articles qui arrivent après elle.",
+	"filters.description": "Elles masquent les nouveaux articles à leur arrivée : un article est masqué si une règle correspond, et la première est indiquée. Une modification s’applique aux articles qui arrivent après elle. Un article masqué est supprimé après 30 jours, sauf si vous le restaurez.",
 	"filters.help.max_age": "Les messages épinglés et l’historique d’un nouveau flux.",
 	"filters.help.title_pattern": "Un mot-clé correspond à un mot entier, sans tenir compte de la casse. Écrivez une expression régulière entre barres obliques, comme /^ask hn:/.",
 	"filters.help.domain": "Masque les articles dont le lien pointe vers ces sites ou leurs sous-domaines. Utile pour Hacker News et les flux agrégateurs.",

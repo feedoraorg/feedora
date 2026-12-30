@@ -779,7 +779,7 @@
 	"settings.minutes": "{count} 分鐘",
 	"settings.hours": "{count} 小時",
 	"filters.title": "過濾規則",
-	"filters.description": "它們在新文章到達時將其隱藏，但從不刪除：只要有一條規則匹配，文章就會被隱藏，並顯示第一條匹配的規則。變更只對之後到達的文章生效。",
+	"filters.description": "它們在新文章到達時將其隱藏：只要有一條規則匹配，文章就會被隱藏，並顯示第一條匹配的規則。變更只對之後到達的文章生效。隱藏的文章若未恢復，將在 30 天後刪除。",
 	"filters.help.max_age": "置頂帖和新訂閱源的舊文章。",
 	"filters.help.title_pattern": "關鍵詞按整個單詞匹配，不區分大小寫。正規表示式寫在兩個斜槓之間，例如 /^ask hn:/。",
 	"filters.help.domain": "隱藏連結指向這些網站或其子域名的文章。適用於 Hacker News 和聚合類訂閱源。",

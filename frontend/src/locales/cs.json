@@ -862,7 +862,7 @@
 	"settings.minutes": "{count} min",
 	"settings.hours": "{count} h",
 	"filters.title": "Pravidla filtrů",
-	"filters.description": "Skrývají nové články hned při příchodu a nikdy je nemažou: článek je skrytý, pokud odpovídá kterékoli pravidlo, a uvede se první z nich. Změna platí pro články, které dorazí po ní.",
+	"filters.description": "Skrývají nové články hned při příchodu: článek je skrytý, pokud odpovídá kterékoli pravidlo, a uvede se první z nich. Změna platí pro články, které dorazí po ní. Skrytý článek se po 30 dnech smaže, pokud ho neobnovíte.",
 	"filters.help.max_age": "Připnuté příspěvky a starší obsah nového kanálu.",
 	"filters.help.title_pattern": "Klíčové slovo odpovídá celému slovu bez ohledu na velikost písmen. Regulární výraz napište mezi lomítka, například /^ask hn:/.",
 	"filters.help.domain": "Skryje články, jejichž odkaz vede na tyto weby nebo jejich subdomény. Užitečné pro Hacker News a agregátorové kanály.",

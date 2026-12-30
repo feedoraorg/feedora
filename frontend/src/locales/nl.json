@@ -819,7 +819,7 @@
 	"settings.minutes": "{count} min.",
 	"settings.hours": "{count} u",
 	"filters.title": "Filterregels",
-	"filters.description": "Ze verbergen nieuwe artikelen bij binnenkomst, en verwijderen ze nooit: een artikel wordt verborgen als een regel past, en de eerste wordt genoemd. Een wijziging geldt voor artikelen die daarna binnenkomen.",
+	"filters.description": "Ze verbergen nieuwe artikelen bij binnenkomst: een artikel wordt verborgen als een regel past, en de eerste wordt genoemd. Een wijziging geldt voor artikelen die daarna binnenkomen. Een verborgen artikel wordt na 30 dagen verwijderd, tenzij je het terugzet.",
 	"filters.help.max_age": "Vastgezette berichten en het oude archief van een nieuwe feed.",
 	"filters.help.title_pattern": "Een trefwoord past op een heel woord, ongeacht hoofdletters. Schrijf een reguliere expressie tussen schuine strepen, zoals /^ask hn:/.",
 	"filters.help.domain": "Verbergt artikelen waarvan de link naar deze sites of hun subdomeinen wijst. Handig voor Hacker News en aggregatorfeeds.",

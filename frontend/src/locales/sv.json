@@ -819,7 +819,7 @@
 	"settings.minutes": "{count} min",
 	"settings.hours": "{count} tim",
 	"filters.title": "Filterregler",
-	"filters.description": "De döljer nya artiklar när de kommer in och raderar dem aldrig: en artikel döljs om någon regel matchar, och den första anges. En ändring gäller artiklar som kommer in efteråt.",
+	"filters.description": "De döljer nya artiklar när de kommer in: en artikel döljs om någon regel matchar, och den första anges. En ändring gäller artiklar som kommer in efteråt. En dold artikel raderas efter 30 dagar, om du inte återställer den.",
 	"filters.help.max_age": "Fästa inlägg och ett nytt flödes äldre arkiv.",
 	"filters.help.title_pattern": "Ett nyckelord matchar ett helt ord, oavsett skiftläge. Skriv ett reguljärt uttryck mellan snedstreck, till exempel /^ask hn:/.",
 	"filters.help.domain": "Döljer artiklar vars länk pekar till de här webbplatserna eller deras underdomäner. Användbart för Hacker News och aggregatorflöden.",

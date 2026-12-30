@@ -901,7 +901,7 @@
 	"settings.minutes": "{count} min",
 	"settings.hours": "{count} godz.",
 	"filters.title": "Reguły filtrów",
-	"filters.description": "Ukrywają nowe artykuły w chwili ich pojawienia się i nigdy ich nie usuwają: artykuł jest ukryty, jeśli pasuje dowolna reguła, a podana jest pierwsza z nich. Zmiana dotyczy artykułów, które pojawią się po niej.",
+	"filters.description": "Ukrywają nowe artykuły w chwili ich pojawienia się: artykuł jest ukryty, jeśli pasuje dowolna reguła, a podana jest pierwsza z nich. Zmiana dotyczy artykułów, które pojawią się po niej. Ukryty artykuł jest usuwany po 30 dniach, chyba że go przywrócisz.",
 	"filters.help.max_age": "Przypięte posty i dawne wpisy nowego kanału.",
 	"filters.help.title_pattern": "Słowo kluczowe pasuje do całego słowa, bez względu na wielkość liter. Wyrażenie regularne wpisz między ukośnikami, np. /^ask hn:/.",
 	"filters.help.domain": "Ukrywa artykuły, których link prowadzi do tych witryn lub ich subdomen. Przydatne dla Hacker News i kanałów agregatorów.",
