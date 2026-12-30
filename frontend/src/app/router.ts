@@ -274,13 +274,27 @@ function goBackBy(count: number, then: () => void, { settle = false } = {}) {
 	history.go(-count);
 }
 
+/** How many entries the browser keeps behind entry `index` of the Navigation
+    API's `entries` ones, with a history `length` long. Firefox goes on
+    counting there the entries it dropped (50 kept): they are the ones over
+    the length. */
+export function reachOf(
+	index: number,
+	entries: number,
+	length: number,
+): number {
+	return Math.max(index - Math.max(entries - length, 0), 0);
+}
+
 /** How many entries the browser keeps behind the current one; without the
     Navigation API, the app's page is taken to be the newest entry, as it is
     unless Back was pressed. */
 function entriesBehind(): number {
 	const index =
 		typeof navigation === "undefined" ? null : navigation.currentEntry?.index;
-	return index ?? history.length - 1;
+	return index == null
+		? history.length - 1
+		: reachOf(index, navigation.entries().length, history.length);
 }
 
 // Long enough for the drawer's 180 ms exit, short enough for an overlay

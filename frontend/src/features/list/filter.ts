@@ -13,7 +13,8 @@ import {
 } from "../../app/boot";
 
 const listeners = new Set<() => void>();
-// The choices made while the browser blocks storage, until a reload.
+// The choices made while the browser blocks storage or has no room left in it,
+// until a reload.
 const unstored = new Map<string, string | null>();
 
 // Also when another tab changes a choice.
@@ -32,12 +33,16 @@ export function useStoredValue(
 	key: string,
 	read: () => string | null,
 ): [string | null, (next: string | null) => void] {
-	const stored = useSyncExternalStore(subscribe, read);
+	const value = useSyncExternalStore(subscribe, () => {
+		const kept = unstored.get(key);
+		return kept === undefined ? read() : kept;
+	});
 	const set = useCallback(
 		(next: string | null) => {
 			try {
 				if (next === null) localStorage.removeItem(key);
 				else localStorage.setItem(key, next);
+				unstored.delete(key);
 			} catch {
 				unstored.set(key, next);
 			}
@@ -45,8 +50,7 @@ export function useStoredValue(
 		},
 		[key],
 	);
-	const kept = unstored.get(key);
-	return [kept === undefined ? stored : kept, set];
+	return [value, set];
 }
 
 function isStored(key: string): boolean {

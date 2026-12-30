@@ -431,6 +431,39 @@ test("Unread | All is remembered per view on this device", async ({ page }) => {
 	await expect(filter(page)).toHaveCount(0);
 });
 
+for (const [what, methods] of [
+	["blocks storage", ["getItem", "setItem", "removeItem"]],
+	["has no room left in storage", ["setItem"]],
+] as const) {
+	test(`choices still apply where the browser ${what}`, async ({
+		page,
+		isMobile,
+	}) => {
+		const requests = await serveList(page, () => itemPage(ROWS));
+		const last = () => String(requests.at(-1));
+		await page.addInitScript((names) => {
+			for (const name of names)
+				Storage.prototype[name] = () => {
+					throw new DOMException("refused", "QuotaExceededError");
+				};
+		}, methods);
+		await page.goto("/");
+		await expect.poll(last).toBe("view=stream&unread=true");
+		await filter(page).getByRole("radio", { name: "All" }).click();
+		await expect.poll(last).toBe("view=stream");
+		await filter(page).getByRole("radio", { name: "Unread" }).click();
+		await expect(
+			filter(page).getByRole("radio", { name: "Unread" }),
+		).toBeChecked();
+		if (isMobile) return;
+		const sidebar = page.getByRole("navigation", { name: "Sources and views" });
+		await page.keyboard.press("b");
+		await expect(sidebar).toBeHidden();
+		await page.keyboard.press("b");
+		await expect(sidebar).toBeVisible();
+	});
+}
+
 test("Most relevant says when its order changed while the list loaded", async ({
 	page,
 }) => {
