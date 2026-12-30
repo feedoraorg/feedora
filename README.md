@@ -80,8 +80,18 @@ You need a 64-bit server (amd64 or arm64) with 2 cores, 2 GB of RAM and 2 GB of 
        volumes:
          - data:/data
 
+     # The signed-in browser (optional). Remove the # to add it.
+     # feedora-browser:
+     #   image: ghcr.io/feedoraorg/feedora-browser:latest
+     #   container_name: feedora-browser
+     #   restart: unless-stopped
+     #   shm_size: 2g
+     #   volumes:
+     #     - browser-data:/profile
+
    volumes:
      data:
+     # browser-data:
    ```
 
 2. Start it:
@@ -97,6 +107,8 @@ You need a 64-bit server (amd64 or arm64) with 2 cores, 2 GB of RAM and 2 GB of 
    ```sh
    docker logs feedora
    ```
+
+The signed-in browser is a second container that reads pages which load with JavaScript or need a sign-in. To add it, now or later, remove the `#` from its lines, `browser-data:` at the end included, then run `docker compose up -d`: Feedora finds it by itself. Plan for 4 GB of RAM in total and 1 GB more disk space, and [check the site's terms](docs/signed-in-browser.md#terms-of-the-sites) first.
 
 Everything else is a setting in the app. For summaries, translations, chat and digests, add an AI provider in Settings › AI.
 
