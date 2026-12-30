@@ -21,6 +21,7 @@ from feedora.items.access import (
     challenge_page,
     declared_article,
     declared_paywall,
+    loads_inline_challenge,
 )
 from feedora.items.embeds import MAX_PAGE_ELEMENTS, prepare
 from feedora.items.feed_links import keep_links
@@ -137,9 +138,12 @@ def tree_text(tree: HtmlElement, url: str) -> Page:
     published_at = declared_date(tree)
     picture = page_picture(tree, url)
     may_be_check = challenge_page(tree) and not declared_article(tree)
+    is_check = may_be_check and loads_inline_challenge(tree)
     _drop_page_marks(tree)
     markdown = _markdown(tree, url, fragment=False)
-    if may_be_check and len(plain_text(markdown or "")) < MIN_ARTICLE_CHARS:
+    if is_check or (
+        may_be_check and len(plain_text(markdown or "")) < MIN_ARTICLE_CHARS
+    ):
         # The check's own words are no text of the article. It may pass at
         # another try, as one told by its answer (`access.answer_blocked`).
         return Page(None, lang, again=True, blocked="challenge")

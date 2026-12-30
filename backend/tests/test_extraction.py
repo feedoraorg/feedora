@@ -1827,6 +1827,43 @@ def test_an_article_with_a_challenge_script_is_an_article(text, holder, head):
     assert read.blocked is None and text in (read.markdown or "")
 
 
+def test_a_bot_check_that_loads_its_script_from_the_page_is_no_article(world):
+    """Fastly's names its script in an inline one, and its words are longer than
+    some checks'."""
+    item_id = add_item(world.db, add_source(world.db))
+    body = b"""<html lang="en"><head>
+    <link href="/_fs-ch-1T1wmsGaOgGaSxcX/assets/styles.css" rel="stylesheet">
+    <title>Client Challenge</title></head><body>
+    <noscript><div><span>JavaScript is disabled in your browser.</span>
+    <p>Please enable JavaScript to proceed.</p></div></noscript>
+    <div id="loading-error" role="alert">
+      A required part of this site couldn't load. This may be due to a browser
+      extension, network issues, or browser settings. Please check your
+      connection, disable any ad blockers, or try using a different browser.
+    </div>
+    <script>loadScript('/_fs-ch-1T1wmsGaOgGaSxcX/errors.js')</script>
+    </body></html>"""
+    answer = httpx2.Response(200, headers=HTML, content=body)
+
+    run_at(world, Answers({ARTICLE_URL: [answer, OK]}), Clock())
+
+    text = stored(world.db, item_id)
+    assert (text["content_from"], text["text"]) == ("none", None)
+    [blocked] = world.db.execute("SELECT page_blocked FROM items").fetchone()
+    assert blocked == "challenge"
+    assert retry(world.db, item_id) == (db_time(NOW + 30 * MINUTE), 1)
+
+
+def test_an_article_beside_cloudflares_inline_script_is_an_article():
+    """Cloudflare's inline script is on ordinary pages, short ones included."""
+    script = "<script>a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js'</script>"
+    body = f"<html><body><main><p>A short post, whole.</p></main>{script}</body></html>"
+
+    read = markdown.page_text(body, ARTICLE_URL)
+
+    assert read.blocked is None and "A short post" in (read.markdown or "")
+
+
 # Another try for a page that could not be had
 
 

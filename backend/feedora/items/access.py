@@ -20,6 +20,9 @@ Blocked = Literal["paywall", "challenge", "region"]
 # so a page is a bot check only with fewer links than any list has.
 CHALLENGE_SCRIPTS = ("/_fs-ch-", "/cdn-cgi/challenge-platform/", "captcha-delivery.com")
 CHALLENGE_LINKS = 5
+# Fastly's check names its script in an inline one, which no ordinary page does.
+# Cloudflare's inline script is on ordinary pages, so it tells nothing.
+INLINE_CHALLENGE = "/_fs-ch-"
 
 # How deep JSON-LD objects are looked for: a script's object or list of them,
 # and the `@graph` of its object. Deeper nesting is no article's.
@@ -43,8 +46,20 @@ def challenge_page(tree: HtmlElement) -> bool:
         for script in tree.iter("script")
         for marker in CHALLENGE_SCRIPTS
     )
+    return (loads or loads_inline_challenge(tree)) and _few_links(tree)
+
+
+def loads_inline_challenge(tree: HtmlElement) -> bool:
+    """Whether an inline script loads a check's script: the page is the check,
+    however long its own words are."""
+    return any(
+        INLINE_CHALLENGE in (script.text or "") for script in tree.iter("script")
+    )
+
+
+def _few_links(tree: HtmlElement) -> bool:
     links = sum(1 for link in tree.iter("a") if link.get("href"))
-    return loads and links < CHALLENGE_LINKS
+    return links < CHALLENGE_LINKS
 
 
 def declared_article(tree: HtmlElement) -> bool:
