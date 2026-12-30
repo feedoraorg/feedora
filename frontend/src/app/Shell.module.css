@@ -6,15 +6,17 @@
    sidebar's 240 px and the 768 px a content area needs beside it; the
    breakpoint is also in useSidebar.ts. */
 
-/* The page draws behind a phone's status and navigation bars (index.html):
-   the panes end clear of them, and the padding shows the page's background. */
+/* The page draws behind a phone's status and navigation bars, and beside its
+   camera on its side (index.html): the panes end clear of them, and the
+   padding shows the page's background. */
 .shell {
 	display: grid;
 	grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
 	grid-template-rows: minmax(0, 1fr);
 	/* The demo build's banner takes a row above (demo/banner.module.css). */
 	block-size: var(--app-height, 100dvh);
-	padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+	padding: env(safe-area-inset-top) env(safe-area-inset-right)
+		env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 /* The player bar (features/player), while something plays: a row of its

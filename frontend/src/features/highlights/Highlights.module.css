@@ -23,7 +23,8 @@
 	inset-inline: 0;
 	inset-block-end: 0;
 	z-index: 2;
-	padding-block-end: env(safe-area-inset-bottom);
+	padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom)
+		env(safe-area-inset-left);
 	border-block-start: 1px solid var(--color-border);
 	background: var(--color-bg);
 }

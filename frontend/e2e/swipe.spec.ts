@@ -3,7 +3,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { ItemRow, Source } from "../src/lib/apiTypes";
 import { serveStatus } from "./status";
-import { drag } from "./touch";
+import { drag, pinch } from "./touch";
 
 const SOURCES: Source[] = [
 	{
@@ -172,6 +172,53 @@ test("a short swipe slides back and does nothing", async ({ page }) => {
 		.toBe("matrix(1, 0, 0, 1, 0, 0)");
 	expect(changes).toEqual([]);
 });
+
+for (const first of ["left", "right"] as const) {
+	test(`a pinch zooms and changes no article, the ${first} finger first`, async ({
+		page,
+	}) => {
+		const changes = await serveRows(page, [row(1), row(2), row(3)]);
+		await page.goto("/");
+		await pinch(page, rowLink(page, "Article 1"), 70, 330, first);
+		const scale = () => page.evaluate(() => visualViewport?.scale ?? 1);
+		expect(await scale()).toBeGreaterThan(1.5);
+		// Zoomed, a finger moves the page.
+		const left = () => page.evaluate(() => visualViewport?.offsetLeft ?? 0);
+		const before = await left();
+		await drag(page, rowLink(page, "Article 2"), first === "left" ? -120 : 120);
+		expect(await left()).not.toBe(before);
+		// Longer than the click React Aria makes after a touch.
+		await page.waitForTimeout(200);
+		await expect(page).toHaveURL("/");
+		expect(changes).toEqual([]);
+	});
+}
+
+for (const language of ["en", "ar"]) {
+	test(`the icon of a swipe shows where the row leaves (${language})`, async ({
+		page,
+	}) => {
+		await page.addInitScript((language) => {
+			Object.defineProperty(navigator, "languages", { value: [language] });
+		}, language);
+		await serveRows(page, [row(1)]);
+		await page.goto("/");
+		await expect(page.locator("html")).toHaveAttribute("lang", language);
+		const link = page.getByRole("link", { name: /Article 1/ });
+		const icon = link.locator("xpath=..").locator("svg:visible").first();
+		const width = page.viewportSize()?.width ?? 0;
+		const center = async () => {
+			const box = await icon.boundingBox();
+			return (box?.x ?? 0) + (box?.width ?? 0) / 2;
+		};
+		await drag(page, link, -150, 0, async () => {
+			expect(await center()).toBeGreaterThan(width - 100);
+		});
+		await drag(page, link, 150, 0, async () => {
+			expect(await center()).toBeLessThan(100);
+		});
+	});
+}
 
 test("scrolling the list swipes nothing, and a tap opens the row", async ({
 	page,

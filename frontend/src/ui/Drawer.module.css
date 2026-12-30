@@ -22,9 +22,10 @@
 	/* Above a phone's keyboard: Android shortens the page itself, and where
 	   only the visible area gets shorter (iOS) React Aria measures it. */
 	block-size: min(100%, var(--visual-viewport-height, 100%));
-	inline-size: min(18rem, 85vw);
+	inline-size: calc(min(18rem, 85vw) + var(--safe-start));
 	/* Its background runs behind a phone's system bars, its content not. */
 	padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+	padding-inline-start: var(--safe-start);
 	background: var(--color-bg-subtle);
 	box-shadow: var(--shadow-overlay);
 	outline: 1px solid transparent;
@@ -40,7 +41,8 @@
 
 .drawer[data-side="end"] {
 	inset-inline: auto 0;
-	inline-size: min(32rem, 100vw);
+	inline-size: min(32rem + var(--safe-end), 100vw);
+	padding-inline: 0 var(--safe-end);
 	background: var(--color-bg);
 	animation-name: slide-end;
 
@@ -69,18 +71,19 @@
 
 @keyframes slide {
 	from {
-		translate: -100%;
+		translate: calc(-100% * var(--forward));
 	}
 }
 
 @keyframes slide-end {
 	from {
-		translate: 100%;
+		translate: calc(100% * var(--forward));
 	}
 }
 
 @media (width < 768px) {
 	.drawer[data-side="end"] {
 		inline-size: 100vw;
+		padding-inline: var(--safe-start) var(--safe-end);
 	}
 }
