@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # Checks the image built as ghcr.io/feedoraorg/feedora:latest: its SQLite and
-# time zones, no setuid or setgid file, then a start with compose.yaml as it is,
-# with no variable set.
+# time zones, no setuid or setgid file, a database compacted in a read-only
+# container, then a start with compose.yaml as it is, with no variable set.
 set -euo pipefail
 
 docker run --rm ghcr.io/feedoraorg/feedora:latest python -c "
@@ -19,6 +19,17 @@ if [[ -n $privileged ]]; then
 	echo "$privileged" >&2
 	exit 1
 fi
+
+# SQLite's temporary files, as large as the database when it is compacted, go to
+# the data's disk: with the website's recommended settings, /tmp is in memory.
+docker run --rm --read-only --tmpfs /tmp:size=1m --volume /data ghcr.io/feedoraorg/feedora:latest python -c "
+import sqlite3
+db = sqlite3.connect('/data/check.db', isolation_level=None)
+db.execute('CREATE TABLE filler (data BLOB)')
+db.executemany('INSERT INTO filler VALUES (randomblob(1000000))', [()] * 30)
+db.execute('VACUUM')
+print('Compacted with a read-only root filesystem')
+"
 
 # The image compose.yaml names, which must not be pulled.
 docker tag ghcr.io/feedoraorg/feedora:latest "$(docker compose config --images)"

@@ -39,6 +39,8 @@ Feedora runs as one Docker container.
    docker compose up -d
    ```
 
+   If you added the recommended settings of the home page and a container doesn't start, with `operation not permitted`, Docker was probably installed as a snap on Ubuntu. Remove `security_opt` and its `no-new-privileges` line from each service, or install Docker from [its own packages](https://docs.docker.com/engine/install/ubuntu/). Then start again.
+
 3. Open Feedora.
 
    **On the machine that runs it**, open `http://localhost:7755` in Chrome, Edge or Firefox. With Safari, follow the table below instead.

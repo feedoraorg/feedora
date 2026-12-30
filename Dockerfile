@@ -48,7 +48,10 @@ RUN useradd --uid 1000 --user-group --no-create-home --shell /usr/sbin/nologin f
     && find / -xdev -type f -perm /6000 -exec chmod ug-s {} +
 COPY --from=backend /app/.venv /app/.venv
 # The bytecode is compiled at build time and the root filesystem is read-only.
+# SQLite's temporary files, as large as the database when it is compacted, go to
+# the data's disk: /tmp is in memory in a read-only container.
 ENV PATH=/app/.venv/bin:$PATH \
+    SQLITE_TMPDIR=/data \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 USER feedora
