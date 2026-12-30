@@ -183,8 +183,10 @@ def find_page(
     where = ["items_fts MATCH :match", *_filtered(filters)]
     if after:
         where.append(f"({key}, i.id) {beyond} (:key, :id)")
-    rows = db.execute(
-        f"SELECT {_COLUMNS}, {key}"
+    # The rows are read once the page is known: sorted with their text, every
+    # match's was read, a common word's on the whole archive.
+    found = db.execute(
+        f"SELECT i.id, {key}"
         f" FROM items_fts f JOIN items i ON i.id = f.rowid"
         f" LEFT JOIN item_state s ON s.item_id = i.id AND s.user_id = :user"
         f" WHERE {' AND '.join(where)}"
@@ -197,11 +199,11 @@ def find_page(
             "limit": PAGE_SIZE + 1,
         },
     ).fetchall()
-    page = rows[:PAGE_SIZE]
-    last = page[-1] if len(rows) > PAGE_SIZE else None
+    ids = [item_id for item_id, _ in found[:PAGE_SIZE]]
+    last = found[PAGE_SIZE - 1] if len(found) > PAGE_SIZE else None
     return SearchPage(
-        items=_rows(db, page, query, matched={row[0] for row in page}),
-        next_cursor=encode_key(last[-1], last[0]) if last else None,
+        items=_page_rows(db, user_id, query, ids, matched=set(ids)),
+        next_cursor=encode_key(last[1], last[0]) if last else None,
     )
 
 
@@ -232,7 +234,7 @@ async def fused_page(
     page = taken[:PAGE_SIZE]
     last = page[-1] if len(taken) > PAGE_SIZE else None
     items = await reads.run(
-        _fused_rows, user_id, query, [item_id for _, item_id in page], set(matched)
+        _page_rows, user_id, query, [item_id for _, item_id in page], set(matched)
     )
     return SearchPage(
         items=items,
@@ -283,7 +285,7 @@ def _candidates(
     return matched, allowed, None
 
 
-def _fused_rows(
+def _page_rows(
     db: sqlite3.Connection,
     user_id: int,
     query: Parsed,

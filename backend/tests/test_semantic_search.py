@@ -309,7 +309,7 @@ def test_a_fused_cursor_without_semantic_results_ends_the_list(
 
 def test_a_fused_page_reads_on_a_read_thread(run, app, asgi_get, monkeypatch):
     threads: list[tuple[str, str]] = []
-    for name in ("_candidates", "_fused_rows"):
+    for name in ("_candidates", "_page_rows"):
         original = getattr(search_module, name)
 
         def recorded(*args, original=original, name=name, **kwargs):
@@ -325,7 +325,7 @@ def test_a_fused_page_reads_on_a_read_thread(run, app, asgi_get, monkeypatch):
 
     expected, found = run(body)
     assert found == list(expected)
-    assert [name for name, _ in threads] == ["_candidates", "_fused_rows"]
+    assert [name for name, _ in threads] == ["_candidates", "_page_rows"]
     assert all(thread.startswith("read") for _, thread in threads)
 
 

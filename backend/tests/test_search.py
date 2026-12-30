@@ -9,7 +9,16 @@ import pytest
 from articles import NOW, add_item, add_source, hide, set_state, set_text
 
 from feedora.core.stored import stored_json
-from feedora.items.search import Term, fold, parse, readable, snippet
+from feedora.items.search import (
+    NO_FILTERS,
+    Order,
+    Term,
+    find_page,
+    fold,
+    parse,
+    readable,
+    snippet,
+)
 from feedora.items.texts import update_search_index
 
 
@@ -251,6 +260,25 @@ async def all_in_one(db, order):
         f" WHERE items_fts MATCH 'kernel' ORDER BY {key} {direction}, i.id {direction}"
     )
     return [item_id for (item_id,) in rows]
+
+
+@pytest.mark.parametrize("order", Order)
+def test_only_the_texts_of_the_page_are_read(run, order):
+    """Not those of every match, which sorting the whole rows reads."""
+
+    async def body(db, headers):
+        set_text(db, add_item(db, add_source(db), 1, title="Kernel"), "kernel")
+        query = parse("kernel")
+        assert query
+        statements: list[str] = []
+        db.set_trace_callback(statements.append)
+        page = find_page(db, 1, query, order, NO_FILTERS, None)
+        db.set_trace_callback(None)
+        assert len(page.items) == 1
+        [matches] = [sql for sql in statements if "MATCH" in sql]
+        assert "item_texts" not in matches
+
+    run(body)
 
 
 def test_a_cursor_of_the_other_order_is_refused(run, app, asgi_get):
