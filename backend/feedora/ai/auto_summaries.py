@@ -292,11 +292,24 @@ class AutoSummaryLoop:
         text = answer_text(answer)
         if not text:
             raise ProviderError("ai_bad_response", "The model wrote nothing.")
-        store_summary(db, usage, written, text)
+        if self._still_wanted(user_id, written):
+            store_summary(db, usage, written, text)
         if usage.unrecorded:
             # Not in the count of the daily limit: go on slowly.
             raise ExplainedError("The usage of a summary can't be recorded.")
         return True
+
+    def _still_wanted(self, user_id: int, written: Written) -> bool:
+        """Whether the summary written has none to take the place of: one the
+        user asked for meanwhile stays."""
+        if output_language(self._db, user_id).tag != written.language.tag:
+            return False
+        row = self._db.execute(
+            "SELECT 1 FROM summaries"
+            " WHERE item_id = ? AND kind = 'article' AND lang = ?",
+            (written.item_id, written.language.tag),
+        ).fetchone()
+        return row is None
 
     def _check(self, user_id: int, written: Written, setting: tuple) -> None:
         """Raises `_Stale` when the call, its turn come, is no longer due."""

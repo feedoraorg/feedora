@@ -381,6 +381,30 @@ def test_a_summary_no_longer_wanted_once_its_turn_comes_isnt_sent(run, app, chan
     assert run(body) == (sent, 0, sent)
 
 
+def test_a_summary_asked_for_meanwhile_stays(run, app):
+    async def body(db, headers):
+        answer = answering()
+
+        def handler(request):
+            # Stored while the automatic one is being written.
+            db.execute(
+                "INSERT INTO summaries (item_id, kind, lang, detail, text, model,"
+                " prompt_hash, shortened, created_at)"
+                " VALUES (1, 'article', 'en', 'long', 'Asked for', 'm', 'h', 0,"
+                " '2026-12-01T00:00:00Z')"
+            )
+            return answer(request)
+
+        loop = set_up(app, db, handler)
+        assert article(db, add_source(db), 1) == 1
+        await until_idle(loop)
+        stored = db.execute("SELECT text, detail FROM summaries").fetchall()
+        # Paid all the same.
+        return stored, summarized(db)
+
+    assert run(body) == ([("Asked for", "long")], [1])
+
+
 def test_a_call_that_cant_be_counted_makes_the_loop_wait(run, app):
     async def body(db, headers):
         requests = []
