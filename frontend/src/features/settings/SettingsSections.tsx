@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import type { Settings } from "../../lib/apiTypes";
-import { plural, t } from "../../lib/i18n";
+import { t } from "../../lib/i18n";
 import { applyLanguage } from "../../lib/language";
 import { Button, DownloadButton, LinkButton } from "../../ui/Button";
 import { WorksInDemo } from "../../ui/InDemo";
@@ -15,7 +15,6 @@ import { FilterRules } from "../filters/FilterRules";
 import { RecentlyHidden } from "../filters/RecentlyHidden";
 import { SaveToFeedora } from "../pages/Bookmarklet";
 import { ImportOpmlButton } from "../sources/OpmlImport";
-import { useSources } from "../sources/useSources";
 import { STATUS_KEY } from "../status/status";
 import { toastFailure } from "../status/toastFailure";
 import { useStatus } from "../status/useStatus";
@@ -44,13 +43,6 @@ import { SETTINGS_KEY, useSettings } from "./useSettings";
 
 type Change = Partial<Settings>;
 
-/** What the export holds, and how many sources it leaves out: a page read
-    with rules is no feed another reader could take. */
-function exportHelp(webPages: number): string {
-	const help = t("opml.exportHelp");
-	return webPages > 0 ? `${help} ${plural("opml.exportWeb", webPages)}` : help;
-}
-
 /** The settings of a section; `onSaved` runs as each change is saved. */
 export function SectionContent({
 	section,
@@ -63,8 +55,6 @@ export function SectionContent({
 	const onChange = (change: Change) => save.mutate(change);
 	const query = useSettings();
 	const status = useStatus().data;
-	const webPages =
-		useSources().data?.filter((source) => source.kind === "web").length ?? 0;
 
 	if (section === "account") return <AccountSection onSaved={onSaved} />;
 
@@ -210,7 +200,7 @@ export function SectionContent({
 					<Row label={t("opml.import")} help={t("opml.importHelp")}>
 						{() => <ImportOpmlButton />}
 					</Row>
-					<Row label={t("opml.export")} help={exportHelp(webPages)}>
+					<Row label={t("opml.export")} help={t("opml.exportHelp")}>
 						{() => (
 							<DownloadButton href="/api/opml">
 								{t("opml.export")}

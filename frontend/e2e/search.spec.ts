@@ -157,9 +157,9 @@ test("the filters and Newest narrow and order the results", async ({
 	await expect(results(page).getByRole("link")).toHaveCount(2);
 
 	// The list's Order menu, with search's two orders.
-	await page.getByRole("button", { name: "Order: Most relevant" }).click();
+	await page.getByRole("button", { name: "Order: Best match" }).click();
 	await expect(page.getByRole("menuitemradio")).toHaveText([
-		"Most relevant",
+		"Best match",
 		"Newest",
 	]);
 	await page.getByRole("menuitemradio", { name: "Newest" }).click();

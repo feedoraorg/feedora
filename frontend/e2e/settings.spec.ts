@@ -558,10 +558,12 @@ test("a shorter Keep article text asks first, with what goes", async ({
 		settings: { keep_text_days: 730 },
 	});
 	const asked: string[] = [];
+	const some = { articles: 1240, summaries: 35, translations: 3, chats: 1 };
+	const none = { articles: 0, summaries: 0, translations: 0, chats: 0 };
 	await page.route("/api/settings/text-removal?*", (route) => {
 		asked.push(new URL(route.request().url()).search);
 		return route.fulfill({
-			json: { articles: 1240, summaries: 35, translations: 3, chats: 1 },
+			json: asked.length === 1 ? some : none,
 		});
 	});
 	const keep = page.getByRole("button", { name: /Keep article text/ });
@@ -589,6 +591,9 @@ test("a shorter Keep article text asks first, with what goes", async ({
 
 	await keep.click();
 	await page.getByRole("option", { name: "6 months" }).click();
+	await expect(dialog).toHaveAccessibleDescription(
+		"No article loses its text tonight.",
+	);
 	await dialog.getByRole("button", { name: "Keep 6 months" }).click();
 	await expect(keep).toContainText("6 months");
 	await expect.poll(() => changes.at(-1)).toEqual({ keep_text_days: 182 });

@@ -6,7 +6,7 @@ import { openView } from "../../app/router";
 import { api } from "../../lib/api";
 import type { Source } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";
-import { t } from "../../lib/i18n";
+import { sentences, t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions } from "../../ui/Dialog";
 import { IconButton } from "../../ui/IconButton";
@@ -24,11 +24,17 @@ export type SearchActionsProps = {
 	q: string;
 	/** The source filter, kept with the words. */
 	source: Pick<Source, "id" | "title" | "kind" | "custom_title"> | null;
+	/** Whether a filter is set that a saved search doesn't keep. */
+	hasOtherFilters: boolean;
 };
 
 /** The search header's ⋯ menu, as a list's (product §5): Save search, which
     names the words and source filter, then opens the new view. */
-export function SearchActions({ q, source }: SearchActionsProps) {
+export function SearchActions({
+	q,
+	source,
+	hasOtherFilters,
+}: SearchActionsProps) {
 	const more = useRef<HTMLButtonElement>(null);
 	const [isSaving, setSaving] = useState(false);
 	return (
@@ -47,7 +53,14 @@ export function SearchActions({ q, source }: SearchActionsProps) {
 				isOpen={isSaving}
 				onOpenChange={setSaving}
 			>
-				{(close) => <SaveSearchForm q={q} source={source} onClose={close} />}
+				{(close) => (
+					<SaveSearchForm
+						q={q}
+						source={source}
+						hasOtherFilters={hasOtherFilters}
+						onClose={close}
+					/>
+				)}
 			</Dialog>
 		</>
 	);
@@ -56,6 +69,7 @@ export function SearchActions({ q, source }: SearchActionsProps) {
 function SaveSearchForm({
 	q,
 	source,
+	hasOtherFilters,
 	onClose,
 }: SearchActionsProps & { onClose: () => void }) {
 	const queryClient = useQueryClient();
@@ -83,11 +97,12 @@ function SaveSearchForm({
 		<form onSubmit={submit}>
 			<TextField
 				label={t("saveSearch.name")}
-				description={
+				description={sentences(
 					source
 						? t("saveSearch.helpSource", { source: sourceName(source) })
-						: t("saveSearch.help")
-				}
+						: t("saveSearch.help"),
+					hasOtherFilters && t("saveSearch.filters"),
+				)}
 				value={name}
 				onChange={setName}
 				maxLength={MAX_NAME}

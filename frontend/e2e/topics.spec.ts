@@ -668,7 +668,7 @@ test("without the model, the preview says so and the topic still saves", async (
 	const dialog = page.getByRole("dialog", { name: "New topic" });
 	await dialog.getByRole("textbox", { name: "Name" }).fill("Climate");
 	await expect(dialog.getByRole("region", { name: "Preview" })).toContainText(
-		"The preview needs the embedding model, which isn't ready yet.",
+		"The preview needs the local AI model, which isn't ready yet.",
 	);
 	await dialog.getByRole("button", { name: "Save" }).click();
 	await expect(page).toHaveURL("/topic/7");

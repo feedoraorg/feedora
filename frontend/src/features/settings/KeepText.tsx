@@ -53,7 +53,8 @@ function Confirm({ days, ...actions }: ShorterPeriod<KeepTextDays>) {
 			{...actions}
 		>
 			<DialogQuestion isLive>
-				{data &&
+				{data?.articles === 0 && t("keepText.none")}
+				{!!data?.articles &&
 					t("keepText.text", {
 						articles: counted("keepText.articles", data.articles),
 						summaries: counted("keepText.summaries", data.summaries),

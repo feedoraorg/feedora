@@ -53,7 +53,7 @@ export type SearchPaneProps = {
 	className?: string;
 };
 
-/** The search view: the Order menu (Most relevant, Newest), ⋯, the filters and the results with
+/** The search view: the Order menu (Best match, Newest), ⋯, the filters and the results with
     their snippets. The filters stay while the words change. */
 export function SearchPane({
 	route,
@@ -99,6 +99,9 @@ export function SearchPane({
 					<SearchActions
 						q={q}
 						source={sources?.find((s) => s.id === filters.source) ?? null}
+						hasOtherFilters={
+							filters.starred || filters.date !== NO_FILTERS.date
+						}
 					/>
 				</>,
 			)}

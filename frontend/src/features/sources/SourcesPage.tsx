@@ -13,7 +13,7 @@ import { useBackFocus } from "../../app/backFocus";
 import { type ReaderPhase, useKept } from "../../app/readerPhase";
 import { openView, routeUrl } from "../../app/router";
 import type { Category, Source } from "../../lib/apiTypes";
-import { plural, t } from "../../lib/i18n";
+import { t } from "../../lib/i18n";
 import { ShortcutsOff } from "../../lib/shortcuts";
 import { timeSince } from "../../lib/time";
 import { DownloadButton } from "../../ui/Button";
@@ -222,6 +222,7 @@ function SourceList({
 						<ImportOpmlButton />
 						<DownloadButton href="/api/opml">{t("opml.export")}</DownloadButton>
 					</DisabledInDemo>
+					<p>{t("opml.exportHelp")}</p>
 				</div>
 			)}
 			{backToTop}
@@ -271,6 +272,7 @@ const SourceRow = memo(function SourceRow({
 }: Pick<Entry, "source" | "state" | "fetched" | "asBrowser"> & {
 	isOpen: boolean;
 }) {
+	const { locale } = useLocale();
 	// What needs a look stands out.
 	const tags: { label: string; isBad?: boolean }[] = [];
 	if (state)
@@ -293,7 +295,10 @@ const SourceRow = memo(function SourceRow({
 				<span className={`${list.meta} ${list.wrapping}`}>
 					{[
 						fetched && t("sources.fetched", { time: fetched }),
-						source.unread > 0 && plural("list.new", source.unread),
+						source.unread > 0 &&
+							t("sources.unread", {
+								count: source.unread.toLocaleString(locale),
+							}),
 					]
 						.filter(Boolean)
 						.join(" · ")}

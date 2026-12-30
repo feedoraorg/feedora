@@ -452,7 +452,7 @@ async function fakeTranslator(page: Page, held?: string, isChosen = true) {
 	);
 }
 
-test("Translate on this device downloads the pair, then the server stores what the device wrote", async ({
+test("The browser's translator downloads the pair, then the server stores what the device wrote", async ({
 	page,
 }) => {
 	await fakeTranslator(page);

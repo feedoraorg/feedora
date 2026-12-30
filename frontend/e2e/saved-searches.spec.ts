@@ -153,6 +153,7 @@ test("Save search names the words and source, then opens the view", async ({
 	const name = dialog.getByRole("textbox", { name: "Name" });
 	await expect(name).toHaveValue("linux");
 	await expect(dialog).toContainText("the articles of LWN.net");
+	await expect(dialog).not.toContainText("aren't kept");
 	await expectAccessibleInBothSchemes(page, { screenshot: "save" });
 
 	await name.fill("Kernel");
@@ -160,6 +161,21 @@ test("Save search names the words and source, then opens the view", async ({
 	await expect(page).toHaveURL("/saved/5");
 	expect(posts).toEqual([{ name: "Kernel", query: "linux", source_id: 2 }]);
 	await expect(page.getByRole("heading", { name: "Kernel" })).toBeVisible();
+});
+
+test("Save search says which filters aren't kept", async ({ page }) => {
+	await serveSaved(page, []);
+	await page.route(
+		(url) => url.pathname === "/api/search",
+		(route) => route.fulfill({ json: { items: [], next_cursor: null } }),
+	);
+	await page.goto("/search?q=linux");
+	await page.getByRole("switch", { name: "Starred only" }).press("Space");
+	await page.getByRole("button", { name: "List actions" }).click();
+	await page.getByRole("menuitem", { name: "Save search" }).click();
+	await expect(page.getByRole("dialog", { name: "Save search" })).toContainText(
+		"The date and Starred only filters aren't kept.",
+	);
 });
 
 test("Save search waits for words to search", async ({ page }) => {

@@ -99,7 +99,7 @@ export function hasDeviceTranslator(): boolean {
 
 const ON_DEVICE_KEY = "feedora.translateOnDevice";
 
-/** Translate on this device: off unless chosen, on this device. */
+/** Prefer this browser's translator: off unless chosen, on this device. */
 export function useDeviceTranslation() {
 	return useStoredChoice(ON_DEVICE_KEY, "1");
 }

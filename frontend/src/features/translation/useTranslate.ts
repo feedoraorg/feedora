@@ -35,7 +35,7 @@ export type Target = { language: OutputLanguage | null; tag: string };
     `chosen` is the translation shown: a tag, `null` for the original, or
     undefined for the newest.
 
-    With Translate on this device, or without a Text generation model, the
+    With Prefer this browser's translator, or without a Text generation model, the
     browser's own translator goes first
     (`device`: its step) and the server checks and stores what it wrote;
     the provider translates when it can't. `run` streams meanwhile, so the

@@ -114,7 +114,10 @@ test("the Sources page groups the sources by category, with what needs a look", 
 		"Saved pages",
 	]);
 	const ars = sources.getByRole("link", { name: /Ars Technica/ });
-	await expect(ars).toContainText("Fetched 8 min. ago · 16 new");
+	await expect(ars).toContainText("Fetched 8 min. ago · 16 unread");
+	await expect(sources).toContainText(
+		"Downloads your feeds and their categories",
+	);
 	await expect(ars).toHaveAttribute("href", "/sources/1");
 	const go = sources.getByRole("link", { name: /Go Blog/ });
 	await expect(go).toContainText("Fetched 3 days ago");
