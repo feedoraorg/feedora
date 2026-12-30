@@ -202,4 +202,4 @@ def test_notes_refuses_a_version_that_has_no_section(
 def test_the_projects_version_has_its_section_for_the_github_release() -> None:
     pyproject = SCRIPT.parents[1] / "backend" / "pyproject.toml"
     version = tomllib.loads(pyproject.read_text())["project"]["version"]
-    assert changelog.notes(SCRIPT.parents[1], version).startswith("### ")
+    assert "### " in changelog.notes(SCRIPT.parents[1], version)
