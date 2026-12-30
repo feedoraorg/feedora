@@ -53,7 +53,7 @@ from feedora.core.http import Fetcher
 from feedora.core.jobs import Pass, Runner
 from feedora.core.limits import MAX_BODY_BYTES
 from feedora.core.logging import setup_logging
-from feedora.core.secrets import SecretError, start_secrets
+from feedora.core.secrets import SecretError, load_secret, start_secrets
 from feedora.digests import routes as digests
 from feedora.digests.jobs import DigestJobs
 from feedora.embeddings.loop import (
@@ -258,6 +258,14 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     state, config = app.state, app.state.config
     # The System page's "Running since".
     state.started_at = datetime.now(UTC)
+    # Before the database, which an upgrade changes for good.
+    try:
+        secret = load_secret(config)
+    except SecretError as e:
+        log.critical(
+            "Secret key not usable, Feedora stops", extra={"fields": {"error": e}}
+        )
+        raise
     try:
         state.db = start_database(config.data_dir)
     except DatabaseError as e:
@@ -266,14 +274,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         )
         raise
     fill_source_keys(state.db.writer)
-    try:
-        state.secrets = start_secrets(state.db.writer, config)
-    except SecretError as e:
-        log.critical(
-            "Secret key not usable, Feedora stops", extra={"fields": {"error": e}}
-        )
-        state.db.close()
-        raise
+    state.secrets = start_secrets(state.db.writer, secret)
     update_search_index(state.db.writer)
     prompts.load()
     discovery_routes.interrupt(state.db.writer)

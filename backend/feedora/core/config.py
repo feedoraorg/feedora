@@ -14,6 +14,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+import httpx2
+
 from feedora.core.http import DEFAULT_FALLBACK_USER_AGENT
 from feedora.embeddings.model import ModelError, check_folder
 
@@ -91,12 +93,24 @@ def _check_proxies(env: Mapping[str, str]) -> None:
     if "*" in (host.strip() for host in value("NO_PROXY").split(",")):
         return
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
-        scheme, separator, _ = value(name).partition("://")
+        address = value(name)
+        scheme, separator, _ = address.partition("://")
         if separator and scheme.lower() not in DEFAULT_PORTS:
             raise ConfigError(
                 f"{name} must be an http:// or https:// address:"
                 f" Feedora can't use a {scheme} proxy"
             )
+        if address:
+            # Read as the client does, which would otherwise fail only once the
+            # database is upgraded.
+            try:
+                url = httpx2.URL(address if separator else f"http://{address}")
+            except httpx2.InvalidURL:
+                url = None
+            if url is None or not url.host:
+                raise ConfigError(
+                    f"{name} must be an address such as http://proxy.example.com:3128"
+                )
 
 
 def _switch(env: Mapping[str, str], name: str) -> bool:

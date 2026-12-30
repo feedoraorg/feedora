@@ -17,6 +17,8 @@ Each file runs inside a transaction, so it cannot hold BEGIN, COMMIT or VACUUM.
 
 import asyncio
 import logging
+import math
+import os
 import queue
 import re
 import shutil
@@ -142,7 +144,13 @@ class Database:
 
 def start_database(data_dir: Path) -> Database:
     """Open the database and bring its schema up to date."""
-    db = open_database(data_dir)
+    try:
+        db = open_database(data_dir)
+    except (sqlite3.Error, OSError) as e:
+        raise DatabaseError(
+            f"{data_dir / FILE_NAME} can't be opened: {e}. Feedora runs as user"
+            f" {os.getuid()}, which needs to write to this file and its folder"
+        ) from e
     try:
         migrate(db.writer, data_dir / BACKUPS_DIR_NAME)
     except BaseException:
@@ -413,13 +421,17 @@ def _check_space(connection: sqlite3.Connection, backups_dir: Path) -> None:
     free = shutil.disk_usage(backups_dir).free
     if free < needed:
         raise DatabaseError(
-            f"The copy before migrating needs {_gigabytes(needed)} free in"
-            f" {backups_dir}, which has {_gigabytes(free)}"
+            f"The copy before migrating needs {_size(needed, math.ceil)} free in"
+            f" {backups_dir}, which has {_size(free, math.floor)}"
         )
 
 
-def _gigabytes(count: int) -> str:
-    return f"{count / 1e9:.1f} GB"
+def _size(count: int, rounded: Callable[[float], int]) -> str:
+    """In MB under 1 GB. The need is rounded up and the free space down, so that
+    a refusal never shows the same size twice."""
+    if count < 1e9:
+        return f"{rounded(count / 1e6)} MB"
+    return f"{rounded(count / 1e8) / 10:.1f} GB"
 
 
 def _discard(partial: Path) -> None:

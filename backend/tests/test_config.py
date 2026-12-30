@@ -189,6 +189,15 @@ def test_a_proxy_of_another_kind_is_named_without_its_address(name, scheme):
 
 
 @pytest.mark.parametrize(
+    "address", ["http://user:pw@proxy.example.com:bad", "user:pw@[::1", "http://"]
+)
+def test_a_proxy_address_the_client_cant_read_stops_startup(address):
+    with pytest.raises(ConfigError, match="HTTPS_PROXY must be an address") as refused:
+        load_config({**PUBLIC_URL, "HTTPS_PROXY": address})
+    assert "pw" not in str(refused.value)
+
+
+@pytest.mark.parametrize(
     "env",
     [
         {"HTTPS_PROXY": "http://proxy.example.com:3128"},

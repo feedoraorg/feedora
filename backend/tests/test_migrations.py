@@ -11,7 +11,7 @@ import pytest
 from articles import add_item, add_source
 
 from feedora.app import create_app
-from feedora.core.config import load_config
+from feedora.core.config import ConfigError, load_config
 from feedora.core.db import (
     MIGRATIONS_DIR,
     DatabaseError,
@@ -19,6 +19,7 @@ from feedora.core.db import (
     open_database,
     start_database,
 )
+from feedora.core.secrets import SecretError
 from feedora.pages.saving import KIND as PAGES_KIND
 from feedora.sources.registry import BY_NAME
 
@@ -206,6 +207,46 @@ def test_startup_stops_with_one_clear_line_and_closes_the_database(tmp_path, cap
     assert "newer than this Feedora" in str(record.fields["error"])
     # Closed: the WAL was folded back into the database file.
     assert not (tmp_path / "feedora.db-wal").exists()
+
+
+def test_a_database_that_cant_be_opened_stops_with_one_clear_line(tmp_path):
+    (tmp_path / "feedora.db").mkdir()
+    with pytest.raises(
+        DatabaseError, match=r"feedora\.db can't be opened: .*runs as user \d+"
+    ):
+        start_database(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "stopped_by",
+    [{"HTTPS_PROXY": "http://proxy.example.com:bad"}, {"secret.key": "short"}],
+)
+def test_a_start_that_cant_work_leaves_the_database_as_it_was(tmp_path, stopped_by):
+    # At the version of the first file: later ones are pending.
+    first = min(int(path.name[:4]) for path in MIGRATIONS_DIR.glob("*.sql"))
+    folder = tmp_path / "first"
+    folder.mkdir()
+    [schema] = MIGRATIONS_DIR.glob(f"{first:04d}_*.sql")
+    shutil.copy(schema, folder)
+    data = tmp_path / "data"
+    old = open_database(data)
+    migrate(old.writer, data / "backups", folder)
+    old.close()
+    if content := stopped_by.pop("secret.key", None):
+        (data / "secret.key").write_text(content)
+
+    async def run():
+        app = create_app(load_config({"FEEDORA_DATA_DIR": str(data), **stopped_by}))
+        async with app.router.lifespan_context(app):
+            pass
+
+    with pytest.raises((ConfigError, SecretError)):
+        asyncio.run(run())
+
+    db = sqlite3.connect(data / "feedora.db")
+    assert version(db) == first
+    db.close()
+    assert not (data / "backups").exists()
 
 
 class TestAccountsSchema:
@@ -432,8 +473,8 @@ def test_a_copy_without_room_is_refused_before_it_starts(
 
     with pytest.raises(
         DatabaseError,
-        match=r"The copy before migrating needs 0\.1 GB free in .*backups,"
-        r" which has 0\.1 GB",
+        match=r"The copy before migrating needs 68 MB free in .*backups,"
+        r" which has 67 MB",
     ):
         migrate(db.writer, backups, migrations)
 

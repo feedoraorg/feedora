@@ -53,8 +53,8 @@ def issue_setup_code(db: Database, public_url: str | None) -> SetupCode | None:
         "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_GROUP_LENGTH))
         for _ in range(CODE_GROUPS)
     )
-    # A warning, so that it shows at every log level but ERROR and CRITICAL. It
-    # stays out of the recent problems: they keep no secret.
+    # `stdout_only`: it shows at every log level, and stays out of the recent
+    # problems, which keep no secret.
     log.warning(
         "No account yet: open Feedora and create it with this one-time setup code",
         extra={

@@ -142,6 +142,17 @@ def test_stdout_only_records_are_not_kept():
     assert handler.problems() == []
 
 
+@pytest.mark.parametrize("level", ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
+def test_the_setup_code_shows_at_every_log_level(level, capsys):
+    setup_logging(logging.getLevelNamesMapping()[level])
+    log = logging.getLogger("feedora.auth.setup")
+    log.warning("No account yet", extra={"stdout_only": True})
+    log.warning("Another warning")
+    out = capsys.readouterr().out
+    assert "No account yet" in out
+    assert ("Another warning" in out) == (level not in ("ERROR", "CRITICAL"))
+
+
 def test_page_readers_problems_are_not_kept():
     handler = RecentProblems()
     record = make_record("parsed tree length: 1, wrong data type", {})

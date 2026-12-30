@@ -74,9 +74,13 @@ def load_secret(config: Config) -> bytes:
     path = config.data_dir / SECRET_FILE_NAME
     if not path.exists():
         try:
+            path.parent.mkdir(parents=True, exist_ok=True)
             created = _generate(path)
         except OSError as e:
-            raise SecretError(f"{path} can't be written: {e}") from e
+            raise SecretError(
+                f"{path} can't be written: {e}. Feedora runs as user {os.getuid()},"
+                " which needs to write to this folder"
+            ) from e
         if created:
             log.info(
                 "Generated the secret key; its content can move into"
@@ -94,7 +98,9 @@ def load_secret(config: Config) -> bytes:
         # Never its content: the message goes to the log.
         raise SecretError(
             f"{path} must hold at least {SECRET_MIN_LENGTH} characters, "
-            f"it holds {len(secret)}; delete it to generate a new one"
+            f"it holds {len(secret)}; put your copy of it back, or delete it to"
+            " start with a new one and enter each AI provider's key and mail"
+            " folder's address again"
         )
     return secret.encode()
 
@@ -120,12 +126,13 @@ def _generate(path: Path) -> bool:
 
 
 def start_secrets(
-    db: sqlite3.Connection, config: Config, now: datetime | None = None
+    db: sqlite3.Connection, secret: bytes, now: datetime | None = None
 ) -> Secrets:
-    """Load the secret and check it against the stored check value, on the writer
-    connection. A changed secret is logged once, flagged for the System page and
-    the providers, and the check value rewritten with the new secret."""
-    secrets = Secrets(load_secret(config))
+    """Check the secret against the stored check value, on the writer connection.
+    The check value is rewritten with a changed secret; if something stored can't
+    be read with it, that is logged once and flagged for the System page and the
+    providers."""
+    secrets = Secrets(secret)
     check = stored_json(db, CHECK_KEY)
     if check is not None and _decrypts(secrets, check):
         # A change found at an earlier start, whose keys may all be readable now.
@@ -134,11 +141,14 @@ def start_secrets(
         return secrets
     with transaction(db):
         if check is not None:
-            log.warning(
-                "Secret key changed: enter each AI provider's key and each mail"
-                " folder's address again"
-            )
             store(db, CHANGED_KEY, db_time(now or datetime.now(UTC)))
+            # All of it may be readable: the first secret was put back.
+            clear_secret_change(db, secrets)
+            if secret_changed_at(db):
+                log.warning(
+                    "Secret key changed: put the earlier one back, or enter each AI"
+                    " provider's key and each mail folder's address again"
+                )
         store(db, CHECK_KEY, secrets.encrypt(CHECK_VALUE).decode())
     return secrets
 

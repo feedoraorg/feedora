@@ -465,14 +465,12 @@ def test_at_startup_a_failing_key_keeps_the_notice(tmp_path, sign_in):
     assert started(create_app(env(tmp_path)), lambda app: {}, read) is not None
 
 
-def test_a_secret_changed_at_this_start_keeps_the_notice_without_keys(tmp_path):
+def test_a_changed_secret_without_stored_keys_gives_no_notice(tmp_path):
     async def read(db, headers):
         return changed_at(db)
 
     started(create_app(env(tmp_path)), lambda app: {}, read)
     other = "another secret of at least 32 chars"
-    # Shown once even with no stored key; it goes at the next start.
-    assert started(create_app(env(tmp_path, other)), lambda app: {}, read) is not None
     assert started(create_app(env(tmp_path, other)), lambda app: {}, read) is None
 
 

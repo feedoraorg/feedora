@@ -3,8 +3,9 @@
 """Log lines on stdout: `<UTC ISO time> <LEVEL> <module> <message> key=value…`.
 
 Fields are passed as `log.info("Fetched", extra={"fields": {"source": 3}})`.
-The last WARNING+ records are also kept in memory for the System page, except
-those logged with `extra={"stdout_only": True}`, such as the setup code.
+The last WARNING+ records are also kept in memory for the System page. One
+logged with `extra={"stdout_only": True}`, the setup code, isn't kept, and
+shows on stdout at every log level.
 """
 
 import logging
@@ -87,6 +88,19 @@ class _RequestLog(logging.Filter):
 
 _request_log = _RequestLog()
 
+
+class _Level(logging.Filter):
+    """The log level on stdout, and the `stdout_only` records whatever it is:
+    without the setup code, no account can be created."""
+
+    def __init__(self, level: int) -> None:
+        super().__init__()
+        self._level = level
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return record.levelno >= self._level or getattr(record, "stdout_only", False)
+
+
 RECENT_PROBLEMS = 500
 # The libraries that read article pages, whose warnings and errors are about a
 # page, such as "not valid HTML", and name none: they go to stdout only.
@@ -154,7 +168,7 @@ def setup_logging(level: int) -> None:
     logging.getLogger("httpx2").addFilter(_request_log)
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(LineFormatter())
-    handler.setLevel(level)
+    handler.addFilter(_Level(level))
     root = logging.getLogger()
     root.handlers[:] = [handler, recent_problems]
     root.setLevel(min(level, logging.WARNING))

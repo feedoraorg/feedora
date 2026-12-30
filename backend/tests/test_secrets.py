@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from feedora.app import create_app
 from feedora.core.config import load_config
-from feedora.core.db import start_database, transaction
+from feedora.core.db import start_database
 from feedora.core.secrets import (
     HKDF_INFO,
     SECRET_FILE_NAME,
@@ -47,9 +47,19 @@ def stored(db, key):
 def start(tmp_path, secret: str | None = None) -> Secrets:
     db = start_database(tmp_path)
     try:
-        return start_secrets(db.writer, config(tmp_path, secret))
+        return start_secrets(db.writer, load_secret(config(tmp_path, secret)))
     finally:
         db.close()
+
+
+def add_provider(tmp_path, secrets: Secrets):
+    """A provider whose key these secrets encrypt."""
+    db = start_database(tmp_path)
+    db.writer.execute(
+        "INSERT INTO providers (name, base_url, api_key_enc) VALUES ('A', 'a', ?)",
+        (secrets.encrypt("sk-old-key"),),
+    )
+    db.close()
 
 
 def test_the_secret_file_is_generated_once_then_reused(tmp_path):
@@ -119,20 +129,13 @@ def test_the_same_secret_keeps_the_check_value(tmp_path):
 
 
 def test_a_changed_secret_is_detected_once(tmp_path, caplog):
-    old = start(tmp_path)
-    db = start_database(tmp_path)
-    with transaction(db.writer):
-        db.writer.execute(
-            "INSERT INTO providers (name, base_url, api_key_enc) VALUES ('A', 'a', ?)",
-            (old.encrypt("sk-old-key"),),
-        )
-    db.close()
+    add_provider(tmp_path, start(tmp_path))
     caplog.set_level(logging.INFO)
     new = start(tmp_path, ENV_SECRET)
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert [r.getMessage() for r in warnings] == [
-        "Secret key changed: enter each AI provider's key and each mail"
-        " folder's address again"
+        "Secret key changed: put the earlier one back, or enter each AI"
+        " provider's key and each mail folder's address again"
     ]
     db = start_database(tmp_path)
     try:
@@ -152,6 +155,27 @@ def test_a_changed_secret_is_detected_once(tmp_path, caplog):
         assert stored(db.writer, "secret_changed_at") == changed_at
     finally:
         db.close()
+
+
+def test_the_first_secret_put_back_reads_everything_at_once(tmp_path, caplog):
+    add_provider(tmp_path, start(tmp_path))
+    start(tmp_path, ENV_SECRET)
+    caplog.clear()
+
+    start(tmp_path)
+
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+    db = start_database(tmp_path)
+    try:
+        assert stored(db.writer, "secret_changed_at") is None
+    finally:
+        db.close()
+
+
+def test_a_changed_secret_with_nothing_stored_is_no_news(tmp_path, caplog):
+    start(tmp_path)
+    start(tmp_path, ENV_SECRET)
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
 
 def test_the_secret_never_reaches_a_log_line(tmp_path, caplog):
@@ -183,7 +207,7 @@ def test_the_app_starts_with_its_secrets(tmp_path):
 
 @pytest.mark.parametrize("changed", [False, True])
 def test_status_tells_when_the_secret_changed(tmp_path, asgi_get, sign_in, changed):
-    start(tmp_path)
+    add_provider(tmp_path, start(tmp_path))
     app = create_app(config(tmp_path, ENV_SECRET if changed else None))
 
     async def status():
@@ -235,8 +259,11 @@ def test_the_file_content_moved_into_the_variable_keeps_the_key(tmp_path, caplog
     assert not caplog.records
 
 
-def test_a_damaged_check_value_counts_as_a_changed_secret(tmp_path):
-    start(tmp_path)
+@pytest.mark.parametrize("readable", [True, False])
+def test_a_damaged_check_value_is_replaced(tmp_path, readable):
+    """What is stored tells whether the secret changed."""
+    secrets = start(tmp_path)
+    add_provider(tmp_path, secrets if readable else Secrets(ENV_SECRET.encode()))
     db = start_database(tmp_path)
     db.writer.execute(
         "UPDATE settings SET value_json = '\"damaged\"' WHERE key = 'secret_check'"
@@ -245,7 +272,8 @@ def test_a_damaged_check_value_counts_as_a_changed_secret(tmp_path):
     start(tmp_path)
     db = start_database(tmp_path)
     try:
-        assert stored(db.writer, "secret_changed_at")
+        assert secrets.decrypt(stored(db.writer, "secret_check").encode())
+        assert (stored(db.writer, "secret_changed_at") is None) == readable
     finally:
         db.close()
 
