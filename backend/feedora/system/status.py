@@ -107,7 +107,9 @@ async def status(
 ) -> Status:
     after = decode_key(since, "since") if since else None
     # The counts grow with the archive: on a read thread.
-    read = await request.app.state.db.reads.run(_read, session.user_id, after, view, id)
+    read = await request.app.state.db.reads.run_archive(
+        _read, session.user_id, after, view, id
+    )
     (
         unread,
         starred,

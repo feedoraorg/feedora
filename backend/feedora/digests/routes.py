@@ -9,11 +9,13 @@ import json
 import re
 import sqlite3
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.datastructures import State
 
 from feedora.ai.client import Usage
 from feedora.ai.language import output_language
@@ -29,7 +31,7 @@ from feedora.auth.sessions import SignedIn
 from feedora.core.db import db_time, transaction
 from feedora.core.ids import RowId
 from feedora.core.problems import Problem
-from feedora.core.settings import summary_detail
+from feedora.core.settings import Detail, summary_detail
 from feedora.core.sse import EventStream, event_route
 from feedora.digests.jobs import Choice, DigestJobs
 from feedora.digests.selection import Selection, select
@@ -38,7 +40,6 @@ from feedora.digests.themes import (
     story_themes,
 )
 from feedora.digests.writing import DigestPlan, plan, write
-from feedora.embeddings.state import Embeddings
 from feedora.items.listing import (
     ROW_COLUMNS,
     ItemRow,
@@ -175,8 +176,8 @@ async def estimate_digest(
     db = state.db.reader
     _, setting = read_target(db, state.secrets, DIGEST_SECTIONS.model)
     language = output_language(db, session.user_id)
-    found, digest = _prepared(
-        db, state.embeddings, session.user_id, view, id, setting, language
+    covered, digest = await _prepared(
+        state, session.user_id, view, id, setting, language
     )
     if digest is None:
         return Estimate(
@@ -190,10 +191,10 @@ async def estimate_digest(
         )
     whole = _estimated(db, setting, digest)
     return Estimate(
-        articles=found.articles,
-        stories=found.found,
+        articles=covered.found.articles,
+        stories=covered.found.found,
         headlines=digest.briefs,
-        left_out=found.found - len(digest.covered),
+        left_out=covered.found.found - len(digest.covered),
         tokens=whole.tokens,
         cost=whole.cost,
         asks=asks(sized(setting, digest.tokens)),
@@ -217,10 +218,8 @@ async def write_digest(
     db = state.db.writer
     target, setting = read_target(db, state.secrets, DIGEST_SECTIONS.model)
     language = output_language(db, session.user_id)
-    # Picks made or made again from now on stay for the next digest.
-    picks = _picks(db, session.user_id) if asked.view == "picked" else {}
-    _, digest = _prepared(
-        db, state.embeddings, session.user_id, asked.view, asked.id, setting, language
+    covered, digest = await _prepared(
+        state, session.user_id, asked.view, asked.id, setting, language
     )
     if digest is None:
         what = "picked" if asked.view == "picked" else "unread"
@@ -233,7 +232,15 @@ async def write_digest(
         usage: Usage, text: str, whole: bool, named: Mapping[int, str]
     ) -> DigestDone:
         stored = _store(
-            db, session.user_id, asked, language, digest, usage, text, picks, named
+            db,
+            session.user_id,
+            asked,
+            language,
+            digest,
+            usage,
+            text,
+            covered.picks,
+            named,
         )
         if whole:
             learn(db, setting, OUTPUT_TASK, digest.words, usage)
@@ -378,36 +385,61 @@ def _estimated(
     return Confirm(tokens=size.tokens + answer.tokens, cost=cost)
 
 
-def _prepared(
-    db: sqlite3.Connection,
-    embeddings: Embeddings,
+@dataclass(frozen=True)
+class _Covered:
+    """What a digest covers, as read at one moment."""
+
+    found: Selection
+    # The articles picked, for a digest of Picked: a pick made or made again
+    # since stays for the next digest.
+    picks: dict[int, str]
+    # The scope's name and the summaries' detail level.
+    name: str
+    detail: Detail
+
+
+def _covered(
+    db: sqlite3.Connection, user_id: int, view: DigestView, view_id: int | None
+) -> _Covered:
+    """Read on a read thread: the selection sorts every unread article."""
+    scope = check_view(db, user_id, View(view), view_id)
+    return _Covered(
+        found=select(db, user_id, View(view), scope),
+        picks=_picks(db, user_id) if view == "picked" else {},
+        name=scope_name(db, view, view_id),
+        detail=summary_detail(db),
+    )
+
+
+async def _prepared(
+    state: State,
     user_id: int,
     view: DigestView,
     view_id: int | None,
     setting: ModelSetting,
     language: Language,
-) -> tuple[Selection, DigestPlan | None]:
-    """The selection and its calls, at the current detail level, none when it
-    found nothing: the best 100 stories, grouped into themes when they make
-    at least 2 (architecture §12, Themes). A scope that doesn't exist
+) -> tuple[_Covered, DigestPlan | None]:
+    """What the digest covers and its calls, at the current detail level, none
+    when it found nothing: the best 100 stories, grouped into themes when they
+    make at least 2 (architecture §12, Themes). A scope that doesn't exist
     is a 404, an id given or missing wrongly a 422; too small a limit for one
     story: LimitTooSmall, a 409."""
-    scope = check_view(db, user_id, View(view), view_id)
-    name = scope_name(db, view, view_id)
-    detail = summary_detail(db)
-    found = select(db, user_id, View(view), scope)
-    if not found.stories:
-        return found, None
-    grouping = story_themes(db, user_id, embeddings, [s.item_id for s in found.stories])
+    covered = await state.db.reads.run_archive(_covered, user_id, view, view_id)
+    stories = covered.found.stories
+    if not stories:
+        return covered, None
+    grouping = story_themes(
+        state.db.reader, user_id, state.embeddings, [s.item_id for s in stories]
+    )
     digest = plan(
-        found.stories,
+        stories,
         grouping=grouping,
         scope=view,
-        name=name,
-        detail=detail,
+        name=covered.name,
+        detail=covered.detail,
         **setting.prompt_options(language),
     )
-    return found, digest
+    return covered, digest
 
 
 def _episodes(digest: DigestPlan) -> list[tuple[str, int | None]]:

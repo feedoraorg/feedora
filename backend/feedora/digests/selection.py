@@ -35,35 +35,40 @@ def select(
     the best `DIGEST_STORIES`."""
     _, _, join, where = view_sql(view, scope, unread=view is not View.PICKED)
     rows = db.execute(
-        "SELECT i.id, i.title, coalesce(i.cluster_id, i.id), i.listed_at"
+        "SELECT i.id, coalesce(i.cluster_id, i.id)"
         f" FROM items i {join}{score_join()} WHERE {' AND '.join(where)}"
         " ORDER BY sc.score IS NULL, sc.score DESC,"
         " CASE WHEN sc.score IS NULL THEN i.listed_at END DESC, i.id DESC",
         {"user": user_id, **scope.bound()},
-    ).fetchall()
-    best: dict[int, tuple] = {}
-    for row in rows:
-        best.setdefault(row[2], row)
-    picked = list(best.values())[:DIGEST_STORIES]
-    ids = [row[0] for row in picked]
+    )
+    articles = 0
+    found: set[int] = set()
+    ids: list[int] = []
+    for item_id, story in rows:
+        articles += 1
+        if story not in found:
+            found.add(story)
+            if len(ids) < DIGEST_STORIES:
+                ids.append(item_id)
     sources = sources_of(db, ids)
-    texts = dict(
-        db.execute(
-            "SELECT item_id, content_md_z FROM item_texts"
-            f" WHERE item_id IN ({','.join('?' * len(ids))})"
-            " AND content_md_z IS NOT NULL",
+    texts = {
+        item_id: (title, listed_at, text)
+        for item_id, title, listed_at, text in db.execute(
+            "SELECT i.id, i.title, i.listed_at, t.content_md_z"
+            " FROM items i LEFT JOIN item_texts t ON t.item_id = i.id"
+            f" WHERE i.id IN ({','.join('?' * len(ids))})",
             ids,
         )
-    )
+    }
     stories = [
         DigestStory(
             item_id=item_id,
             title=title,
             sources=[source.title for source in sources.get(item_id, [])],
             date=listed_at[:10],
-            text=decompress(texts[item_id]) if item_id in texts else None,
+            text=None if text is None else decompress(text),
             listed_at=listed_at,
         )
-        for item_id, title, _, listed_at in picked
+        for item_id, (title, listed_at, text) in ((id, texts[id]) for id in ids)
     ]
-    return Selection(len(rows), stories, len(best))
+    return Selection(articles, stories, len(found))

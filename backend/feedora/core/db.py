@@ -77,6 +77,8 @@ class ReadThreads:
         self._running: set[Future] = set()
         self._open = asyncio.Event()
         self._open.set()
+        # Held by the reads of the whole archive (`run_archive`).
+        self._archive = asyncio.Semaphore(max(count - 1, 1))
 
     async def run[**P, T](
         self,
@@ -94,6 +96,18 @@ class ReadThreads:
             lambda done: loop.call_soon_threadsafe(self._running.discard, done)
         )
         return await asyncio.wrap_future(future)
+
+    async def run_archive[**P, T](
+        self,
+        function: Callable[Concatenate[sqlite3.Connection, P], T],
+        *args: P.args,
+        **kwargs: P.kwargs,
+    ) -> T:
+        """`run` for a read of the whole archive, such as counts, which takes
+        seconds on a large one: such reads leave one thread free, so a list
+        never waits behind them."""
+        async with self._archive:
+            return await self.run(function, *args, **kwargs)
 
     @asynccontextmanager
     async def paused(self) -> AsyncGenerator[None]:

@@ -245,9 +245,14 @@ class ExtractLoop:
 
     # The articles a pass may take: visible, and without a text yet (through
     # the partial index items_unextracted), or extracted and due for another
-    # try of their page (items_page_retry_at). Both newest first.
-    _UNEXTRACTED = "hidden_at IS NULL AND content_from IS NULL"
-    _RETRY = "hidden_at IS NULL AND content_from IS NOT NULL AND page_retry_at <= :now"
+    # try of their page. Both newest first. The few due are named by their
+    # index: SQLite would rather read every article in the asked order.
+    _UNEXTRACTED = "items WHERE hidden_at IS NULL AND content_from IS NULL"
+    _RETRY = (
+        "items INDEXED BY items_page_retry_at"
+        " WHERE hidden_at IS NULL AND content_from IS NOT NULL"
+        " AND page_retry_at <= :now"
+    )
 
     async def run_pass(self) -> Pass:
         now = db_time(self._now())
@@ -263,16 +268,16 @@ class ExtractLoop:
                 group.create_task(self._extract(item))
         if len(waiting) > len(chosen):
             [backlog] = self._db.execute(
-                f"SELECT (SELECT count(*) FROM items WHERE {self._UNEXTRACTED})"
-                f" + (SELECT count(*) FROM items WHERE {self._RETRY})",
+                f"SELECT (SELECT count(*) FROM {self._UNEXTRACTED})"
+                f" + (SELECT count(*) FROM {self._RETRY})",
                 {"now": db_time(self._now())},
             ).fetchone()
             return Pass(backlog=backlog, next_check=0)
         return Pass(next_check=self._until_next())
 
-    def _waiting(self, where: str, now: str, limit: int) -> list[tuple[int, str]]:
+    def _waiting(self, articles: str, now: str, limit: int) -> list[tuple[int, str]]:
         return self._db.execute(
-            f"SELECT id, url FROM items WHERE {where}"
+            f"SELECT id, url FROM {articles}"
             " ORDER BY first_seen_at DESC, id DESC LIMIT :limit",
             {"now": now, "limit": limit},
         ).fetchall()
@@ -280,7 +285,9 @@ class ExtractLoop:
     def _until_next(self) -> float | None:
         """The seconds until the next page is due for another try, if any."""
         [next_at] = self._db.execute(
-            "SELECT min(page_retry_at) FROM items WHERE hidden_at IS NULL"
+            # The condition lets SQLite use the index of the few waiting.
+            "SELECT min(page_retry_at) FROM items"
+            " WHERE hidden_at IS NULL AND page_retry_at IS NOT NULL"
         ).fetchone()
         if next_at is None:
             return None

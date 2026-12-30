@@ -11,6 +11,7 @@ import threading
 import time
 
 import pytest
+from test_digests import set_up_model
 
 from feedora.core.db import start_database
 
@@ -136,6 +137,28 @@ def test_two_slow_reads_run_side_by_side(database):
     assert asyncio.run(both()) < 0.55
 
 
+def test_a_list_never_waits_behind_reads_of_the_whole_archive(database):
+    ended = []
+
+    def slow(db):
+        time.sleep(0.2)
+        ended.append("archive")
+
+    def page(db):
+        ended.append("list")
+
+    async def body():
+        async with asyncio.TaskGroup() as group:
+            for _ in range(3):
+                group.create_task(database.reads.run_archive(slow))
+            await asyncio.sleep(0.02)
+            group.create_task(database.reads.run(page))
+
+    asyncio.run(body())
+
+    assert ended == ["list", "archive", "archive", "archive"]
+
+
 @pytest.mark.parametrize(
     ("path", "module", "function"),
     [
@@ -145,6 +168,13 @@ def test_two_slow_reads_run_side_by_side(database):
         ("/api/search?q=word&order=latest", "feedora.items.search", "find_page"),
         ("/api/sources", "feedora.sources.routes", "load_sources"),
         ("/api/system", "feedora.system.overview", "_source_rows"),
+        ("/api/sources/stats", "feedora.sources.stats", "_read"),
+        ("/api/digests/estimate", "feedora.digests.routes", "select"),
+        (
+            "/api/settings/text-removal?days=182",
+            "feedora.items.retention",
+            "text_removal",
+        ),
     ],
 )
 def test_the_archive_sized_reads_run_on_a_read_thread(
@@ -161,6 +191,8 @@ def test_the_archive_sized_reads_run_on_a_read_thread(
     monkeypatch.setattr(target, function, recorded)
 
     async def body(db, headers):
+        # Which the estimate asks for.
+        set_up_model(app, lambda request: None)
         return (await asgi_get(app, path, headers)).status
 
     assert run(body) == 200

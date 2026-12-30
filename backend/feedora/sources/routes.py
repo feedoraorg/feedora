@@ -508,7 +508,7 @@ def _etags(header: str) -> set[str]:
 @router.get("")
 async def list_sources(request: Request, session: SignedIn) -> list[Source]:
     """Every source, by name, read on a read thread."""
-    return await request.app.state.db.reads.run(load_sources, session.user_id)
+    return await request.app.state.db.reads.run_archive(load_sources, session.user_id)
 
 
 # How a URL that gives no source is answered: by the first class its error is of.

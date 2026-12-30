@@ -123,7 +123,7 @@ class SystemOverview(BaseModel):
 @router.get("/system")
 async def system_overview(request: Request) -> SystemOverview:
     # The article counts grow with the archive: on a read thread.
-    rows = await request.app.state.db.reads.run(_source_rows)
+    rows = await request.app.state.db.reads.run_archive(_source_rows)
     return SystemOverview(
         sources=[
             SourceFetches(

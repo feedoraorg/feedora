@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, BeforeValidator
 
 from feedora.auth.sessions import require_session
-from feedora.core.db import db_time, snapshot, transaction
+from feedora.core.db import db_time, transaction
 from feedora.core.settings import KeepTextDays
 from feedora.items.search_index import index_text
 
@@ -60,16 +60,16 @@ def cutoff(now: datetime, days: int) -> str:
 
 def text_removal(db: sqlite3.Connection, now: datetime, days: int) -> TextRemoval:
     """What removing the text older than `days` would remove now."""
-    at = cutoff(now, days)
-    [articles] = db.execute(f"SELECT count(*) FROM ({_REMOVABLE})", (at,)).fetchone()
-    [summaries] = db.execute(
-        f"SELECT count(*) FROM summaries WHERE item_id IN ({_REMOVABLE})", (at,)
-    ).fetchone()
-    [translations] = db.execute(
-        f"SELECT count(*) FROM translations WHERE item_id IN ({_REMOVABLE})", (at,)
-    ).fetchone()
-    [chats] = db.execute(
-        f"SELECT count(*) FROM chats WHERE item_id IN ({_REMOVABLE})", (at,)
+    # Listed once for the four counts: each article takes several lookups.
+    articles, summaries, translations, chats = db.execute(
+        f"WITH removable (id) AS MATERIALIZED ({_REMOVABLE})"
+        " SELECT (SELECT count(*) FROM removable), "
+        + ", ".join(
+            f"(SELECT count(*) FROM {table}"
+            " WHERE item_id IN (SELECT id FROM removable))"
+            for table in ("summaries", "translations", "chats")
+        ),
+        (cutoff(now, days),),
     ).fetchone()
     return TextRemoval(
         articles=articles, summaries=summaries, translations=translations, chats=chats
@@ -82,36 +82,48 @@ def remove_old_texts(db: sqlite3.Connection, now: datetime, days: int) -> int:
     transaction on the writer. How many articles lost theirs."""
     if not days:
         return 0
-    at = cutoff(now, days)
     with transaction(db):
-        db.execute(f"DELETE FROM summaries WHERE item_id IN ({_REMOVABLE})", (at,))
-        db.execute(f"DELETE FROM translations WHERE item_id IN ({_REMOVABLE})", (at,))
-        db.execute(f"DELETE FROM chats WHERE item_id IN ({_REMOVABLE})", (at,))
-        db.execute(f"DELETE FROM item_pictures WHERE item_id IN ({_REMOVABLE})", (at,))
-        db.execute(f"DELETE FROM embeddings WHERE item_id IN ({_REMOVABLE})", (at,))
-        # Scored from the vector.
-        db.execute(f"DELETE FROM item_scores WHERE item_id IN ({_REMOVABLE})", (at,))
-        # The user's own tags stay, as labels.
-        db.execute(
-            "DELETE FROM item_topics WHERE source = 'model'"
-            f" AND item_id IN ({_REMOVABLE})",
-            (at,),
-        )
-        # A contentless-delete table updates all its columns at once.
-        titles = db.execute(
-            f"SELECT title, id FROM items WHERE id IN ({_REMOVABLE})", (at,)
-        ).fetchall()
-        db.executemany(
-            "UPDATE items_fts SET title = ?, content = '' WHERE rowid = ?",
-            ((index_text(title), item_id) for title, item_id in titles),
-        )
-        db.execute(f"DELETE FROM item_texts WHERE item_id IN ({_REMOVABLE})", (at,))
-        return db.execute(
-            # No text, no length: the ranking's title-only flag reads it.
-            "UPDATE items SET text_removed_at = ?, content_len = NULL"
-            f" WHERE id IN ({_REMOVABLE})",
-            (db_time(now), at),
+        # Listed once for every statement below; a failure rolls it back too.
+        db.execute("CREATE TEMP TABLE removable (id INTEGER PRIMARY KEY)")
+        count = db.execute(
+            f"INSERT INTO removable {_REMOVABLE}", (cutoff(now, days),)
         ).rowcount
+        if count:
+            _remove_texts(db, now)
+        db.execute("DROP TABLE removable")
+    return count
+
+
+def _remove_texts(db: sqlite3.Connection, now: datetime) -> None:
+    """Removes the texts of the articles in `removable`."""
+    listed = "(SELECT id FROM removable)"
+    # The scores were made from the vector.
+    for table in (
+        "summaries",
+        "translations",
+        "chats",
+        "item_pictures",
+        "embeddings",
+        "item_scores",
+    ):
+        db.execute(f"DELETE FROM {table} WHERE item_id IN {listed}")
+    # The user's own tags stay, as labels.
+    db.execute(
+        f"DELETE FROM item_topics WHERE source = 'model' AND item_id IN {listed}"
+    )
+    # A contentless-delete table updates all its columns at once.
+    titles = db.execute(f"SELECT title, id FROM items WHERE id IN {listed}").fetchall()
+    db.executemany(
+        "UPDATE items_fts SET title = ?, content = '' WHERE rowid = ?",
+        ((index_text(title), item_id) for title, item_id in titles),
+    )
+    db.execute(f"DELETE FROM item_texts WHERE item_id IN {listed}")
+    db.execute(
+        # No text, no length: the ranking's title-only flag reads it.
+        "UPDATE items SET text_removed_at = ?, content_len = NULL"
+        f" WHERE id IN {listed}",
+        (db_time(now),),
+    )
 
 
 @router.get("/settings/text-removal")
@@ -124,6 +136,6 @@ async def get_text_removal(
     confirmation; nothing for Forever (0)."""
     if not days:
         return TextRemoval(articles=0, summaries=0, translations=0, chats=0)
-    db = request.app.state.db.reader
-    with snapshot(db):
-        return text_removal(db, datetime.now(UTC), days)
+    return await request.app.state.db.reads.run_archive(
+        text_removal, datetime.now(UTC), days
+    )
