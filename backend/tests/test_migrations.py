@@ -128,52 +128,18 @@ def test_a_database_newer_than_the_app_is_refused(tmp_path, db, migrations):
     assert tables(db.reader) == set()
 
 
-def test_a_new_database_starts_at_the_first_file_s_number(tmp_path, db, migrations):
-    add(migrations, "0087_schema.sql", "CREATE TABLE a (x);")
-    add(migrations, "0088_next.sql", "CREATE TABLE b (y);")
-
-    migrate(db.writer, tmp_path / "backups", migrations)
-
-    assert version(db.writer) == 88
-    assert tables(db.writer) == {"a", "b"}
-
-
-def test_a_database_at_the_first_file_s_number_takes_only_the_later_ones(
-    tmp_path, db, migrations
-):
-    add(migrations, "0087_schema.sql", "CREATE TABLE a (x);")
-    db.writer.execute("CREATE TABLE a (x)")
-    db.writer.execute("INSERT INTO a VALUES (1)")
-    db.writer.execute("PRAGMA user_version = 87")
-    migrate(db.writer, tmp_path / "backups", migrations)
-    assert not (tmp_path / "backups").exists()
-
-    add(migrations, "0088_next.sql", "CREATE TABLE b (y);")
-    migrate(db.writer, tmp_path / "backups", migrations)
-
-    assert version(db.writer) == 88
-    assert db.writer.execute("SELECT x FROM a").fetchall() == [(1,)]
-    assert [p.name for p in (tmp_path / "backups").iterdir()] == ["pre-0088.db"]
-
-
-def test_a_database_older_than_the_first_file_is_refused_unchanged(
-    tmp_path, db, migrations
-):
-    add(migrations, "0087_schema.sql", "CREATE TABLE a (x);")
-    db.writer.execute("CREATE TABLE old (x)")
-    db.writer.execute("PRAGMA user_version = 86")
-
-    with pytest.raises(DatabaseError, match=r"from before Feedora 1\.0"):
-        migrate(db.writer, tmp_path / "backups", migrations)
-
-    assert version(db.writer) == 86
-    assert tables(db.writer) == {"old"}
-    assert not (tmp_path / "backups").exists()
-
-
 def test_a_folder_without_migrations_is_refused(tmp_path, db, migrations):
     with pytest.raises(DatabaseError, match="No migrations"):
         migrate(db.writer, tmp_path / "backups", migrations)
+
+
+def test_migrations_that_dont_start_at_1_are_refused(tmp_path, db, migrations):
+    add(migrations, "0002_second.sql", "CREATE TABLE b (x);")
+    with pytest.raises(
+        DatabaseError, match=r"0002_second\.sql should be numbered 0001"
+    ):
+        migrate(db.writer, tmp_path / "backups", migrations)
+    assert version(db.writer) == 0
 
 
 def test_misnumbered_migrations_are_refused(tmp_path, db, migrations):
@@ -223,10 +189,9 @@ def test_a_database_that_cant_be_opened_stops_with_one_clear_line(tmp_path):
 )
 def test_a_start_that_cant_work_leaves_the_database_as_it_was(tmp_path, stopped_by):
     # At the version of the first file: later ones are pending.
-    first = min(int(path.name[:4]) for path in MIGRATIONS_DIR.glob("*.sql"))
     folder = tmp_path / "first"
     folder.mkdir()
-    [schema] = MIGRATIONS_DIR.glob(f"{first:04d}_*.sql")
+    [schema] = MIGRATIONS_DIR.glob("0001_*.sql")
     shutil.copy(schema, folder)
     data = tmp_path / "data"
     old = open_database(data)
@@ -244,7 +209,7 @@ def test_a_start_that_cant_work_leaves_the_database_as_it_was(tmp_path, stopped_
         asyncio.run(run())
 
     db = sqlite3.connect(data / "feedora.db")
-    assert version(db) == first
+    assert version(db) == 1
     db.close()
     assert not (data / "backups").exists()
 

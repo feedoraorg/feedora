@@ -623,9 +623,9 @@ def same_source(
 
 
 def fill_source_keys(db: sqlite3.Connection) -> None:
-    """Startup: stores the key of each source that has none, as after the
-    migration that added them or one that cleared a kind's keys because its
-    key function changed. A URL that maps to no source keeps none."""
+    """Startup: stores the key of each source that has none, as after a
+    migration that cleared a kind's keys because its key function changed. A
+    URL that maps to no source keeps none."""
     rows = db.execute(
         "SELECT id, kind, url FROM sources WHERE source_key IS NULL"
     ).fetchall()

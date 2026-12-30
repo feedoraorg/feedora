@@ -10,8 +10,8 @@ transactions explicitly. They stay on the event loop's thread
 a slow count delays only its request (architecture §2).
 
 The schema is built by the numbered SQL files in `migrations/`, forward only:
-the first makes the whole schema of a new database, whatever its number, and the
-others change it. `PRAGMA user_version` holds the number of the last one applied.
+the first makes the whole schema of a new database, and the others change it.
+`PRAGMA user_version` holds the number of the last one applied.
 Each file runs inside a transaction, so it cannot hold BEGIN, COMMIT or VACUUM.
 """
 
@@ -323,17 +323,11 @@ def migrate(
 def check_version(version: int, migrations_dir: Path = MIGRATIONS_DIR) -> None:
     """Raises DatabaseError unless this Feedora can open, or upgrade, a database
     whose schema has this version."""
-    migrations = _migrations(migrations_dir)
-    first, latest = min(migrations), max(migrations)
+    latest = max(_migrations(migrations_dir))
     if version > latest:
         raise DatabaseError(
             f"The database schema is version {version}, newer than this Feedora's"
             f" {latest}: run a newer Feedora or restore an older copy"
-        )
-    if version < first:
-        raise DatabaseError(
-            f"The database schema is version {version}, from before Feedora 1.0"
-            f" ({first}), which can't upgrade it: restore a newer copy"
         )
 
 
@@ -361,20 +355,18 @@ def _apply(
 
 
 def _migrations(migrations_dir: Path) -> dict[int, Path]:
-    """The migration files by number, in order, checked to have no gap after the
-    first."""
+    """The migration files by number, in order, checked to start at 1 without gap."""
     paths = sorted(migrations_dir.glob("*.sql"))
     migrations: dict[int, Path] = {}
-    for path in paths:
+    for expected, path in enumerate(paths, 1):
         match = _MIGRATION_NAME.fullmatch(path.name)
         if not match:
             raise DatabaseError(f"Migration {path.name} should be named NNNN_name.sql")
-        number = int(match[1])
-        if migrations and number != max(migrations) + 1:
+        if int(match[1]) != expected:
             raise DatabaseError(
-                f"Migration {path.name} should be numbered {max(migrations) + 1:04d}"
+                f"Migration {path.name} should be numbered {expected:04d}"
             )
-        migrations[number] = path
+        migrations[expected] = path
     if not migrations:
         raise DatabaseError(f"No migrations in {migrations_dir}")
     return migrations
