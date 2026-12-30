@@ -29,47 +29,47 @@ def _root(tmp_path: Path, unreleased: str, notes: dict[str, str]) -> Path:
     return tmp_path
 
 
-def test_release_gathers_the_notes_highest_branch_first_then_unreleased(
+def test_release_gathers_the_notes_by_name_then_unreleased(
     tmp_path: Path,
 ) -> None:
     root = _root(
         tmp_path,
         "### Added\n\n- Merged before notes.\n\n### Fixed\n\n- Old fix.\n\n",
         {
-            "590-early.md": "### Fixed\n\n- Fix of 590.\n",
-            "1000-late.md": (
-                "### Added\n\n- Feature of 1000,\n  on two lines.\n"
+            "ask-first.md": "### Fixed\n\n- Fix of asking.\n",
+            "wider-lists.md": (
+                "### Added\n\n- Wider lists,\n  on two lines.\n"
                 "- Its second entry.\n\n"
-                "### Fixed\n\n- Fix of 1000.\n"
+                "### Fixed\n\n- Fix of lists.\n"
             ),
-            "600-middle.md": "### Changed\n\n- Change of 600.\n",
+            "faster-search.md": "### Changed\n\n- Faster search.\n",
         },
     )
 
     taken = changelog.release(root, "0.7.0", "2026-12-03")
 
     assert [path.name for path in taken] == [
-        "1000-late.md",
-        "600-middle.md",
-        "590-early.md",
+        "ask-first.md",
+        "faster-search.md",
+        "wider-lists.md",
     ]
     assert sorted(path.name for path in (root / "changes").iterdir()) == ["README.md"]
     assert (root / "CHANGELOG.md").read_text() == (
         HEAD
         + "## Unreleased\n\n"
         + "## 0.7.0 - 2026-12-03\n\n"
-        + "### Added\n\n- Feature of 1000,\n  on two lines.\n- Its second entry.\n"
+        + "### Added\n\n- Wider lists,\n  on two lines.\n- Its second entry.\n"
         + "- Merged before notes.\n\n"
-        + "### Changed\n\n- Change of 600.\n\n"
-        + "### Fixed\n\n- Fix of 1000.\n- Fix of 590.\n- Old fix.\n\n"
+        + "### Changed\n\n- Faster search.\n\n"
+        + "### Fixed\n\n- Fix of asking.\n- Fix of lists.\n- Old fix.\n\n"
         + OLD
     )
 
 
 def test_a_second_release_starts_from_the_empty_unreleased(tmp_path: Path) -> None:
-    root = _root(tmp_path, "", {"700-a.md": "### Fixed\n\n- A.\n"})
+    root = _root(tmp_path, "", {"a-fix.md": "### Fixed\n\n- A.\n"})
     changelog.release(root, "0.7.0", "2026-12-03")
-    (root / "changes" / "710-b.md").write_text("### Fixed\n\n- B.\n")
+    (root / "changes" / "b-fix.md").write_text("### Fixed\n\n- B.\n")
 
     changelog.release(root, "0.7.1", "2026-12-04")
 
@@ -85,27 +85,27 @@ def test_a_second_release_starts_from_the_empty_unreleased(tmp_path: Path) -> No
 @pytest.mark.parametrize(
     ("name", "text", "message"),
     [
-        ("700-a.md", "- No heading.\n", "text outside a ### section"),
-        ("700-a.md", "## Added\n\n- Wrong level.\n", "a heading must be ###"),
-        ("700-a.md", "### New\n\n- Unknown section.\n", "a heading must be ###"),
+        ("a-fix.md", "- No heading.\n", "text outside a ### section"),
+        ("a-fix.md", "## Added\n\n- Wrong level.\n", "a heading must be ###"),
+        ("a-fix.md", "### New\n\n- Unknown section.\n", "a heading must be ###"),
         (
-            "700-a.md",
+            "a-fix.md",
             "### Fixed\n\n- A.\n\n### Fixed\n\n- B.\n",
             "### Fixed comes twice",
         ),
-        ("700-a.md", "### Fixed\n\n", "### Fixed has no entry"),
-        ("700-a.md", "### Fixed\n\nNot an entry.\n", "must start with a '- ' entry"),
-        ("700-a.md", "### Fixed\n\n- A.\n\n- B.\n", "a blank line between its entries"),
-        ("700-a.md", "\n", "no ### section"),
-        ("my-fix.md", "### Fixed\n\n- A.\n", "<issue>-<slug>.md"),
-        ("700-a.txt", "### Fixed\n\n- A.\n", "<issue>-<slug>.md"),
-        ("700-a.md", "### Fixed\n\n- A.\n#### Detail\n", "a heading must be ###"),
+        ("a-fix.md", "### Fixed\n\n", "### Fixed has no entry"),
+        ("a-fix.md", "### Fixed\n\nNot an entry.\n", "must start with a '- ' entry"),
+        ("a-fix.md", "### Fixed\n\n- A.\n\n- B.\n", "a blank line between its entries"),
+        ("a-fix.md", "\n", "no ### section"),
+        ("My_fix.md", "### Fixed\n\n- A.\n", "<branch>.md"),
+        ("a-fix.txt", "### Fixed\n\n- A.\n", "<branch>.md"),
+        ("a-fix.md", "### Fixed\n\n- A.\n#### Detail\n", "a heading must be ###"),
     ],
 )
 def test_check_names_a_malformed_note(
     tmp_path: Path, name: str, text: str, message: str
 ) -> None:
-    root = _root(tmp_path, "", {name: text, "701-good.md": "### Added\n\n- Fine.\n"})
+    root = _root(tmp_path, "", {name: text, "good.md": "### Added\n\n- Fine.\n"})
 
     with pytest.raises(changelog.NoteError, match="changes/" + name) as error:
         changelog.read_notes(root)
@@ -113,7 +113,7 @@ def test_check_names_a_malformed_note(
     # A release with a malformed note changes nothing.
     with pytest.raises(changelog.NoteError):
         changelog.release(root, "0.7.0", "2026-12-03")
-    assert (root / "changes" / "701-good.md").exists()
+    assert (root / "changes" / "good.md").exists()
     assert "## 0.7.0" not in (root / "CHANGELOG.md").read_text()
 
 
@@ -128,16 +128,16 @@ def test_check_names_a_malformed_note(
 def test_release_refuses_a_bad_version(
     tmp_path: Path, version: str, date: str, message: str
 ) -> None:
-    root = _root(tmp_path, "", {"700-a.md": "### Fixed\n\n- A.\n"})
+    root = _root(tmp_path, "", {"a-fix.md": "### Fixed\n\n- A.\n"})
 
     with pytest.raises(changelog.NoteError, match=message):
         changelog.release(root, version, date)
-    assert (root / "changes" / "700-a.md").exists()
+    assert (root / "changes" / "a-fix.md").exists()
 
 
 @pytest.mark.parametrize("date", ["3 Dec", "20261203", "2026-W49-3", "2026-02-30"])
 def test_release_refuses_a_bad_date(tmp_path: Path, date: str) -> None:
-    root = _root(tmp_path, "", {"700-a.md": "### Fixed\n\n- A.\n"})
+    root = _root(tmp_path, "", {"a-fix.md": "### Fixed\n\n- A.\n"})
 
     with pytest.raises((changelog.NoteError, ValueError)):
         changelog.release(root, "0.7.0", date)
@@ -145,7 +145,7 @@ def test_release_refuses_a_bad_date(tmp_path: Path, date: str) -> None:
 
 
 def test_a_dotfile_in_changes_is_not_a_note(tmp_path: Path) -> None:
-    root = _root(tmp_path, "", {".gitkeep": "", "700-a.md": "### Fixed\n\n- A.\n"})
+    root = _root(tmp_path, "", {".gitkeep": "", "a-fix.md": "### Fixed\n\n- A.\n"})
 
     assert changelog.check(root) == 1
 
@@ -158,7 +158,7 @@ def test_check_reads_the_unreleased_entries_too(tmp_path: Path) -> None:
 
 
 def test_a_version_right_under_unreleased_ends_it(tmp_path: Path) -> None:
-    root = _root(tmp_path, "", {"700-a.md": "### Fixed\n\n- A.\n"})
+    root = _root(tmp_path, "", {"a-fix.md": "### Fixed\n\n- A.\n"})
     path = root / "CHANGELOG.md"
     path.write_text(path.read_text().replace("## Unreleased\n\n", "## Unreleased\n"))
 

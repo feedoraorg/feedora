@@ -7,8 +7,8 @@ A PR whose change users would notice adds its own note, changes/<branch>.md,
 instead of editing CHANGELOG.md, so that two open PRs never touch the same
 file (changes/README.md). `check` checks every note's form, and the entries
 still under "Unreleased". `release` puts the notes, and any entries still under
-"Unreleased", under a new version heading, the highest branch number first in
-each section and the "Unreleased" entries after them, then deletes the notes.
+"Unreleased", under a new version heading, each section with the notes by name
+and then the "Unreleased" entries, then deletes the notes.
 `notes` prints a released version's section, for its GitHub release.
 
 Usage: changelog.py check
@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # Keep a Changelog's sections, in its order.
 SECTIONS = ("Added", "Changed", "Deprecated", "Removed", "Fixed", "Security")
-NOTE_NAME = re.compile(r"([1-9][0-9]*)-[a-z0-9]+(-[a-z0-9]+)*\.md")
+NOTE_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\.md")
 VERSION = re.compile(
     r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?"
 )
@@ -77,7 +77,7 @@ def parse(text: str, where: str) -> dict[str, list[str]]:
 
 
 def read_notes(root: Path) -> list[tuple[Path, dict[str, list[str]]]]:
-    """Every note in changes/, the highest branch number first."""
+    """Every note in changes/, by name."""
     notes = []
     errors = []
     for path in sorted((root / "changes").glob("*")):
@@ -85,10 +85,9 @@ def read_notes(root: Path) -> list[tuple[Path, dict[str, list[str]]]]:
         if path.name == "README.md" or path.name.startswith("."):
             continue
         where = f"changes/{path.name}"
-        match = NOTE_NAME.fullmatch(path.name)
-        if not match or not path.is_file():
+        if not NOTE_NAME.fullmatch(path.name) or not path.is_file():
             errors.append(
-                f"{where}: a note is a file named <issue>-<slug>.md, as its branch"
+                f"{where}: a note is a file named <branch>.md, such as fix-search.md"
             )
             continue
         text = path.read_text(encoding="utf-8")
@@ -100,11 +99,10 @@ def read_notes(root: Path) -> list[tuple[Path, dict[str, list[str]]]]:
         if not sections:
             errors.append(f"{where}: no ### section")
             continue
-        notes.append((int(match[1]), path.name, path, sections))
+        notes.append((path, sections))
     if errors:
         raise NoteError("\n".join(errors))
-    notes.sort(key=lambda note: (-note[0], note[1]))
-    return [(path, sections) for _, _, path, sections in notes]
+    return notes
 
 
 def read_unreleased(text: str) -> tuple[int, int, dict[str, list[str]]]:

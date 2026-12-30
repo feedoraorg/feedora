@@ -45,7 +45,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: The demo database, its dates moved to today, and the invented sites
         env:
-          GH_TOKEN: ${{ secrets.DEMO_DATA_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh release download --repo feedoraorg/feedora-website --pattern 'demo-*.tar.gz' --dir "$RUNNER_TEMP"
           tar -xzf "$RUNNER_TEMP/demo-data.tar.gz" -C "$RUNNER_TEMP"
