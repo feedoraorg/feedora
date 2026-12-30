@@ -998,6 +998,7 @@
 	"error.page_unavailable": "Trang không có văn bản.",
 	"error.provider_in_use": "Một cài đặt mô hình đang dùng nhà cung cấp này: hãy chọn nhà cung cấp khác ở đó trước.",
 	"error.reset_waited": "Các yêu cầu khác vẫn đang chạy. Chưa xóa gì cả: thử lại.",
+	"error.reset_folder_left": "Không xóa được một thư mục sao lưu hoặc âm thanh nên việc đặt lại đã dừng: tài khoản và bài viết của bạn vẫn còn. Nhật ký của Feedora nêu tên thư mục. Hãy cho phép Feedora ghi vào đó rồi thử lại.",
 	"error.resetting": "Feedora đang được đặt lại.",
 	"error.setup_required": "Tạo tài khoản để tiếp tục.",
 	"error.source_gone": "Nguồn cấp này không còn: hãy đặt địa chỉ mới cho nguồn hoặc xóa nó.",

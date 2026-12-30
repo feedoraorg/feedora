@@ -504,17 +504,52 @@ def test_a_reset_that_waits_too_long_deletes_nothing(
     assert started(body) == ((503, "reset_waited"), 200, 1)
 
 
-def test_setup_can_follow_even_if_deleting_a_folder_fails(
+@pytest.mark.parametrize("name", [BACKUPS_DIR_NAME, "audio"])
+def test_a_folder_that_cant_be_deleted_stops_the_reset(
+    started, asgi_get, app, monkeypatch, caplog, name
+):
+    rmtree = reset.shutil.rmtree
+
+    def refuse(path):
+        if path.name == name:
+            raise PermissionError(13, "Permission denied", str(path))
+        rmtree(path)
+
+    async def body(app, db, headers):
+        password = {"password": PASSWORD}
+        with monkeypatch.context() as patch:
+            patch.setattr(reset.shutil, "rmtree", refuse)
+            stopped = await send(app, asgi_get, headers, "/api/reset", password)
+        after = await asgi_get(app, "/api/status", headers)
+        kept = [count(db, table) for table in ("users", "sources", "items")]
+        loops = [task.done() for task in app.state.jobs._tasks]
+        # Once the folder can be deleted, it works.
+        again = await send(app, asgi_get, headers, "/api/reset", password)
+        return problem(stopped), after.status, kept, loops, again.status
+
+    stopped, after, kept, loops, again = started(body)
+    assert stopped == (500, "reset_folder_left")
+    assert (after, kept) == (200, [1, 1, 1])
+    assert loops and not any(loops)
+    assert again == 204
+    [warning] = [r for r in caplog.records if r.getMessage().startswith("Reset stop")]
+    assert warning.fields["path"].name == name
+
+
+def test_setup_can_follow_even_if_the_reset_fails_after_the_copy(
     started, asgi_get, app, monkeypatch
 ):
-    def fail(data_dir):
-        raise OSError("Read-only file system")
+    emptied = reset.empty_database
 
-    monkeypatch.setattr(reset, "_delete_dirs", fail)
+    def fails_after(db):
+        emptied(db)
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(reset, "empty_database", fails_after)
 
     async def body(app, db, headers):
         app.state.setup_code = None
-        with pytest.raises(OSError):
+        with pytest.raises(sqlite3.OperationalError):
             await send(app, asgi_get, headers, "/api/reset", {"password": PASSWORD})
         return count(db, "users"), app.state.setup_code
 

@@ -1041,6 +1041,7 @@
 	"error.page_unavailable": "Sayfa metin vermedi.",
 	"error.provider_in_use": "Bir model ayarı bu sağlayıcıyı kullanıyor: önce orada başka birini seçin.",
 	"error.reset_waited": "Başka istekler hâlâ çalışıyor. Hiçbir şey silinmedi: tekrar deneyin.",
+	"error.reset_folder_left": "Yedek veya ses klasörlerinden biri silinemedi, bu yüzden sıfırlama durdu: hesabınız ve makaleleriniz hâlâ burada. Klasörün adı Feedora’nın günlüğünde. Feedora’nın bu klasöre yazmasına izin verin, sonra tekrar deneyin.",
 	"error.resetting": "Feedora sıfırlanıyor.",
 	"error.setup_required": "Devam etmek için hesabı oluşturun.",
 	"error.source_gone": "Bu besleme kaldırılmış: kaynağa yeni bir adres verin ya da silin.",

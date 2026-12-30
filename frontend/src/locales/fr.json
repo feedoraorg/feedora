@@ -1041,6 +1041,7 @@
 	"error.page_unavailable": "La page n’a donné aucun texte.",
 	"error.provider_in_use": "Un réglage de modèle utilise ce fournisseur : choisissez-en d’abord un autre.",
 	"error.reset_waited": "D’autres requêtes sont encore en cours. Rien n’a été supprimé : réessayez.",
+	"error.reset_folder_left": "Un dossier de sauvegardes ou d’audio n’a pas pu être supprimé, la réinitialisation s’est donc arrêtée : votre compte et vos articles sont toujours là. Le journal de Feedora indique le dossier. Autorisez Feedora à y écrire, puis réessayez.",
 	"error.resetting": "Feedora est en cours de réinitialisation.",
 	"error.setup_required": "Créez le compte pour continuer.",
 	"error.source_gone": "Ce flux n’existe plus : donnez une nouvelle adresse à la source ou supprimez-la.",

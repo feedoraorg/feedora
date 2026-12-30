@@ -1041,6 +1041,7 @@
 	"error.page_unavailable": "De pagina gaf geen tekst.",
 	"error.provider_in_use": "Een modelinstelling gebruikt deze provider: kies daar eerst een andere.",
 	"error.reset_waited": "Er lopen nog andere verzoeken. Er is niets verwijderd: probeer het opnieuw.",
+	"error.reset_folder_left": "Een map met back-ups of audio kon niet worden verwijderd, dus de reset is gestopt: je account en artikelen zijn er nog. Het logboek van Feedora noemt de map. Geef Feedora schrijfrechten en probeer het opnieuw.",
 	"error.resetting": "Feedora wordt gereset.",
 	"error.setup_required": "Maak het account aan om verder te gaan.",
 	"error.source_gone": "Deze feed bestaat niet meer: geef de bron een nieuw adres of verwijder haar.",

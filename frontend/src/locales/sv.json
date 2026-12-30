@@ -1041,6 +1041,7 @@
 	"error.page_unavailable": "Sidan gav ingen text.",
 	"error.provider_in_use": "En modellinställning använder den här leverantören: välj en annan där först.",
 	"error.reset_waited": "Andra förfrågningar pågår fortfarande. Inget raderades: försök igen.",
+	"error.reset_folder_left": "En mapp med säkerhetskopior eller ljud kunde inte raderas, så återställningen avbröts: ditt konto och dina artiklar finns kvar. Feedoras logg anger mappen. Låt Feedora skriva till den och försök igen.",
 	"error.resetting": "Feedora återställs.",
 	"error.setup_required": "Skapa kontot för att fortsätta.",
 	"error.source_gone": "Flödet finns inte längre: ge källan en ny adress eller radera den.",

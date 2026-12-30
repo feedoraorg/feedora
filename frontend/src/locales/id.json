@@ -998,6 +998,7 @@
 	"error.page_unavailable": "Halaman tidak memberikan teks.",
 	"error.provider_in_use": "Ada pengaturan model yang memakai penyedia ini: pilih penyedia lain di sana terlebih dahulu.",
 	"error.reset_waited": "Permintaan lain masih berjalan. Tidak ada yang dihapus: coba lagi.",
+	"error.reset_folder_left": "Folder cadangan atau audio tidak dapat dihapus, jadi pengaturan ulang berhenti: akun dan artikel Anda masih ada. Log Feedora menyebutkan foldernya. Izinkan Feedora menulis ke folder itu, lalu coba lagi.",
 	"error.resetting": "Feedora sedang diatur ulang.",
 	"error.setup_required": "Buat akun untuk melanjutkan.",
 	"error.source_gone": "Feed ini hilang: beri sumber alamat baru atau hapus.",

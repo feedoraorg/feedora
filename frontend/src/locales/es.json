@@ -1041,6 +1041,7 @@
 	"error.page_unavailable": "La página no dio texto.",
 	"error.provider_in_use": "Un ajuste de modelo usa este proveedor: elige antes otro allí.",
 	"error.reset_waited": "Aún hay otras solicitudes en curso. No se eliminó nada: vuelve a intentarlo.",
+	"error.reset_folder_left": "No se pudo eliminar una carpeta de copias de seguridad o de audio, así que el restablecimiento se detuvo: tu cuenta y tus artículos siguen aquí. El registro de Feedora indica la carpeta. Permite que Feedora escriba en ella y vuelve a intentarlo.",
 	"error.resetting": "Feedora se está restableciendo.",
 	"error.setup_required": "Crea la cuenta para continuar.",
 	"error.source_gone": "Este feed ya no existe: dale a la fuente una nueva dirección o elimínala.",

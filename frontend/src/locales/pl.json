@@ -1127,6 +1127,7 @@
 	"error.page_unavailable": "Strona nie zwróciła tekstu.",
 	"error.provider_in_use": "Ustawienie modelu używa tego dostawcy: najpierw wybierz tam innego.",
 	"error.reset_waited": "Inne żądania wciąż trwają. Nic nie usunięto: spróbuj ponownie.",
+	"error.reset_folder_left": "Nie udało się usunąć folderu z kopiami zapasowymi lub dźwiękiem, więc resetowanie zostało przerwane: Twoje konto i artykuły nadal tu są. Nazwa folderu jest w logu Feedory. Zezwól Feedorze na zapis w nim i spróbuj ponownie.",
 	"error.resetting": "Trwa resetowanie Feedory.",
 	"error.setup_required": "Utwórz konto, aby kontynuować.",
 	"error.source_gone": "Tego kanału już nie ma: nadaj źródłu nowy adres lub je usuń.",

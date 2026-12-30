@@ -1041,6 +1041,7 @@
 	"error.page_unavailable": "A página não trouxe texto.",
 	"error.provider_in_use": "Uma configuração de modelo usa este provedor: escolha outro lá antes.",
 	"error.reset_waited": "Outras solicitações ainda estão em andamento. Nada foi excluído: tente de novo.",
+	"error.reset_folder_left": "Não foi possível excluir uma pasta de backups ou de áudio, então a redefinição parou: sua conta e seus artigos continuam aqui. O log do Feedora indica a pasta. Permita que o Feedora grave nela e tente de novo.",
 	"error.resetting": "O Feedora está sendo redefinido.",
 	"error.setup_required": "Crie a conta para continuar.",
 	"error.source_gone": "Este feed não existe mais: dê à fonte um novo endereço ou exclua-a.",

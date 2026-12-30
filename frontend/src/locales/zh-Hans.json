@@ -999,6 +999,7 @@
 	"error.page_unavailable": "网页没有提供文本。",
 	"error.provider_in_use": "某个模型设置正在使用此服务商：请先在那里改用其他服务商。",
 	"error.reset_waited": "其他请求仍在进行中。没有删除任何内容：请重试。",
+	"error.reset_folder_left": "有一个备份或音频文件夹无法删除，重置已停止：您的账户和文章仍在。Feedora 的日志中有该文件夹的名称。请允许 Feedora 写入该文件夹，然后重试。",
 	"error.resetting": "Feedora 正在重置。",
 	"error.setup_required": "请创建账户以继续。",
 	"error.source_gone": "此订阅源已失效：请为来源设置新地址，或将其删除。",

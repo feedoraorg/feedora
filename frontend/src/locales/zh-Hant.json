@@ -999,6 +999,7 @@
 	"error.page_unavailable": "網頁沒有提供文字。",
 	"error.provider_in_use": "某個模型設定正在使用此供應商：請先在那裡改用其他供應商。",
 	"error.reset_waited": "其他請求仍在進行中。沒有刪除任何內容：請重試。",
+	"error.reset_folder_left": "有一個備份或音訊資料夾無法刪除，重設已停止：您的帳號和文章仍在。Feedora 的日誌中有該資料夾的名稱。請允許 Feedora 寫入該資料夾，然後重試。",
 	"error.resetting": "Feedora 正在重設。",
 	"error.setup_required": "請建立帳號以繼續。",
 	"error.source_gone": "此訂閱源已失效：請為來源設定新網址，或將其刪除。",

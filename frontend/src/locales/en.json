@@ -1041,6 +1041,7 @@
 	"error.page_unavailable": "The page gave no text.",
 	"error.provider_in_use": "A model setting uses this provider: choose another one there first.",
 	"error.reset_waited": "Other requests are still running. Nothing was deleted: try again.",
+	"error.reset_folder_left": "A folder of backups or audio couldn't be deleted, so the reset stopped: your account and articles are still here. Feedora's log names the folder. Let Feedora write to it, then try again.",
 	"error.resetting": "Feedora is being reset.",
 	"error.setup_required": "Create the account to continue.",
 	"error.source_gone": "This feed is gone: give the source a new address or delete it.",

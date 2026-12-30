@@ -121,10 +121,13 @@ async def reset(
             await state.digest_jobs.close()
             await discovery_routes.end_all()
             await suggestion_routes.end_all()
+            _delete_dirs(state.config.data_dir)
             await _sign_browser_out(state)
             async with state.db.reads.paused():
                 _empty(state)
         finally:
+            # With no record of earlier passes, or going on after a failure.
+            state.jobs.resume()
             state.database_lock.release()
     finally:
         requests.resetting = False
@@ -175,7 +178,6 @@ def _empty(state: State) -> None:
         with keep_open_session(state.db.writer):
             empty_database(state.db)
         log.warning("Feedora reset: every piece of data was deleted")
-        _delete_dirs(state.config.data_dir)
     finally:
         # Even after a failure part way: the vectors in memory are dropped
         # only through the log of deleted ones, which the copy replaced.
@@ -184,7 +186,6 @@ def _empty(state: State) -> None:
         # Whatever failed, setup can follow once the account is gone.
         if state.setup_code is None:
             state.setup_code = issue_setup_code(state.db, state.config.public_url)
-        state.jobs.resume()
 
 
 def _resetting() -> Problem:
@@ -192,6 +193,8 @@ def _resetting() -> Problem:
 
 
 def _delete_dirs(data_dir: Path) -> None:
+    """Before the database is emptied: a copy of it that can't be deleted stops
+    the reset, which then never says that everything is gone when it isn't."""
     for name in DELETED_DIRS:
         try:
             shutil.rmtree(data_dir / name)
@@ -199,6 +202,13 @@ def _delete_dirs(data_dir: Path) -> None:
             pass
         except OSError as e:
             log.warning(
-                "Folder not deleted at reset",
+                "Reset stopped: a folder can't be deleted",
                 extra={"fields": {"path": data_dir / name, "error": e}},
             )
+            raise Problem(
+                500,
+                "reset_folder_left",
+                "A folder of backups or audio couldn't be deleted, so the reset"
+                " stopped: your account and articles are still here. Feedora's log"
+                " names the folder. Let Feedora write to it, then try again.",
+            ) from None

@@ -1041,6 +1041,7 @@
 	"error.page_unavailable": "Die Seite lieferte keinen Text.",
 	"error.provider_in_use": "Eine Modelleinstellung nutzt diesen Anbieter: Wähle dort zuerst einen anderen.",
 	"error.reset_waited": "Andere Anfragen laufen noch. Nichts wurde gelöscht: Versuche es erneut.",
+	"error.reset_folder_left": "Ein Ordner mit Sicherungen oder Audio konnte nicht gelöscht werden, daher wurde das Zurücksetzen abgebrochen: Dein Konto und deine Artikel sind noch da. Feedoras Log nennt den Ordner. Gib Feedora Schreibrechte darauf und versuche es erneut.",
 	"error.resetting": "Feedora wird zurückgesetzt.",
 	"error.setup_required": "Erstelle das Konto, um fortzufahren.",
 	"error.source_gone": "Dieser Feed existiert nicht mehr: Gib der Quelle eine neue Adresse oder lösche sie.",

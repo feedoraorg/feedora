@@ -1086,6 +1086,7 @@
 	"error.page_unavailable": "Stránka nevrátila žádný text.",
 	"error.provider_in_use": "Tohoto poskytovatele používá nastavení modelu: nejprve tam zvolte jiného.",
 	"error.reset_waited": "Jiné požadavky ještě běží. Nic nebylo smazáno: zkuste to znovu.",
+	"error.reset_folder_left": "Složku se zálohami nebo zvukem se nepodařilo smazat, proto se obnovení zastavilo: váš účet i články tu stále jsou. Složka je uvedena v logu Feedory. Povolte do ní Feedoře zápis a zkuste to znovu.",
 	"error.resetting": "Feedora se obnovuje do výchozího stavu.",
 	"error.setup_required": "Pro pokračování vytvořte účet.",
 	"error.source_gone": "Tento kanál zanikl: zadejte zdroji novou adresu, nebo ho smažte.",
