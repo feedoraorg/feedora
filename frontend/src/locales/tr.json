@@ -1391,6 +1391,7 @@
 	"highlights.failed": "Vurgu kaydedilemedi.",
 	"highlights.tooLong": "Vurgulamak için çok uzun (en fazla {max} karakter)",
 	"highlights.removeFailed": "Vurgu kaldırılamadı.",
+	"highlights.keptNote": "Kaldırılmadı: notu bu arada başka bir cihazda veya sekmede değiştirildi.",
 	"highlights.selectionBar": "Seçili metin",
 	"highlights.highlightBar": "Vurgu",
 	"shortcuts.highlight": "Seçili metni vurgula",

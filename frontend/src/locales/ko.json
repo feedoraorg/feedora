@@ -1331,6 +1331,7 @@
 	"highlights.failed": "하이라이트를 저장하지 못했습니다.",
 	"highlights.tooLong": "너무 길어 하이라이트할 수 없습니다(최대 {max}자)",
 	"highlights.removeFailed": "하이라이트를 삭제하지 못했습니다.",
+	"highlights.keptNote": "삭제하지 않았습니다. 그 사이 다른 기기나 탭에서 메모가 변경되었습니다.",
 	"highlights.selectionBar": "선택한 텍스트",
 	"highlights.highlightBar": "하이라이트",
 	"shortcuts.highlight": "선택한 텍스트 하이라이트",

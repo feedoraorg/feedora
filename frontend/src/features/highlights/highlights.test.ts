@@ -136,6 +136,7 @@ describe("removeHighlight", () => {
 			"/api/highlights/{highlight_id}",
 			{
 				path: { highlight_id: 1 },
+				body: { was: "note" },
 			},
 		);
 
@@ -150,6 +151,55 @@ describe("removeHighlight", () => {
 				body: expect.objectContaining({ start: 10, note: "note" }),
 			}),
 		);
+	});
+
+	it("undoes only once the removal has its answer", async () => {
+		const { queryClient, shown } = setup([stored(1, 10, "note")]);
+		let answer: (value: null) => void = () => {};
+		api.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+		void removeHighlight(queryClient, stored(1, 10, "note"));
+
+		api.mockResolvedValueOnce(stored(4, 10, "note"));
+		showToast.mock.calls[0]?.[1].onUndo();
+		// Shown again at once, sent later.
+		expect(shown().map((h) => h.note)).toEqual(["note"]);
+		await Promise.resolve();
+		expect(api).toHaveBeenCalledTimes(1);
+
+		answer(null);
+		await vi.waitFor(() => expect(shown().map((h) => h.id)).toEqual([4]));
+		expect(api).toHaveBeenCalledTimes(2);
+	});
+
+	it("makes it again when the removal got no answer", async () => {
+		const { queryClient, shown } = setup([stored(1, 10, "note")]);
+		api.mockRejectedValueOnce(new ApiError(0, "network_error", "offline"));
+		await removeHighlight(queryClient, stored(1, 10, "note"));
+		expect(shown().map((h) => h.id)).toEqual([1]);
+
+		// It was removed all the same.
+		api.mockResolvedValueOnce(stored(4, 10, "note"));
+		showToast.mock.calls[0]?.[1].onUndo();
+		await vi.waitFor(() => expect(shown().map((h) => h.id)).toEqual([4]));
+
+		// Still offline: as before Undo.
+		api.mockRejectedValue(new ApiError(0, "network_error", "offline"));
+		await removeHighlight(queryClient, stored(4, 10, "note"));
+		showToast.mock.lastCall?.[1].onUndo();
+		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(4));
+		await vi.waitFor(() => expect(shown().map((h) => h.id)).toEqual([4]));
+	});
+
+	it("keeps one whose note was written meanwhile, and shows it", async () => {
+		const { queryClient, shown } = setup([stored(1, 10)]);
+		api.mockRejectedValueOnce(new ApiError(409, "note_changed", "Changed."));
+		api.mockResolvedValueOnce({
+			highlights: [stored(1, 10, "From the phone")],
+		});
+
+		await removeHighlight(queryClient, stored(1, 10));
+		expect(shown()).toEqual([stored(1, 10, "From the phone")]);
+		expect(showToast.mock.lastCall?.[0]).toContain("Not removed");
 	});
 
 	it("takes it out of the Highlights view at once", async () => {

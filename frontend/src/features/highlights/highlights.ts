@@ -125,10 +125,23 @@ export async function removeHighlight(
 	highlight: Highlight,
 ): Promise<void> {
 	const { id, item_id: itemId } = highlight;
+	const hide = () =>
+		patch(queryClient, itemId, (highlights) =>
+			highlights.filter((shown) => shown.id !== id),
+		);
+	const show = (back: Highlight) =>
+		patch(queryClient, itemId, (highlights) =>
+			highlights.some((shown) => shown.id === back.id)
+				? highlights
+				: inReadingOrder([...highlights, back]),
+		);
+	// Back already, after the removal failed.
+	const isShown = () =>
+		queryClient
+			.getQueryData<Item>(itemKey(itemId))
+			?.highlights.some((shown) => shown.id === id);
 	void queryClient.cancelQueries({ queryKey: itemKey(itemId) });
-	patch(queryClient, itemId, (highlights) =>
-		highlights.filter((shown) => shown.id !== id),
-	);
+	hide();
 	// It leaves the Highlights view at once.
 	queryClient.setQueriesData<InfiniteData<HighlightPage>>(
 		{ queryKey: HIGHLIGHTS_KEY },
@@ -141,44 +154,67 @@ export async function removeHighlight(
 				})),
 			},
 	);
-	const undo = () => {
+	const undo = async () => {
 		const { quote, prefix, suffix, start, note } = highlight;
-		// Back already, after the removal failed.
-		const shown = queryClient.getQueryData<Item>(itemKey(itemId))?.highlights;
-		if (
-			shown?.some(
-				(other) =>
-					other.id === id || (other.start === start && other.quote === quote),
-			)
-		)
-			return;
-		void makeHighlight(
+		// Shown again at once, but sent only once the removal has its answer:
+		// overtaken, the removal would delete the highlight it had found again.
+		const draft = { ...highlight, id: nextDraft-- };
+		if (!isShown()) show(draft);
+		const outcome = await removal;
+		patch(queryClient, itemId, (highlights) =>
+			highlights.filter((shown) => shown.id !== draft.id),
+		);
+		if (outcome === "kept") return;
+		// No answer: it may be gone all the same. Sent again, one that is still
+		// there comes back as it is.
+		if (outcome === "unknown") hide();
+		const made = await makeHighlight(
 			queryClient,
 			itemId,
 			{ quote, prefix, suffix, start },
 			{ note },
 		);
+		if (!made && outcome === "unknown") show(highlight);
 	};
-	showToast(t("highlights.removed"), { onUndo: undo });
-	if (id < 0) return;
+	showToast(t("highlights.removed"), { onUndo: () => void undo() });
+	const removal =
+		id < 0 ? "removed" : sendRemoval(queryClient, highlight, show);
+	await removal;
+}
+
+/** How a removal ended: `unknown` without an answer. */
+type Removal = "removed" | "kept" | "unknown";
+
+/** Sends the removal; one that fails, or whose note was changed since the page
+    showed it, is told and put back with `show`. */
+async function sendRemoval(
+	queryClient: QueryClient,
+	highlight: Highlight,
+	show: (highlight: Highlight) => void,
+): Promise<Removal> {
+	const { id, item_id: itemId, note } = highlight;
 	try {
 		await sending(itemId, () =>
 			api("delete", "/api/highlights/{highlight_id}", {
 				path: { highlight_id: id },
+				body: { was: note },
 			}),
 		);
 		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+		return "removed";
 	} catch (error) {
 		onRequestError(error);
 		void queryClient.invalidateQueries({ queryKey: HIGHLIGHTS_KEY });
 		// Removed already, on another device.
-		if (error instanceof ApiError && error.code === "not_found") return;
-		patch(queryClient, itemId, (highlights) =>
-			highlights.some((shown) => shown.id === id)
-				? highlights
-				: inReadingOrder([...highlights, highlight]),
-		);
+		if (isGone(error)) return "removed";
+		if (error instanceof ApiError && error.code === "note_changed") {
+			if (!(await reread(queryClient, highlight))) show(highlight);
+			showToast(t("highlights.keptNote"));
+			return "kept";
+		}
+		show(highlight);
 		toastFailure(error, t("highlights.removeFailed"));
+		return isNetworkError(error) ? "unknown" : "kept";
 	}
 }
 

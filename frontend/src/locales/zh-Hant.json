@@ -1332,6 +1332,7 @@
 	"highlights.failed": "無法儲存標註。",
 	"highlights.tooLong": "文字太長，無法標註（最多 {max} 個字元）",
 	"highlights.removeFailed": "無法刪除標註。",
+	"highlights.keptNote": "未刪除：其筆記在此期間已在另一部裝置或另一個分頁中變更。",
 	"highlights.selectionBar": "所選文字",
 	"highlights.highlightBar": "標註",
 	"shortcuts.highlight": "標註所選文字",

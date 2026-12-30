@@ -756,6 +756,10 @@ export type RecentProblem = {
 	error: string | null;
 };
 
+export type Removal = {
+	was: string | null;
+};
+
 export type Reset = {
 	password: string;
 };
@@ -1459,7 +1463,7 @@ export interface paths {
 				highlight_id: number;
 			};
 			query: never;
-			body: never;
+			body: Removal;
 			response: null;
 		};
 		patch: {

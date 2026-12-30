@@ -1631,6 +1631,7 @@
 	"highlights.failed": "تعذّر حفظ التمييز.",
 	"highlights.tooLong": "النص أطول من أن يُميَّز (‏{max} حرف كحد أقصى)",
 	"highlights.removeFailed": "تعذّرت إزالة التمييز.",
+	"highlights.keptNote": "لم يُزل: تغيّرت ملاحظته في هذه الأثناء، على جهاز آخر أو في علامة تبويب أخرى.",
 	"highlights.selectionBar": "النص المحدد",
 	"highlights.highlightBar": "تمييز",
 	"shortcuts.highlight": "تمييز النص المحدد",

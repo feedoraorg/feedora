@@ -1391,6 +1391,7 @@
 	"highlights.failed": "De markering kon niet worden opgeslagen.",
 	"highlights.tooLong": "Te lang om te markeren (maximaal {max} tekens)",
 	"highlights.removeFailed": "De markering kon niet worden verwijderd.",
+	"highlights.keptNote": "Niet verwijderd: de notitie is intussen gewijzigd, op een ander apparaat of in een ander tabblad.",
 	"highlights.selectionBar": "Geselecteerde tekst",
 	"highlights.highlightBar": "Markering",
 	"shortcuts.highlight": "Geselecteerde tekst markeren",

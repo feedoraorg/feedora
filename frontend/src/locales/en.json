@@ -1391,6 +1391,7 @@
 	"highlights.failed": "Couldn't save the highlight.",
 	"highlights.tooLong": "Too long to highlight ({max} characters at most)",
 	"highlights.removeFailed": "Couldn't remove the highlight.",
+	"highlights.keptNote": "Not removed: its note was changed meanwhile, on another device or in another tab.",
 	"highlights.selectionBar": "Selected text",
 	"highlights.highlightBar": "Highlight",
 	"shortcuts.highlight": "Highlight the selected text",

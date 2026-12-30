@@ -1454,6 +1454,7 @@
 	"highlights.failed": "Zvýraznění se nepodařilo uložit.",
 	"highlights.tooLong": "Na zvýraznění příliš dlouhé (nejvýše {max} znaků)",
 	"highlights.removeFailed": "Zvýraznění se nepodařilo odebrat.",
+	"highlights.keptNote": "Neodebráno: poznámka byla mezitím změněna na jiném zařízení nebo kartě.",
 	"highlights.selectionBar": "Vybraný text",
 	"highlights.highlightBar": "Zvýraznění",
 	"shortcuts.highlight": "Zvýraznit vybraný text",

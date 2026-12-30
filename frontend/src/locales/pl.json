@@ -1511,6 +1511,7 @@
 	"highlights.failed": "Nie udało się zapisać zaznaczenia.",
 	"highlights.tooLong": "Za długie, aby zaznaczyć (najwyżej {max} znaków)",
 	"highlights.removeFailed": "Nie udało się usunąć zaznaczenia.",
+	"highlights.keptNote": "Nie usunięto: notatka została w międzyczasie zmieniona na innym urządzeniu lub w innej karcie.",
 	"highlights.selectionBar": "Wybrany tekst",
 	"highlights.highlightBar": "Zaznaczenie",
 	"shortcuts.highlight": "Zaznacz wybrany tekst",

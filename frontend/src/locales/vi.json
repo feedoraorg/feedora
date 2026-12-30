@@ -1331,6 +1331,7 @@
 	"highlights.failed": "Không lưu được đánh dấu.",
 	"highlights.tooLong": "Quá dài để đánh dấu (tối đa {max} ký tự)",
 	"highlights.removeFailed": "Không xóa được đánh dấu.",
+	"highlights.keptNote": "Chưa xóa: ghi chú của nó đã được thay đổi trong lúc đó, trên thiết bị hoặc tab khác.",
 	"highlights.selectionBar": "Văn bản đã chọn",
 	"highlights.highlightBar": "Đánh dấu",
 	"shortcuts.highlight": "Đánh dấu văn bản đã chọn",

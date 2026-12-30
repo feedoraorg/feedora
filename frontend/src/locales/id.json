@@ -1331,6 +1331,7 @@
 	"highlights.failed": "Sorotan tidak dapat disimpan.",
 	"highlights.tooLong": "Terlalu panjang untuk disorot (maksimal {max} karakter)",
 	"highlights.removeFailed": "Sorotan tidak dapat dihapus.",
+	"highlights.keptNote": "Tidak dihapus: catatannya diubah sementara itu, di perangkat atau tab lain.",
 	"highlights.selectionBar": "Teks terpilih",
 	"highlights.highlightBar": "Sorotan",
 	"shortcuts.highlight": "Sorot teks yang dipilih",

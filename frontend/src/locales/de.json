@@ -1391,6 +1391,7 @@
 	"highlights.failed": "Die Markierung konnte nicht gespeichert werden.",
 	"highlights.tooLong": "Zu lang zum Markieren (höchstens {max} Zeichen)",
 	"highlights.removeFailed": "Die Markierung konnte nicht entfernt werden.",
+	"highlights.keptNote": "Nicht entfernt: Die Notiz wurde inzwischen auf einem anderen Gerät oder in einem anderen Tab geändert.",
 	"highlights.selectionBar": "Ausgewählter Text",
 	"highlights.highlightBar": "Markierung",
 	"shortcuts.highlight": "Ausgewählten Text markieren",

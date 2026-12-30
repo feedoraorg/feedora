@@ -1391,6 +1391,7 @@
 	"highlights.failed": "Não foi possível salvar o destaque.",
 	"highlights.tooLong": "Longo demais para destacar (no máximo {max} caracteres)",
 	"highlights.removeFailed": "Não foi possível remover o destaque.",
+	"highlights.keptNote": "Não removido: a nota foi alterada nesse meio-tempo, em outro dispositivo ou em outra aba.",
 	"highlights.selectionBar": "Texto selecionado",
 	"highlights.highlightBar": "Destaque",
 	"shortcuts.highlight": "Destacar o texto selecionado",

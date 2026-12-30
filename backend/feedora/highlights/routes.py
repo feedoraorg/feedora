@@ -98,6 +98,15 @@ class NoteChange(BaseModel):
     _valid_text = field_validator("note", "was")(_encodable)
 
 
+class Removal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The note the page showed: one written since isn't deleted unseen.
+    was: Note
+
+    _valid_text = field_validator("was")(_encodable)
+
+
 class HighlightRow(Highlight):
     """A row of the Highlights view: the highlight and its article."""
 
@@ -264,24 +273,30 @@ async def change_note(
         ):
             raise _gone()
     if row is None:
-        raise Problem(409, "note_changed", "This note was changed meanwhile.")
+        raise _note_changed()
     return _highlight(row)
 
 
 @router.delete("/highlights/{highlight_id}", status_code=204)
 async def remove_highlight(
     highlight_id: RowId,
+    body: Removal,
     request: Request,
     session: SignedIn,
 ) -> Response:
+    """Removes the highlight with its note, unless the note was changed since
+    the page showed it."""
     db = request.app.state.db.writer
     with transaction(db):
-        deleted = db.execute(
-            "DELETE FROM highlights WHERE id = ? AND user_id = ?",
+        row = db.execute(
+            "SELECT note FROM highlights WHERE id = ? AND user_id = ?",
             (highlight_id, session.user_id),
-        ).rowcount
-    if not deleted:
-        raise _gone()
+        ).fetchone()
+        if row is None:
+            raise _gone()
+        if _note(row[0]) != _note(body.was):
+            raise _note_changed()
+        db.execute("DELETE FROM highlights WHERE id = ?", (highlight_id,))
     return Response(status_code=204)
 
 
@@ -348,6 +363,10 @@ def _folded(text: str) -> str:
         for char in unicodedata.normalize("NFKD", text.casefold())
         if not unicodedata.combining(char)
     )
+
+
+def _note_changed() -> Problem:
+    return Problem(409, "note_changed", "This note was changed meanwhile.")
 
 
 def _gone() -> Problem:

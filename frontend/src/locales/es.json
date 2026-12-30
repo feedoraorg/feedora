@@ -1391,6 +1391,7 @@
 	"highlights.failed": "No se pudo guardar el resaltado.",
 	"highlights.tooLong": "Demasiado largo para resaltar ({max} caracteres como máximo)",
 	"highlights.removeFailed": "No se pudo quitar el resaltado.",
+	"highlights.keptNote": "No se quitó: su nota se cambió mientras tanto, en otro dispositivo o en otra pestaña.",
 	"highlights.selectionBar": "Texto seleccionado",
 	"highlights.highlightBar": "Resaltado",
 	"shortcuts.highlight": "Resaltar el texto seleccionado",

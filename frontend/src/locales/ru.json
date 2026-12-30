@@ -1511,6 +1511,7 @@
 	"highlights.failed": "Не удалось сохранить выделение.",
 	"highlights.tooLong": "Слишком длинный текст для выделения (не более {max} символов)",
 	"highlights.removeFailed": "Не удалось удалить выделение.",
+	"highlights.keptNote": "Не удалено: заметка тем временем изменена на другом устройстве или в другой вкладке.",
 	"highlights.selectionBar": "Выбранный текст",
 	"highlights.highlightBar": "Выделение",
 	"shortcuts.highlight": "Выделить выбранный текст",

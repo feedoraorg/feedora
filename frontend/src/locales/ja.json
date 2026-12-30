@@ -1331,6 +1331,7 @@
 	"highlights.failed": "ハイライトを保存できませんでした。",
 	"highlights.tooLong": "長すぎてハイライトできません（最大 {max} 文字）",
 	"highlights.removeFailed": "ハイライトを削除できませんでした。",
+	"highlights.keptNote": "削除しませんでした。その間に別のデバイスまたはタブでメモが変更されています。",
 	"highlights.selectionBar": "選択したテキスト",
 	"highlights.highlightBar": "ハイライト",
 	"shortcuts.highlight": "選択したテキストをハイライト",

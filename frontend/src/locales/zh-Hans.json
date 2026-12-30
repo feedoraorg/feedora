@@ -1332,6 +1332,7 @@
 	"highlights.failed": "无法保存标注。",
 	"highlights.tooLong": "文字太长，无法标注（最多 {max} 个字符）",
 	"highlights.removeFailed": "无法删除标注。",
+	"highlights.keptNote": "未删除：其笔记在此期间已在另一台设备或另一个标签页中更改。",
 	"highlights.selectionBar": "所选文字",
 	"highlights.highlightBar": "标注",
 	"shortcuts.highlight": "标注所选文字",

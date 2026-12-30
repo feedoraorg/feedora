@@ -1391,6 +1391,7 @@
 	"highlights.failed": "Impossibile salvare l’evidenziazione.",
 	"highlights.tooLong": "Troppo lungo da evidenziare (massimo {max} caratteri)",
 	"highlights.removeFailed": "Impossibile rimuovere l’evidenziazione.",
+	"highlights.keptNote": "Non rimossa: la sua nota è stata modificata nel frattempo, su un altro dispositivo o in un’altra scheda.",
 	"highlights.selectionBar": "Testo selezionato",
 	"highlights.highlightBar": "Evidenziazione",
 	"shortcuts.highlight": "Evidenzia il testo selezionato",

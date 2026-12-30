@@ -1391,6 +1391,7 @@
 	"highlights.failed": "Det gick inte att spara markeringen.",
 	"highlights.tooLong": "För långt att markera (högst {max} tecken)",
 	"highlights.removeFailed": "Det gick inte att ta bort markeringen.",
+	"highlights.keptNote": "Inte borttagen: anteckningen har ändrats under tiden, på en annan enhet eller i en annan flik.",
 	"highlights.selectionBar": "Markerad text",
 	"highlights.highlightBar": "Markering",
 	"shortcuts.highlight": "Markera den valda texten",

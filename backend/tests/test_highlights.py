@@ -219,14 +219,38 @@ def test_a_removed_highlight_is_gone(run, app, asgi_get):
         item_id = add_item(db, add_source(db), 1)
         made = await make(app, asgi_get, headers, item_id, new("words"))
         path = f"/api/highlights/{made['id']}"
-        removed = await send(app, asgi_get, headers, "DELETE", path)
-        again = await send(app, asgi_get, headers, "DELETE", path)
+        shown = {"was": None}
+        removed = await send(app, asgi_get, headers, "DELETE", path, shown)
+        again = await send(app, asgi_get, headers, "DELETE", path, shown)
         return removed, again, await reader_highlights(app, asgi_get, headers, item_id)
 
     removed, again, shown = run(body)
     assert removed == (204, None)
     assert again[0] == 404
     assert shown == []
+
+
+def test_a_note_written_since_the_page_showed_it_is_not_removed(run, app, asgi_get):
+    async def body(db, headers):
+        item_id = add_item(db, add_source(db), 1)
+        made = await make(app, asgi_get, headers, item_id, new("words"))
+        path = f"/api/highlights/{made['id']}"
+        answers = []
+        for note, was in [("First", None), ("Second", "First")]:
+            change = {"note": note, "was": was}
+            await send(app, asgi_get, headers, "PATCH", path, change)
+            status, answer = await send(
+                app, asgi_get, headers, "DELETE", path, {"was": was}
+            )
+            [kept] = await reader_highlights(app, asgi_get, headers, item_id)
+            answers.append((status, answer["code"], kept["note"]))
+        removed = await send(app, asgi_get, headers, "DELETE", path, {"was": "Second"})
+        return answers, removed[0]
+
+    assert run(body) == (
+        [(409, "note_changed", "First"), (409, "note_changed", "Second")],
+        204,
+    )
 
 
 def test_the_status_counts_the_highlights(run, app, asgi_get):
@@ -389,7 +413,8 @@ def test_another_user_s_highlights_are_out_of_reach(run, app, asgi_get):
         path = f"/api/highlights/{theirs}"
         change = {"note": "x", "was": None}
         patched = await send(app, asgi_get, headers, "PATCH", path, change)
-        deleted = await send(app, asgi_get, headers, "DELETE", path)
+        shown = {"was": None}
+        deleted = await send(app, asgi_get, headers, "DELETE", path, shown)
         await make(app, asgi_get, headers, item_id, new("mine", merges=[theirs]))
         _, listed = await send(app, asgi_get, headers, "GET", "/api/highlights")
         _, status = await send(app, asgi_get, headers, "GET", "/api/status")
@@ -440,12 +465,13 @@ def test_a_removed_highlight_s_id_never_reaches_a_newer_one(run, app, asgi_get):
         item_id = add_item(db, add_source(db), 1)
         old = (await make(app, asgi_get, headers, item_id, new("old")))["id"]
         path = f"/api/highlights/{old}"
-        await send(app, asgi_get, headers, "DELETE", path)
+        await send(app, asgi_get, headers, "DELETE", path, {"was": None})
         await make(app, asgi_get, headers, item_id, new("newer", 50, note="Keep"))
         # What a page that still shows the removed one may send.
         change = {"note": "Stale", "was": None}
         patched = await send(app, asgi_get, headers, "PATCH", path, change)
-        deleted = await send(app, asgi_get, headers, "DELETE", path)
+        shown = {"was": None}
+        deleted = await send(app, asgi_get, headers, "DELETE", path, shown)
         await make(app, asgi_get, headers, item_id, new("third", 90, merges=[old]))
         kept = await reader_highlights(app, asgi_get, headers, item_id)
         return patched[0], deleted[0], [(h["quote"], h["note"]) for h in kept]

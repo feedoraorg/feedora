@@ -1391,6 +1391,7 @@
 	"highlights.failed": "Impossible d’enregistrer le surlignage.",
 	"highlights.tooLong": "Trop long à surligner ({max} caractères au maximum)",
 	"highlights.removeFailed": "Impossible de retirer le surlignage.",
+	"highlights.keptNote": "Non retiré : sa note a été modifiée entre-temps, sur un autre appareil ou dans un autre onglet.",
 	"highlights.selectionBar": "Texte sélectionné",
 	"highlights.highlightBar": "Surlignage",
 	"shortcuts.highlight": "Surligner le texte sélectionné",
