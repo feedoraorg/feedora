@@ -126,6 +126,7 @@
 	"list.markAll.none": "Tidak ada artikel belum dibaca untuk ditandai.",
 	"list.markAll.failed": "Tidak bisa menandai artikel sebagai sudah dibaca.",
 	"list.markAll.unsure": "Artikel mungkin sudah ditandai dibaca: koneksi terputus. Segarkan daftar untuk melihatnya.",
+	"list.markAll.undo": "Urungkan tandai sudah dibaca",
 	"list.markAll.undoFailed": "Tidak bisa menandai artikel sebagai belum dibaca lagi.",
 	"list.swipe.read": "Ditandai sudah dibaca",
 	"list.swipe.unread": "Ditandai belum dibaca",

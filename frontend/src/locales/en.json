@@ -133,6 +133,7 @@
 	"list.markAll.none": "No unread articles to mark as read.",
 	"list.markAll.failed": "Couldn't mark the articles as read.",
 	"list.markAll.unsure": "The articles may be marked as read: the connection was lost. Refresh the list to see.",
+	"list.markAll.undo": "Undo mark as read",
 	"list.markAll.undoFailed": "Couldn't mark the articles as unread again.",
 	"list.swipe.read": "Marked as read",
 	"list.swipe.unread": "Marked as unread",

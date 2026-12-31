@@ -133,6 +133,7 @@
 	"list.markAll.none": "Inga olästa artiklar att markera.",
 	"list.markAll.failed": "Det gick inte att markera artiklarna som lästa.",
 	"list.markAll.unsure": "Artiklarna kan redan vara markerade som lästa: anslutningen bröts. Uppdatera listan för att se.",
+	"list.markAll.undo": "Ångra markera som läst",
 	"list.markAll.undoFailed": "Det gick inte att markera artiklarna som olästa igen.",
 	"list.swipe.read": "Markerad som läst",
 	"list.swipe.unread": "Markerad som oläst",

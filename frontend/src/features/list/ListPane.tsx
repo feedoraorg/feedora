@@ -199,12 +199,17 @@ export function ListPane({
 									? navigate({ view: "pick" })
 									: key === "clearPicks"
 										? clearPicks()
-										: markAll.ask(),
+										: key === "undoMarkAll"
+											? markAll.undoLast?.()
+											: markAll.ask(),
 					)
 				}
 			>
 				{!isMarkView(view) && (
 					<MenuItem id="markAll">{t("list.markAll")}</MenuItem>
+				)}
+				{markAll.undoLast && (
+					<MenuItem id="undoMarkAll">{t("list.markAll.undo")}</MenuItem>
 				)}
 				{view.view === "picked" && (
 					<MenuItem id="pickArticles">{t("digests.pickArticles")}</MenuItem>

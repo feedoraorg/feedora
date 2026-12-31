@@ -133,6 +133,7 @@
 	"list.markAll.none": "Aucun article non lu à marquer comme lu.",
 	"list.markAll.failed": "Impossible de marquer les articles comme lus.",
 	"list.markAll.unsure": "Les articles sont peut-être marqués comme lus : la connexion a été perdue. Actualisez la liste pour le voir.",
+	"list.markAll.undo": "Annuler le marquage comme lu",
 	"list.markAll.undoFailed": "Impossible de marquer à nouveau les articles comme non lus.",
 	"list.swipe.read": "Marqué comme lu",
 	"list.swipe.unread": "Marqué comme non lu",

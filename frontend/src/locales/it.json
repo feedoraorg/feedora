@@ -133,6 +133,7 @@
 	"list.markAll.none": "Nessun articolo non letto da segnare.",
 	"list.markAll.failed": "Impossibile segnare gli articoli come letti.",
 	"list.markAll.unsure": "Gli articoli potrebbero essere già segnati come letti: la connessione si è interrotta. Aggiorna l’elenco per vederlo.",
+	"list.markAll.undo": "Annulla segna come letto",
 	"list.markAll.undoFailed": "Impossibile segnare di nuovo gli articoli come non letti.",
 	"list.swipe.read": "Segnato come letto",
 	"list.swipe.unread": "Segnato come non letto",

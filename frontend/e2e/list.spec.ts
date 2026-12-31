@@ -779,6 +779,74 @@ test("Mark all as read confirms the count, and Undo restores the rows", async ({
 	).toBeFocused();
 });
 
+test("the ⋯ menu undoes the last Mark all as read once its toast is gone", async ({
+	page,
+	isMobile,
+}) => {
+	await page.clock.install();
+	const unread = new Set([1, 2]);
+	await serveList(page, () =>
+		itemPage([1, 2, 3].map((id) => row(id, { read: !unread.has(id) }))),
+	);
+	await page.route(isStatus, (route) =>
+		route.fulfill({
+			json: status({
+				unread: {
+					stream: unread.size,
+					today: unread.size,
+					sources: [],
+					saved: [],
+					topics: [],
+					categories: [],
+					trends: [],
+				},
+			}),
+		}),
+	);
+	let undone: unknown;
+	await page.route(/\/api\/items\/mark-(un)?read$/, (route) => {
+		const isUndo = route.request().url().endsWith("mark-unread");
+		if (isUndo) undone = route.request().postDataJSON();
+		for (const id of [1, 2]) isUndo ? unread.add(id) : unread.delete(id);
+		return route.fulfill({
+			json: { ids: [1, 2], read_at: "2026-11-03T10:00:00Z" },
+		});
+	});
+	await page.goto("/");
+	const unreadRows = list(page).getByRole("link", { name: /^Unread / });
+	await expect(unreadRows).toHaveCount(2);
+	await listAction(page, "Mark all as read");
+	await page
+		.getByRole("alertdialog", { name: "Mark all as read?" })
+		.getByRole("button", { name: "Mark as read" })
+		.click();
+	await expect(unreadRows).toHaveCount(0);
+	const undo = page.getByRole("button", { name: "Undo" });
+	await expect(undo).toBeVisible();
+	await page.clock.runFor(30_000);
+	await expect(undo).toBeHidden();
+
+	// Only in the list it was made in.
+	const menu = list(page).getByRole("button", { name: "List actions" });
+	if (!isMobile) {
+		await page.getByRole("link", { name: /^Today/ }).click();
+		const title = page.getByRole("heading", { level: 1 });
+		await expect(title).toHaveText("Today");
+		await menu.click();
+		await expect(page.getByRole("menuitem")).toHaveText(["Mark all as read"]);
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("menu")).toBeHidden();
+		await page.getByRole("link", { name: /^Stream/ }).click();
+		await expect(title).toHaveText("Stream");
+	}
+	await listAction(page, "Undo mark as read");
+	await expect(unreadRows).toHaveCount(2);
+	expect(undone).toEqual({ ids: [1, 2], read_at: "2026-11-03T10:00:00Z" });
+	await expect(menu).toBeFocused();
+	await menu.click();
+	await expect(page.getByRole("menuitem")).toHaveText(["Mark all as read"]);
+});
+
 test("Mark all as read refuses an edited search, and says when its answer is lost", async ({
 	page,
 }) => {
