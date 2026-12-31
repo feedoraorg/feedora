@@ -6,6 +6,7 @@ import { SECTIONS } from "../src/features/settings/sections";
 import {
 	answerKey,
 	HOST,
+	listOf,
 	localPath,
 	mediaAddresses,
 	ownPictures,
@@ -132,4 +133,13 @@ test("a video link keeps its size and poster, and its poster is moved too", () =
 	expect(JSON.parse(rewrite(text, moved)).text).toBe(
 		`[▶ Video file](/demo/files/v.mp4#feedora-media&width=640&height=360&poster=${encodeURIComponent("/demo/files/p.jpg")})`,
 	);
+});
+
+test("a row keeps its story whichever list names it last", () => {
+	const rows = {};
+	const row = { id: 1, title: "Storm" };
+	const grouped = listOf([{ ...row, story_others: 2 }], "newest", rows);
+	const alone = listOf([{ ...row, story_others: 0 }], null, rows);
+	expect([grouped.others, alone.others]).toEqual([{ 1: 2 }, {}]);
+	expect(rows).toEqual({ 1: { ...row, story_others: 2 } });
 });

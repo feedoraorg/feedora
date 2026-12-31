@@ -2,10 +2,12 @@
 
 import {
 	Button,
+	ButtonContext,
 	Tag,
 	TagGroup,
 	type TagGroupProps,
 	TagList,
+	useSlottedContext,
 } from "react-aria-components";
 import { t } from "../lib/i18n";
 import { XIcon } from "./icons/icons";
@@ -29,13 +31,20 @@ export function Tags<K extends string>({
 	onRemove,
 	...props
 }: TagsProps<K>) {
+	// Disabled by a part around it (ControlsDisabled.tsx): then nothing is
+	// removed, not even by the keyboard.
+	const isDisabled = !!useSlottedContext(ButtonContext)?.isDisabled;
 	return (
 		<TagGroup
 			{...props}
 			// Keys come from `items`, so they are of type K.
-			onRemove={(keys) => {
-				for (const key of keys) onRemove(key as K);
-			}}
+			onRemove={
+				isDisabled
+					? undefined
+					: (keys) => {
+							for (const key of keys) onRemove(key as K);
+						}
+			}
 			className={styles.group}
 		>
 			<TagList
@@ -48,6 +57,7 @@ export function Tags<K extends string>({
 						<span dir="auto">{item.label}</span>
 						<Button
 							slot="remove"
+							isDisabled={isDisabled}
 							className={styles.remove}
 							aria-label={t("tags.remove")}
 						>
