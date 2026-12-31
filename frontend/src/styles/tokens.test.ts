@@ -45,6 +45,9 @@ const textPairs = [
 	// A search result's snippet, on the selected row, and its matches.
 	["color-text-muted", "color-bg-selected"],
 	["color-text", "color-accent-subtle"],
+	// A link in the paragraph Listen reads.
+	["color-accent", "color-accent-subtle"],
+	["color-text", "color-highlight"],
 	["color-text-read", "color-bg"],
 	["color-text-read", "color-bg-selected"],
 	["color-accent", "color-bg"],

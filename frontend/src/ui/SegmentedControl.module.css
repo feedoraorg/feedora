@@ -57,7 +57,14 @@
 }
 
 @media (forced-colors: active) {
+	/* Filled, so that an outline is the focus alone. */
 	.option[data-selected] {
-		outline: 2px solid Highlight;
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
+	}
+
+	.option[data-focus-visible] {
+		outline-color: CanvasText;
 	}
 }

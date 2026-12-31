@@ -73,3 +73,12 @@
 		var(--color-border) var(--fill)
 	);
 }
+
+/* Forced colors drop the backgrounds that draw the track and the thumb: the
+   browser then draws its own, in the system's colors. */
+@media (forced-colors: active) {
+	.slider,
+	.slider::-webkit-slider-thumb {
+		appearance: auto;
+	}
+}

@@ -37,6 +37,7 @@ import { RadioGroup } from "../../src/ui/RadioGroup";
 import { SearchField } from "../../src/ui/SearchField";
 import { SegmentedControl } from "../../src/ui/SegmentedControl";
 import { Select } from "../../src/ui/Select";
+import { Slider } from "../../src/ui/Slider";
 import { Switch } from "../../src/ui/Switch";
 import { Tabs } from "../../src/ui/Tabs";
 import { TextField } from "../../src/ui/TextField";
@@ -74,6 +75,7 @@ function UiKit() {
 		useState<(typeof filters)[number]["id"]>("unread");
 	const [isDrawerOpen, setDrawerOpen] = useState(false);
 	const [tab, setTab] = useState<"summary" | "discussion">("summary");
+	const [position, setPosition] = useState(40);
 	const navigation = (
 		<nav aria-label="Views" className={styles.nav}>
 			<SearchField label="Search articles" placeholder="Search" />
@@ -230,6 +232,13 @@ function UiKit() {
 							: "What commenters say."}
 					</p>
 				</Tabs>
+				<Slider
+					label="Position"
+					value={position}
+					max={100}
+					valueText={`${position}%`}
+					onChange={setPosition}
+				/>
 				<Switch defaultSelected>Hide articles older than 14 days</Switch>
 				<Switch>Show unread counts</Switch>
 				<Checkbox defaultSelected>Apple unveils its new chip</Checkbox>

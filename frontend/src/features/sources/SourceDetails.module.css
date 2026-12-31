@@ -122,7 +122,5 @@
 
 	&[data-focus-visible] {
 		border-radius: var(--radius-sm);
-		box-shadow: var(--focus-ring);
-		outline: none;
 	}
 }
