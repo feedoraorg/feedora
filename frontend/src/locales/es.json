@@ -1428,5 +1428,6 @@
 	"highlights.noMatch": "Ningún resaltado tiene todas estas palabras.",
 	"demo.banner": "Demo de Feedora {version} con contenido inventado. {install}.",
 	"demo.install": "Instalar Feedora",
+	"demo.invented": "Este sitio es inventado para la demo: no hay nada que abrir.",
 	"demo.settings": "Los ajustes atenuados no se pueden cambiar en la demo."
 }

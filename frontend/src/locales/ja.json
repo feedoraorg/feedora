@@ -1367,5 +1367,6 @@
 	"highlights.noMatch": "これらの語をすべて含むハイライトはありません。",
 	"demo.banner": "架空の内容による Feedora {version} のデモです。{install}。",
 	"demo.install": "Feedora をインストール",
+	"demo.invented": "このサイトはデモ用の架空のものです。開けるページはありません。",
 	"demo.settings": "グレー表示の設定は、デモでは変更できません。"
 }

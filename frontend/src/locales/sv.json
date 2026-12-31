@@ -1427,5 +1427,6 @@
 	"highlights.noMatch": "Ingen markering innehåller alla dessa ord.",
 	"demo.banner": "Demo av Feedora {version} med påhittat innehåll. {install}.",
 	"demo.install": "Installera Feedora",
+	"demo.invented": "Webbplatsen är påhittad för demon: det finns inget att öppna.",
 	"demo.settings": "Nedtonade inställningar kan inte ändras i demon."
 }

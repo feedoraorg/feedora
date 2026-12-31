@@ -3,7 +3,8 @@
 // The demo build's first module (demo/main.tsx): from here on, the page's
 // `/api` requests are answered from the recorded answers (answers.ts), and
 // nothing but signing in and out reaches a server.
-import { problem, withOrigin } from "./answers";
+import { atVisit, problem, withOrigin } from "./answers";
+import { stopInventedLinks } from "./links";
 import { type DemoData, DemoServer } from "./server";
 
 /** This tab's storage, unless the browser blocks it. */
@@ -24,12 +25,15 @@ async function load(): Promise<DemoServer | null> {
 	if (response.status === 401) return null;
 	if (!response.ok) throw new Error(`answers: HTTP ${response.status}`);
 	const text = withOrigin(await response.text(), location.origin);
-	return new DemoServer(JSON.parse(text) as DemoData, tabStorage());
+	const fresh = atVisit(text, new Date());
+	return new DemoServer(JSON.parse(fresh) as DemoData, tabStorage());
 }
 
 let server = load();
 // Handled when a request needs it.
 server.catch(() => {});
+
+stopInventedLinks();
 
 // Signing in and out are the host's to answer.
 const SESSION = new Set([

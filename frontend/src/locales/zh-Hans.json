@@ -1368,5 +1368,6 @@
 	"highlights.noMatch": "没有标注包含所有这些词。",
 	"demo.banner": "Feedora {version} 演示版，内容均为虚构。{install}。",
 	"demo.install": "安装 Feedora",
+	"demo.invented": "此网站是为演示虚构的，没有可打开的页面。",
 	"demo.settings": "灰显的设置在演示版中无法更改。"
 }

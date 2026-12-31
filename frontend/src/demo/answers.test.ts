@@ -7,6 +7,7 @@ import {
 	type Answers,
 	answer,
 	answerKey,
+	atVisit,
 	HOST,
 	pieces,
 	withOrigin,
@@ -131,5 +132,21 @@ test("the demo's own address is put back, also in a video's encoded poster", () 
 		`${origin}/demo/files/v.mp4#feedora-media&poster=${encodeURIComponent(`${origin}/demo/files/p.jpg`)}`;
 	expect(withOrigin(link(HOST), "https://demo.example.com")).toBe(
 		link("https://demo.example.com"),
+	);
+});
+
+test("times move by what has passed since the recording, but not in a text", () => {
+	const text = JSON.stringify({
+		recorded_at: "2026-12-20T10:00:00.000Z",
+		published_at: "2026-12-20T08:30:00Z",
+		next_at: "2026-12-20T23:00:00Z",
+		text: 'It wrote "2026-12-20T08:30:00Z" at 2026-12-20T08:30:00Z',
+	});
+	const moved = JSON.parse(atVisit(text, new Date("2027-01-03T12:00:00Z")));
+	expect(moved.published_at).toBe("2027-01-03T10:30:00Z");
+	expect(moved.next_at).toBe("2027-01-04T01:00:00Z");
+	expect(moved.text).toBe(JSON.parse(text).text);
+	expect(atVisit('{"at":"2026-12-20T08:30:00Z"}', new Date())).toBe(
+		'{"at":"2026-12-20T08:30:00Z"}',
 	);
 });

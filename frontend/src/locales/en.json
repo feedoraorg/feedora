@@ -1427,5 +1427,6 @@
 	"highlights.noMatch": "No highlights have all these words.",
 	"demo.banner": "Demo of Feedora {version} with invented content. {install}.",
 	"demo.install": "Install Feedora",
+	"demo.invented": "This site is invented for the demo: there is nothing to open.",
 	"demo.settings": "Greyed-out settings can't be changed in the demo."
 }

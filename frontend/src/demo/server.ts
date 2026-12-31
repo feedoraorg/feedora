@@ -40,6 +40,9 @@ const SETTINGS_KEY = "demo.settings";
 
 export type DemoData = Answers & Partial<Lists>;
 
+/** The visitor's: the times show in theirs, as if set for them. */
+const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 function json(value: unknown, status = 200): Response {
 	return new Response(JSON.stringify(value), {
 		status,
@@ -98,10 +101,11 @@ export class DemoServer {
 		if (path === "/api/settings") {
 			const recorded = this.recorded<Settings>(path);
 			const change = verb === "PATCH" ? (body as Partial<Settings>) : {};
+			const time_zone = deviceTimeZone();
 			if (recorded && Object.keys(change).every((key) => KEPT.has(key))) {
 				this.settings = { ...this.settings, ...change };
 				this.store?.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
-				return json({ ...recorded, ...this.settings });
+				return json({ ...recorded, time_zone, ...this.settings });
 			}
 		}
 		const itemPath = /^\/api\/items\/(\d+)(\/state|\/highlights)?$/.exec(path);
@@ -126,7 +130,11 @@ export class DemoServer {
 			} else if (path === "/api/status") {
 				// The poll asks what is new since its last answer: nothing is.
 				const recorded = this.recorded<Status>("/api/status");
-				if (recorded) return json(status(this.lists, this.marks, recorded));
+				if (recorded)
+					return json({
+						...status(this.lists, this.marks, recorded),
+						time_zone: deviceTimeZone(),
+					});
 			} else if (itemId !== null && !itemPath?.[2]) {
 				const item = this.item(itemId);
 				if (item) return json(this.marks.item(item));
