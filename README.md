@@ -143,4 +143,4 @@ Bug reports and ideas are welcome as [issues](https://github.com/feedoraorg/feed
 
 ## License
 
-Feedora is free software under the [GNU Affero General Public License v3.0](LICENSE). If it is useful to you, you can [support its development](https://github.com/sponsors/feedoraorg).
+Feedora is free software under the [GNU Affero General Public License v3.0](LICENSE). The libraries, fonts and icons in its interface keep their own licenses, listed at `/licenses.txt` of every installation. If it is useful to you, you can [support its development](https://github.com/sponsors/feedoraorg).

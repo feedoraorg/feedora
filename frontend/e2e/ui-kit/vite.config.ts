@@ -10,6 +10,8 @@ import app from "../../vite.config";
 export default mergeConfig(app, {
 	root: fileURLToPath(new URL(".", import.meta.url)),
 	build: {
+		// The app's build, in the same folder, already wrote its own.
+		license: false,
 		manifest: false,
 		rolldownOptions: { input: "ui-kit.html" },
 	},
