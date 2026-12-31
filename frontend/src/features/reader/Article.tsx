@@ -16,6 +16,7 @@ import { type ListRoute, routeUrl, useBackClosable } from "../../app/router";
 import type { Item } from "../../lib/apiTypes";
 import { useCjkFont } from "../../lib/cjkFonts";
 import { IS_DEMO } from "../../lib/demo";
+import { HELD } from "../../lib/heldQuery";
 import { listOf, t } from "../../lib/i18n";
 import { PHONE, useMediaQuery } from "../../lib/media";
 import { useShortcut } from "../../lib/shortcuts";
@@ -173,7 +174,7 @@ export function Article({
 		: null;
 	const onListen = listen && item?.text ? () => listenTo(listen) : undefined;
 	useShortcut("listen", onListen ?? null);
-	const settings = useSettings().data;
+	const settings = useSettings(HELD).data;
 	const outputLang = outputTag(settings);
 	// Another article starts at the top.
 	useLayoutEffect(() => {
@@ -183,7 +184,7 @@ export function Article({
 		item ? `${item.title}\n${item.text ?? ""}` : "",
 		item?.lang,
 	);
-	const sources = useSources().data;
+	const sources = useSources(HELD).data;
 	// The body as last rendered, which highlights are found in again.
 	const [rendered, setRendered] = useState<{ element: HTMLElement } | null>(
 		null,

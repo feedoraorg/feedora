@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { api } from "../../lib/api";
 import type { Item, ItemTopic } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";
+import { HELD } from "../../lib/heldQuery";
 import { t } from "../../lib/i18n";
 import { PlainButton } from "../../ui/Button";
 import { PlusIcon, XIcon } from "../../ui/icons/icons";
@@ -19,7 +20,7 @@ import { useTopics } from "./topics";
     and "+ Topic", whose picker checks the topics it has. A choice shows at
     once, and goes back if it can't be saved. */
 export function ArticleTopics({ item }: { item: Item }) {
-	const topics = useTopics().data ?? [];
+	const topics = useTopics(HELD).data ?? [];
 	const choose = useChooseTopic(item.id);
 	const add = useRef<HTMLButtonElement>(null);
 	if (topics.length === 0 && item.topics.length === 0) return null;
