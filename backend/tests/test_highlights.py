@@ -267,6 +267,7 @@ def test_the_status_counts_the_highlights(run, app, asgi_get):
 def test_the_view_lists_the_newest_first_in_pages(run, app, asgi_get):
     async def body(db, headers):
         item_id = add_item(db, add_source(db, title="The blog"), 1, title="A title")
+        db.execute("UPDATE items SET lang = 'fr'")
         made = [
             await make(app, asgi_get, headers, item_id, new(f"quote {n}", n))
             for n in range(55)
@@ -284,10 +285,11 @@ def test_the_view_lists_the_newest_first_in_pages(run, app, asgi_get):
     assert [h["id"] for h in second["highlights"]] == newest_first[50:]
     assert second["next_cursor"] is None
     row = first["highlights"][0]
-    assert (row["title"], row["source"], row["quote"]) == (
+    assert (row["title"], row["source"], row["quote"], row["lang"]) == (
         "A title",
         "The blog",
         "quote 54",
+        "fr",
     )
 
 

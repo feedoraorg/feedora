@@ -28,11 +28,14 @@ export function SetupPage() {
 	const [error, setError] = useState<ApiError | null>(null);
 	const rules = useId();
 	const broken = brokenRules(password, username);
+	// Said on its field, which takes the focus.
+	const isCodeWrong = error?.code === "setup_code_wrong";
 
 	const submit = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
+		const form = event.currentTarget;
 		setSent(true);
-		focusInvalid(event.currentTarget);
+		focusInvalid(form);
 		if (pending || broken.size > 0) return;
 		setPending(true);
 		setError(null);
@@ -53,6 +56,7 @@ export function SetupPage() {
 					? failure
 					: new ApiError(0, "unknown", t("error.unknown")),
 			);
+			focusInvalid(form);
 			return;
 		}
 		// The first launch's "Add your first sources".
@@ -66,7 +70,12 @@ export function SetupPage() {
 					label={t("setup.code")}
 					description={t("setup.codeHelp")}
 					value={code}
-					onChange={setCode}
+					onChange={(next) => {
+						setCode(next);
+						if (isCodeWrong) setError(null);
+					}}
+					isInvalid={isCodeWrong}
+					errorMessage={isCodeWrong ? error.message : undefined}
 					autoComplete="off"
 					spellCheck="false"
 					autoFocus
@@ -91,7 +100,7 @@ export function SetupPage() {
 					errorMessage={t("error.password_rejected")}
 				/>
 				<PasswordRules id={rules} broken={broken} />
-				{error && (
+				{error && !isCodeWrong && (
 					<FormError>
 						{error.message}
 						{error.code === "account_exists" && (

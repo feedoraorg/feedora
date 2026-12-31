@@ -197,7 +197,9 @@ function SourceList({
 				/>
 			</div>
 			{sources && sources.length > 0 && grouped.length === 0 && (
-				<p className={list.empty}>{t("sources.none")}</p>
+				<p role="status" className={list.empty}>
+					{t("sources.none")}
+				</p>
 			)}
 			{grouped.map(([name, members]) => (
 				<section key={name} className={styles.group} aria-label={name}>

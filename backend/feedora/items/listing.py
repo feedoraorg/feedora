@@ -201,6 +201,8 @@ class ItemRow(BaseModel):
     # The address of the picture Feedora keeps of it (Article pictures), else
     # null.
     picture: str | None
+    # The language the article declares, such as "fr", when known.
+    lang: str | None = None
 
 
 class ItemPage(BaseModel):
@@ -332,7 +334,7 @@ class Rank(Enum):
 ROW_COLUMNS = (
     "i.id, i.title, i.url, i.published_at, i.first_seen_at, i.listed_at,"
     " i.content_from, s.read_at IS NOT NULL, s.starred_at IS NOT NULL,"
-    " s.picked_at IS NOT NULL"
+    " s.picked_at IS NOT NULL, i.lang"
 )
 
 
@@ -631,10 +633,10 @@ def item_row(
     row: tuple, sources: list[RowSource], story_others: int, picture: str | None
 ) -> ItemRow:
     """An article's row from its id, title, url, published_at, first_seen_at,
-    listed_at, content_from, read, starred and picked, in that order; later
-    columns are ignored."""
+    listed_at, content_from, read, starred, picked and lang, in that order;
+    later columns are ignored."""
     (item_id, title, url, published_at, first_seen_at, listed_at) = row[:6]
-    content_from, read, starred, picked = row[6:10]
+    content_from, read, starred, picked, lang = row[6:11]
     return ItemRow(
         id=item_id,
         title=title,
@@ -649,6 +651,7 @@ def item_row(
         label=_LABELS.get(content_from),
         story_others=story_others,
         picture=picture,
+        lang=lang,
     )
 
 

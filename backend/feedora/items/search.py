@@ -363,8 +363,8 @@ def _rows(
                 row, sources.get(row[0], []), more.get(row[0], 0), None
             ).model_dump(),
             snippet=(
-                snippet(decompress(row[10]), query if row[0] in matched else None)
-                if row[10]
+                snippet(decompress(row[11]), query if row[0] in matched else None)
+                if row[11]
                 else []
             ),
         )

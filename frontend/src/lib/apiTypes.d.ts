@@ -329,6 +329,7 @@ export type HighlightRow = {
 	created_at: string;
 	title: string;
 	source: string | null;
+	lang?: string | null;
 };
 
 export type ImportFailure = {
@@ -404,6 +405,7 @@ export type ItemRow = {
 	label: "title_only" | "pdf" | null;
 	story_others: number;
 	picture: string | null;
+	lang?: string | null;
 };
 
 export type ItemSource = {
@@ -853,6 +855,7 @@ export type SearchRow = {
 	label: "title_only" | "pdf" | null;
 	story_others: number;
 	picture: string | null;
+	lang?: string | null;
 	snippet: Segment[];
 };
 

@@ -420,7 +420,9 @@ test("Pick articles…' search box shows what search finds, ticked as any row", 
 	await expect.poll(() => items[1].picked).toBe(true);
 	await expectAccessibleInBothSchemes(page, { screenshot: "picking-search" });
 	await box.fill("9");
-	await expect(page.getByText("No articles match.")).toBeVisible();
+	await expect(
+		page.getByRole("status").filter({ hasText: "No articles match." }),
+	).toBeVisible();
 	// Cleared, the list is back, the tick kept.
 	await page.getByRole("button", { name: "Clear search" }).click();
 	await expect(page.getByRole("checkbox")).toHaveCount(2);

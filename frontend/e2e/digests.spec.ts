@@ -245,6 +245,27 @@ test("the dialog says how many stories it covers, how, and what to do with the r
 	]);
 });
 
+test("a long digest's size is read out with the button that writes it", async ({
+	page,
+}) => {
+	await serve(page);
+	await page.route("/api/digests", (route) =>
+		route.request().method() === "GET"
+			? route.fulfill({ json: [] })
+			: route.fulfill({
+					contentType: "text/event-stream",
+					body: 'event: confirm\ndata: {"tokens":85146,"cost":0.06}\n\n',
+				}),
+	);
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
+	const form = page.getByRole("dialog", { name: "New digest" });
+	await form.getByRole("button", { name: "Write digest" }).click();
+	const write = form.getByRole("button", { name: "Write it" });
+	await expect(write).toBeFocused();
+	await expect(write).toHaveAccessibleDescription(/^This digest is long/);
+});
+
 test("a source's digest is written from Digests, read, marked read and deleted", async ({
 	page,
 }) => {
