@@ -25,7 +25,7 @@ Write `@` in the user name as `%40`, and any `/`, `:` or `%` in the password the
 - It only reads. It never marks, moves, deletes or sends mail.
 - It stores the password encrypted, and hides it everywhere it shows the address.
 - When you add a folder, it imports the 20 newest emails. After that, it imports every new email.
-- It removes the tracking pixels. The other pictures load from the sender's servers when you read the email, never before.
+- It removes the tracking pixels it recognizes. The other pictures load from the sender's servers when you read the email, never before. This can tell the sender that you opened it.
 
 ## Limits
 

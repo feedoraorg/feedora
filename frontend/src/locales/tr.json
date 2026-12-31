@@ -1089,7 +1089,7 @@
 	"signIn.send": "Gönder",
 	"signIn.copied": "Pencerede kopyalandı",
 	"browser.title": "Oturum açık tarayıcı",
-	"browser.help": "Yalnızca tam bir tarayıcının gösterdiği sayfaları okur; burada bir sitede oturum açtığınızda yalnızca hesabın gördüğü sayfaları da. Tarayıcı oturumu saklar ve Feedora parolasını ya da çerezlerini asla görmez.",
+	"browser.help": "Yalnızca tam bir tarayıcının gösterdiği sayfaları okur; burada bir sitede oturum açtığınızda yalnızca hesabın gördüğü sayfaları da. Tarayıcı oturumu saklar ve Feedora parolasını ya da çerezlerini asla saklamaz.",
 	"browser.address": "Site adresi",
 	"browser.signIn": "Oturum aç",
 	"browser.open": "Bir oturum açma işlemi açık",

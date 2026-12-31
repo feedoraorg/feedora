@@ -1048,7 +1048,7 @@
 	"signIn.send": "发送",
 	"signIn.copied": "已在窗口中复制",
 	"browser.title": "登录浏览器",
-	"browser.help": "读取只有完整浏览器才能显示的网页，以及在你于此处登录某个网站后，只对已登录账号显示的网页。浏览器会保持登录状态，Feedora 永远看不到其密码或 Cookie。",
+	"browser.help": "读取只有完整浏览器才能显示的网页，以及在你于此处登录某个网站后，只对已登录账号显示的网页。浏览器会保持登录状态，Feedora 绝不会保存其密码或 Cookie。",
 	"browser.address": "网站地址",
 	"browser.signIn": "登录",
 	"browser.open": "有一个打开的登录",

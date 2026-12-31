@@ -1047,7 +1047,7 @@
 	"signIn.send": "Gửi",
 	"signIn.copied": "Đã sao chép trong cửa sổ",
 	"browser.title": "Trình duyệt đã đăng nhập",
-	"browser.help": "Đọc các trang chỉ trình duyệt đầy đủ mới hiển thị, và khi bạn đăng nhập vào một trang web ở đây, cả những trang chỉ tài khoản mới xem được. Trình duyệt giữ phiên đăng nhập, và Feedora không bao giờ thấy mật khẩu hay cookie của nó.",
+	"browser.help": "Đọc các trang chỉ trình duyệt đầy đủ mới hiển thị, và khi bạn đăng nhập vào một trang web ở đây, cả những trang chỉ tài khoản mới xem được. Trình duyệt giữ phiên đăng nhập, và Feedora không bao giờ lưu mật khẩu hay cookie của nó.",
 	"browser.address": "Địa chỉ trang web",
 	"browser.signIn": "Đăng nhập",
 	"browser.open": "Đang mở một lần đăng nhập",

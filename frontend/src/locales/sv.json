@@ -1089,7 +1089,7 @@
 	"signIn.send": "Skicka",
 	"signIn.copied": "Kopierat i fönstret",
 	"browser.title": "Inloggad webbläsare",
-	"browser.help": "Läser sidor som bara en fullständig webbläsare visar, och, när du har loggat in på en webbplats här, sidor som bara ett konto ser. Webbläsaren behåller inloggningen, och Feedora ser aldrig lösenordet eller kakorna.",
+	"browser.help": "Läser sidor som bara en fullständig webbläsare visar, och, när du har loggat in på en webbplats här, sidor som bara ett konto ser. Webbläsaren behåller inloggningen, och Feedora sparar aldrig lösenordet eller kakorna.",
 	"browser.address": "Webbplatsens adress",
 	"browser.signIn": "Logga in",
 	"browser.open": "En inloggning är öppen",

@@ -1089,7 +1089,7 @@
 	"signIn.send": "Invia",
 	"signIn.copied": "Copiato nella finestra",
 	"browser.title": "Browser con accesso",
-	"browser.help": "Legge le pagine che solo un browser completo mostra, e, una volta che accedi qui a un sito, le pagine che solo un account vede. Il browser mantiene l’accesso, e Feedora non vede mai la password né i cookie.",
+	"browser.help": "Legge le pagine che solo un browser completo mostra, e, una volta che accedi qui a un sito, le pagine che solo un account vede. Il browser mantiene l’accesso, e Feedora non salva mai la password né i cookie.",
 	"browser.address": "Indirizzo del sito",
 	"browser.signIn": "Accedi",
 	"browser.open": "È aperto un accesso",
