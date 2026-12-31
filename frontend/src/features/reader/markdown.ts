@@ -257,6 +257,9 @@ export type Options = {
 	/** For the platforms' players (§14), the app's host name, which some
 	    of them need; left out, as for AI answers, the cards stay links. */
 	players?: string;
+	/** The article's own audio file, whose card above the text plays it: the
+	    text's card for the same file is left out (product §5, App cards). */
+	ownAudio?: string;
 };
 
 /** Renders the Markdown of the article at `articleUrl`, which relative link
@@ -268,7 +271,7 @@ export function renderMarkdown(
 	markdown: string,
 	articleUrl: string,
 	labels: Labels,
-	{ hasImages = true, items, players }: Options = {},
+	{ hasImages = true, items, players, ownAudio }: Options = {},
 ): string {
 	let base = "";
 	try {
@@ -296,6 +299,7 @@ export function renderMarkdown(
 			// The link between a post's text and its page's is the page's label
 			// (architecture §7.4), which highlights and Listen skip.
 			paragraph(token) {
+				if (ownAudio && isOwnAudio(token, base, ownAudio)) return "";
 				const site = players === undefined ? null : ownPage(token, articleUrl);
 				return site === null
 					? Renderer.prototype.paragraph.call(this, token)
@@ -448,6 +452,21 @@ function ownPage(
 	return PAGE.test(text) && !VIDEO.test(text) && !AUDIO.test(text)
 		? hostName(url)
 		: null;
+}
+
+/** Whether a paragraph is only the card of the audio file at `ownAudio`. */
+function isOwnAudio(
+	{ tokens }: Tokens.Paragraph,
+	base: string,
+	ownAudio: string,
+): boolean {
+	const [link, ...others] = tokens;
+	if (link?.type !== "link" || others.length > 0) return false;
+	const { href, text } = link as Tokens.Link;
+	const url = safeUrl(href, base, IMAGE_PROTOCOLS);
+	return (
+		text === AUDIO_FILE && !!url && httpsUrl(url.href) === httpsUrl(ownAudio)
+	);
 }
 
 /** A YouTube video's id, from any address of its page. */

@@ -9,6 +9,7 @@ import {
 	useState,
 } from "react";
 import { useBackClosable } from "../../app/router";
+import type { ItemMedia } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { LinkButton } from "../../ui/Button";
 import { Notice } from "../../ui/Card";
@@ -54,6 +55,8 @@ type ArticleBodyProps = {
 	title: string;
 	/** The app's host name, which some platforms' players need. */
 	players: string;
+	/** The article's own file, whose card shows above the text. */
+	media?: ItemMedia | null;
 	lang?: string;
 	dir: Dir;
 	/** Names the text for Listen (features/listen). */
@@ -74,6 +77,7 @@ export const ArticleBody = memo(function ArticleBody({
 	itemId,
 	title,
 	players,
+	media,
 	lang,
 	dir,
 	listen,
@@ -99,10 +103,11 @@ export const ArticleBody = memo(function ArticleBody({
 		};
 	}, [module]);
 
+	const ownAudio = media?.type.startsWith("video/") ? undefined : media?.url;
 	// The heavy part, once per text.
 	const html = useMemo(
-		() => module?.render(markdown, url, { players }) ?? null,
-		[module, markdown, url, players],
+		() => module?.render(markdown, url, { players, ownAudio }) ?? null,
+		[module, markdown, url, players, ownAudio],
 	);
 
 	useLayoutEffect(() => {

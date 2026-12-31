@@ -295,6 +295,24 @@ test("an audio file of the text is a Play for the bar, over https", () => {
 	);
 });
 
+test("the article's own audio file isn't shown again in its text", () => {
+	const own = (markdown: string) =>
+		renderMarkdown(markdown, "https://blog.example.com/post", LABELS, {
+			players: "feedora.example.com",
+			ownAudio: "http://cdn.example.com/a%20b.mp3",
+		}).trim();
+	expect(
+		own("[♪ Audio file](https://cdn.example.com/a%20b.mp3)\n\nThe notes."),
+	).toBe("<p>The notes.</p>");
+	// Another file, and a link to the same one in a sentence, stay.
+	expect(own("[♪ Audio file](https://cdn.example.com/c.mp3)")).toContain(
+		"data-play",
+	);
+	expect(own("Get [the file](https://cdn.example.com/a%20b.mp3).")).toContain(
+		"the file</a>",
+	);
+});
+
 test("a video file of the text plays in place with its size and poster", () => {
 	expect(
 		render(

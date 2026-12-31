@@ -417,6 +417,7 @@ export function Article({
 							itemId={item.id}
 							title={item.title}
 							players={location.hostname}
+							media={item.media}
 							lang={lang}
 							dir={dir}
 							listen={listen?.key}
