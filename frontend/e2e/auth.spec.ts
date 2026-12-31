@@ -264,6 +264,8 @@ test("where plain HTTP is allowed, sign-in shows its form", async ({
 	await page.goto("http://feedora.example.com:7755/login");
 	await expect(page.getByLabel("Username")).toBeVisible();
 	await expect(page.getByText("Open Feedora over HTTPS")).toHaveCount(0);
+	// A font may still be on its way.
+	await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("trying the session cookie leaves nothing behind", async ({

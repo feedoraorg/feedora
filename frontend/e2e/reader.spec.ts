@@ -1014,6 +1014,8 @@ test("marking read on opening keeps what the load brings", async ({ page }) => {
 	await reader(page).getByRole("button", { name: "More actions" }).click();
 	await page.getByRole("menuitem", { name: "Mark as unread" }).click();
 	await expect.poll(() => changes).toHaveLength(2);
+	// The change is sent before the menu closes, and an open menu takes the key.
+	await expect(page.getByRole("menu")).toHaveCount(0);
 	await page.keyboard.press("j");
 	await expect(
 		reader(page).getByRole("heading", { name: "Two" }),
