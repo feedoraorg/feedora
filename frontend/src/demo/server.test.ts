@@ -85,6 +85,7 @@ function server(store?: Pick<Storage, "getItem" | "setItem">): DemoServer {
 		lists: {
 			"stream::newest": { ids: ROWS.map((r) => r.id), newest: at(60) },
 			"source:1:newest": { ids: ROWS.map((r) => r.id), newest: at(60) },
+			"similar:7:": { ids: [8, 60], newest: null, others: { 60: 2 } },
 			"starred::newest": {
 				ids: ROWS.slice(0, 3).map((r) => r.id),
 				newest: null,
@@ -252,6 +253,19 @@ test("Previous and Next follow the list, also from an article just read", async 
 		"/api/items/60/neighbors?view=stream&order=newest",
 	);
 	expect([first.json.previous, first.json.next.id]).toEqual([null, 59]);
+});
+
+test("More like this shows the recorded articles with the visitor's marks", async () => {
+	const demo = server();
+	await call(demo, "PUT", "/api/items/8/state", { read: true });
+	const { json } = await call(demo, "GET", "/api/items/7/similar");
+	expect(
+		json.items.map((r: ItemRow) => [r.id, r.read, r.story_others]),
+	).toEqual([
+		[8, true, 0],
+		[60, false, 2],
+	]);
+	expect((await call(demo, "GET", "/api/items/8/similar")).status).toBe(404);
 });
 
 test("reading an article reads its story, which mark unread gives back", async () => {

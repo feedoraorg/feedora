@@ -26,9 +26,18 @@ export type ButtonProps = Omit<AriaButtonProps, "className" | "style"> & {
 	variant?: Variant;
 };
 
-export function Button({ variant = "secondary", ...props }: ButtonProps) {
+export function Button({
+	variant = "secondary",
+	isDisabled,
+	...props
+}: ButtonProps) {
 	return (
-		<AriaButton {...props} className={`${styles.button} ${styles[variant]}`} />
+		<AriaButton
+			{...props}
+			// Not false, which would undo the demo's (ControlsDisabled.tsx).
+			isDisabled={isDisabled || undefined}
+			className={`${styles.button} ${styles[variant]}`}
+		/>
 	);
 }
 

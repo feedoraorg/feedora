@@ -136,8 +136,9 @@ export function answer(
 	const recorded = answers.answers[answerKey(method, url)];
 	if (recorded) return respond(recorded, signal);
 	// The recorder's check reads this (scripts/demo-record.ts).
-	if (method.toUpperCase() === "GET") {
-		console.warn(`demo: not recorded: ${answerKey(method, url)}`);
-	}
-	return problem(method.toUpperCase() === "GET" ? 404 : 403, "demo_read_only");
+	const isRead = method.toUpperCase() === "GET";
+	console.warn(
+		`demo: ${isRead ? "not recorded" : "refused"}: ${answerKey(method, url)}`,
+	);
+	return problem(isRead ? 404 : 403, "demo_read_only");
 }

@@ -17,8 +17,15 @@ import type {
 	Status,
 	View,
 } from "../lib/apiTypes";
-import { type Answers, answer, answerKey, problem } from "./answers";
-import { itemPage, type Lists, listedUpTo, neighbors, status } from "./lists";
+import { type Answers, answer, answerKey } from "./answers";
+import {
+	itemPage,
+	type Lists,
+	listedUpTo,
+	neighbors,
+	similar,
+	status,
+} from "./lists";
 import { Marks } from "./marks";
 import { fold, search } from "./search";
 
@@ -127,6 +134,10 @@ export class DemoServer {
 				const id = Number(path.split("/")[3]);
 				const found = neighbors(this.lists, this.marks, id, query);
 				if (found) return json(found);
+			} else if (/^\/api\/items\/\d+\/similar$/.test(path)) {
+				const id = Number(path.split("/")[3]);
+				const found = similar(this.lists, this.marks, id);
+				if (found) return json(found);
 			} else if (path === "/api/search") {
 				return json(
 					search(this.lists, this.marks, query, (id) => this.item(id)),
@@ -187,9 +198,6 @@ export class DemoServer {
 			const { ids } = body as MarkUnread;
 			return json({ ids: this.marks.markUnread(ids) });
 		}
-		if (this.data.answers[answerKey(verb, url)]) {
-			return answer(this.data, verb, url, signal);
-		}
-		return problem(403, "demo_read_only");
+		return answer(this.data, verb, url, signal);
 	}
 }
