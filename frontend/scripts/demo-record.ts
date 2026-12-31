@@ -4,7 +4,7 @@
 // Records the demo's answers from a real Feedora (architecture §4, Demo):
 // signs in, walks every screen and article, keeps every `/api` answer, each
 // list in full, and the pictures, audio and media the pages load, then
-// checks the demo build against them.
+// checks the demo build against them, pressing what a visitor can.
 //
 //   npm run build:demo
 //   node scripts/demo-record.ts <server URL> <dist-demo> [sites]
@@ -14,7 +14,8 @@
 //
 // FEEDORA_DEMO_USER and FEEDORA_DEMO_PASSWORD sign in. It writes
 // <dist-demo>/demo/answers.json and the files beside it, and fails when a
-// screen of the demo asks for an answer it couldn't record.
+// screen of the demo, or a control on it, asks for an answer it couldn't
+// record or for a change the demo refuses.
 import {
 	existsSync,
 	mkdirSync,
@@ -159,11 +160,36 @@ export const PAGES = [
 	"/settings#data",
 ];
 
-type Row = { id: number };
+type Row = { id: number; title: string; story_others: number };
+/** A list's articles in order, with the rows that stand for a story. */
+type List = {
+	ids: number[];
+	newest: string | null;
+	others: Record<string, number>;
+};
 type Digest = {
 	id?: number;
 	episodes?: { number: number; file: boolean }[];
 };
+
+/** A list as recorded; its rows join `rows`, each with the story it has in the
+    lists that group stories: the others show it alone. */
+export function listOf(
+	items: Row[],
+	newest: string | null,
+	rows: Record<string, Row>,
+): List {
+	const others: Record<string, number> = {};
+	for (const row of items) {
+		if (row.story_others > 0) others[row.id] = row.story_others;
+		const known = rows[row.id]?.story_others ?? 0;
+		rows[row.id] = {
+			...row,
+			story_others: Math.max(known, row.story_others),
+		};
+	}
+	return { ids: items.map(({ id }) => id), newest, others };
+}
 
 /** Opens a screen and waits for what it loads. From a blank page: another
     hash of the open page's address loads nothing, and the wait would end
@@ -310,10 +336,10 @@ async function record(server: string, out: string, sites?: string) {
 
 	// Every list in full, with nothing left out as read.
 	const rows: Record<string, Row> = {};
-	const lists: Record<string, { ids: number[]; newest: string | null }> = {};
+	const lists: Record<string, List> = {};
 	for (const [view, id] of views) {
 		for (const order of ORDERS) {
-			const ids: number[] = [];
+			const all: Row[] = [];
 			let cursor: string | null = null;
 			let newest: string | null = null;
 			do {
@@ -326,22 +352,48 @@ async function record(server: string, out: string, sites?: string) {
 					newest: string | null;
 				}>(`/api/items?${query}`);
 				newest ??= page_.newest;
-				for (const row of page_.items) {
-					rows[row.id] = row;
-					ids.push(row.id);
-				}
+				all.push(...page_.items);
 				cursor = page_.next_cursor;
 			} while (cursor);
-			lists[`${view}:${id ?? ""}:${order}`] = { ids, newest };
+			lists[`${view}:${id ?? ""}:${order}`] = listOf(all, newest, rows);
 		}
 	}
-	for (const id of Object.keys(rows)) screens.push(`/item/${id}`);
+	// An article read with its story from the start is in no list: Also covered
+	// by still opens it, and search finds it.
+	for (const listed of Object.keys(rows)) {
+		const { story } = await get<{ story: Row[] }>(`/api/items/${listed}`);
+		for (const { id, title } of story) {
+			if (rows[id]) continue;
+			const found = await get<{ items: (Row & { snippet: unknown })[] }>(
+				`/api/search?q=${encodeURIComponent(title)}`,
+			);
+			const row = found.items.find((item) => item.id === id);
+			if (!row) throw new Error(`Article ${id} isn't found by its title`);
+			const { snippet: _, ...kept } = row;
+			rows[id] = kept;
+		}
+	}
+	for (const id of Object.keys(rows)) {
+		screens.push(`/item/${id}`);
+		const { items } = await get<{ items: Row[] }>(`/api/items/${id}/similar`);
+		lists[`similar:${id}:`] = listOf(items, null, rows);
+	}
 
 	for (const path of screens) await open(path);
-	// Asked by a dialog no screen opens: Supported sites.
+	// Asked by dialogs no screen opens: Supported sites, and each article's chat
+	// and Why this article?
 	// Read in full: the browser never ends an answer left unread.
-	await page.evaluate(() =>
-		fetch("/api/sources/supported").then((response) => response.text()),
+	await page.evaluate(
+		async (paths) => {
+			for (const path of paths) await (await fetch(path)).text();
+		},
+		[
+			"/api/sources/supported",
+			...Object.keys(rows).flatMap((id) => [
+				`/api/items/${id}/chat`,
+				`/api/items/${id}/why`,
+			]),
+		],
 	);
 	await page.waitForLoadState("networkidle");
 	await Promise.all(reading);
@@ -421,20 +473,78 @@ function serve(root: string): Promise<{ url: string; close: () => void }> {
 	);
 }
 
-/** The answers the demo's screens asked for and didn't find. */
-async function check(out: string, screens: string[]): Promise<string[]> {
+// What a visitor can press: a control that isn't greyed out.
+const PRESSED =
+	"main :is(button, [role=switch]):not(:disabled, [aria-disabled=true]):visible";
+const MENU_ITEM = "[role^=menuitem]:not([aria-disabled=true]):visible";
+
+/** Presses, with the keyboard, each control of a screen that isn't greyed out,
+    and each item of the menus they open. Each time in a new page, which kept
+    nothing of what was pressed before. */
+async function pressAll(newPage: () => Promise<Page>, path: string) {
+	const press = async (index: number, item?: number) => {
+		const page = await newPage();
+		await settle(page, path);
+		await page.locator(PRESSED).nth(index).press("Space");
+		if (item !== undefined)
+			await page.locator(MENU_ITEM).nth(item).press("Enter");
+		// The load ended before the press: what it loads, such as the chat's
+		// code and then its answer, has only this long.
+		await page.waitForTimeout(1000);
+		const items = await page.locator(MENU_ITEM).count();
+		await page.close();
+		return items;
+	};
+	const page = await newPage();
+	await settle(page, path);
+	const controls = await page.locator(PRESSED).count();
+	await page.close();
+	for (let index = 0; index < controls; index++) {
+		const items = await press(index);
+		for (let item = 0; item < items; item++) await press(index, item);
+	}
+}
+
+/** What the demo's screens, and what can be pressed on `pressed`, asked for
+    in vain: an answer not recorded, or a change it refuses. */
+async function check(
+	out: string,
+	screens: string[],
+	pressed: string[],
+): Promise<string[]> {
 	const host = await serve(out);
 	const browser = await chromium.launch();
-	const page = await browser.newPage({ baseURL: host.url });
-	const missing = new Set<string>();
-	page.on("console", (message) => {
-		const [, key] = /^demo: not recorded: (.*)$/.exec(message.text()) ?? [];
-		if (key) missing.add(key);
-	});
-	for (const path of screens) await settle(page, path);
+	const failed = new Set<string>();
+	const newPage = async () => {
+		const page = await browser.newPage({ baseURL: host.url });
+		page.on("console", (message) => {
+			const [, what] =
+				/^demo: ((?:not recorded|refused): .*)$/.exec(message.text()) ?? [];
+			if (what) failed.add(`${new URL(page.url()).pathname}: ${what}`);
+		});
+		return page;
+	};
+	const page = await newPage();
+	for (const path of screens) {
+		await settle(page, path);
+		const linked = await page
+			.locator('a[href^="/item/"]')
+			.evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+		for (const href of linked)
+			if (href && !screens.includes(href))
+				failed.add(`${path}: links to ${href}`);
+	}
+	// A few at a time: each control opens its screen in a page of its own.
+	const waiting = [...pressed];
+	await Promise.all(
+		Array.from({ length: 4 }, async () => {
+			for (let path = waiting.shift(); path; path = waiting.shift())
+				await pressAll(newPage, path);
+		}),
+	);
 	await browser.close();
 	host.close();
-	return [...missing].sort();
+	return [...failed].sort();
 }
 
 const [server, out, sites] = process.argv.slice(2);
@@ -445,9 +555,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 			"usage: node scripts/demo-record.ts <server URL> <dist-demo> [sites]",
 		);
 	const screens = await record(server, out, sites);
-	const missing = await check(out, screens);
-	if (missing.length) {
-		console.error(`Not recorded:\n${missing.join("\n")}`);
+	// Not Pick articles, which nothing in the demo opens.
+	const pressed = screens.filter((path) => path !== "/digests/pick");
+	const one = (start: string) =>
+		pressed.filter((path) => path.startsWith(start)).slice(0, 1);
+	const failed = await check(out, screens, [
+		...pressed.filter((path) => PAGES.includes(path)),
+		...["/item/", "/digests/", "/source/", "/sources/"].flatMap(one),
+	]);
+	if (failed.length) {
+		console.error(`Not available in the demo:\n${failed.join("\n")}`);
 		process.exit(1);
 	}
 }

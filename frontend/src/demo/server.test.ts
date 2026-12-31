@@ -70,6 +70,7 @@ function server(store?: Pick<Storage, "getItem" | "setItem">): DemoServer {
 		lists: {
 			"stream::newest": { ids: ROWS.map((r) => r.id), newest: at(60) },
 			"source:1:newest": { ids: ROWS.map((r) => r.id), newest: at(60) },
+			"similar:7:": { ids: [8, 60], newest: null, others: { 60: 2 } },
 			"starred::newest": {
 				ids: ROWS.slice(0, 3).map((r) => r.id),
 				newest: null,
@@ -197,6 +198,17 @@ test("search finds every word, whatever its accents and case", async () => {
 	);
 });
 
+test("times show in the visitor's time zone", async () => {
+	const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+	const demo = server();
+	expect((await call(demo, "GET", "/api/status")).json.time_zone).toBe(
+		timeZone,
+	);
+	expect((await call(demo, "GET", "/api/settings")).json.time_zone).toBe(
+		timeZone,
+	);
+});
+
 test("a setting that only changes the page is kept", async () => {
 	const stored = new Map<string, string>();
 	const store = {
@@ -243,13 +255,15 @@ test("Previous and Next follow the list, also from an article just read", async 
 	expect([first.json.previous, first.json.next.id]).toEqual([null, 59]);
 });
 
-test("times show in the visitor's time zone", async () => {
-	const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+test("More like this shows the recorded articles with the visitor's marks", async () => {
 	const demo = server();
-	expect((await call(demo, "GET", "/api/status")).json.time_zone).toBe(
-		timeZone,
-	);
-	expect((await call(demo, "GET", "/api/settings")).json.time_zone).toBe(
-		timeZone,
-	);
+	await call(demo, "PUT", "/api/items/8/state", { read: true });
+	const { json } = await call(demo, "GET", "/api/items/7/similar");
+	expect(
+		json.items.map((r: ItemRow) => [r.id, r.read, r.story_others]),
+	).toEqual([
+		[8, true, 0],
+		[60, false, 2],
+	]);
+	expect((await call(demo, "GET", "/api/items/8/similar")).status).toBe(404);
 });
