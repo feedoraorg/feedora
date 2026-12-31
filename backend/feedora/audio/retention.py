@@ -5,9 +5,9 @@ WAV) is deleted once older than the setting, its script kept as the
 transcript, with Re-create audio. The daily housekeeping applies it, and so
 does the audio loop when the setting changes, so a lower setting deletes at
 once. Files no episode names, left by a crash mid-job or a deleted digest, go
-too, and so do the `.part` files a crash left mid-write. An episode whose file
-is missing, as after restoring a copy of the database, which has no audio,
-gets Re-create audio as well."""
+too, and so do the `.part` files a crash left mid-write, a preview's as well. An
+episode whose file is missing, as after restoring a copy of the database, which
+has no audio, gets Re-create audio as well."""
 
 import sqlite3
 from datetime import UTC, datetime, timedelta
@@ -83,7 +83,8 @@ def remove_old_audio(
             for path in audio_dir.glob(f"*{kind}"):
                 if path.name not in kept:
                     path.unlink(missing_ok=True)
-        for path in audio_dir.glob("*.part"):
+        # The previews' too, in a folder of it.
+        for path in audio_dir.rglob("*.part"):
             try:
                 written = datetime.fromtimestamp(path.stat().st_mtime, UTC)
             except FileNotFoundError:

@@ -28,6 +28,10 @@ last 2 minutes and those whose site answered 429 or 503 with a `Retry-After`,
 until that time; one read through the browser comes an hour after its last
 fetch at the earliest, and after its site's pause. At startup, the overdue
 sources are spread over the first 5 minutes rather than all fetched together.
+
+A clock that was ahead, then corrected, leaves fetches in the future: their
+times move back with them (`_after_clock_change`), within an hour, or at the
+next wake.
 """
 
 import asyncio
@@ -75,6 +79,8 @@ BROWSER_FLOOR = timedelta(hours=1)
 BROWSER_JITTER = timedelta(minutes=10)
 BOT_CHECK_PAUSE = timedelta(hours=1)
 MAX_BOT_CHECK_PAUSE = timedelta(hours=24)
+# A pass checks the wall clock at least this often.
+MAX_WAIT = timedelta(hours=1)
 # The loop of the sources read through the signed-in browser.
 BROWSER_FETCH_JOB = "browser-fetch"
 # Sources fetched in one pass; the Fetcher's own limits set how many at once.
@@ -163,6 +169,7 @@ class FetchLoop:
                 )
 
     async def run_pass(self) -> Pass:
+        self._after_clock_change()
         interval = self._interval()
         if self._seen is not None and interval != self._seen:
             self._reschedule(self._seen, interval)
@@ -181,6 +188,41 @@ class FetchLoop:
         if len(due) > PER_PASS:
             return Pass(backlog=self._backlog(via_browser=False), next_check=0)
         return Pass(next_check=self._until_next(via_browser=False))
+
+    def _after_clock_change(self) -> None:
+        """A source last fetched in the future was fetched while the clock was
+        ahead: it counts as fetched now, and keeps the waits it had, for its
+        interval, its errors or its server. Left alone, it would wait until the
+        clock got there again, Refresh all included."""
+        now = self._now()
+        rows = self._db.execute(
+            "SELECT s.id, s.last_fetch_at, s.next_fetch_at, s.not_before,"
+            " r.paused_until"
+            " FROM sources s LEFT JOIN source_rules r ON r.source_id = s.id"
+            " WHERE s.status = 'active' AND s.last_fetch_at > ?",
+            (db_time(now),),
+        ).fetchall()
+        if not rows:
+            return
+        with transaction(self._db):
+            for source_id, last_at, *times in rows:
+                ahead = datetime.fromisoformat(last_at) - now
+                next_at, not_before, paused = (
+                    at and db_time(datetime.fromisoformat(at) - ahead) for at in times
+                )
+                self._db.execute(
+                    "UPDATE sources SET last_fetch_at = ?, next_fetch_at = ?,"
+                    " not_before = ? WHERE id = ?",
+                    (db_time(now), next_at, not_before, source_id),
+                )
+                self._db.execute(
+                    "UPDATE source_rules SET paused_until = ? WHERE source_id = ?",
+                    (paused, source_id),
+                )
+        log.info(
+            "Fetch times moved back after a clock change",
+            extra={"fields": {"sources": len(rows)}},
+        )
 
     async def run_browser_pass(self) -> Pass:
         """The due sources read through the signed-in browser, one at a time:
@@ -255,7 +297,8 @@ class FetchLoop:
         ).fetchone()
         if next_at is None:
             return None
-        return seconds_until(datetime.fromisoformat(next_at), self._now())
+        wait = seconds_until(datetime.fromisoformat(next_at), self._now())
+        return min(wait, MAX_WAIT.total_seconds())
 
     def added(self, source_id: int, feed: Feed) -> None:
         """Stores what the answer checked by Add gave for a new source, as its

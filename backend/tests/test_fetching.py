@@ -422,6 +422,42 @@ def test_overdue_sources_are_spread_over_five_minutes_at_startup(world):
     assert source(world.db, paused)["next_fetch_at"] == db_time(NOW)
 
 
+def test_a_corrected_clock_leaves_no_source_waiting_for_the_old_time(world):
+    # Fetched while the clock was 14 days ahead.
+    hour, ahead = timedelta(hours=1), timedelta(days=14)
+    plain = scheduled(world, last=-ahead, next=ahead + INTERVAL)
+    asked = scheduled(
+        world,
+        last=-ahead,
+        next=ahead + 5 * hour,
+        error_count=1,
+        not_before=later(ahead + 5 * hour),
+    )
+    paused = scheduled(world, last=-ahead, next=ahead + 2 * hour, status="paused")
+    before = scheduled(world, last=hour, next=3 * hour)
+
+    [done] = world.run(Site({}))
+
+    assert done.next_check == INTERVAL.total_seconds()
+    for source_id, next_at in ((plain, INTERVAL), (asked, 5 * hour)):
+        fetched = source(world.db, source_id)
+        assert fetched["last_fetch_at"] == db_time(NOW)
+        assert fetched["next_fetch_at"] == later(next_at)
+    assert world.db.execute(
+        "SELECT not_before FROM sources WHERE id = ?", (asked,)
+    ).fetchone() == (later(5 * hour),)
+    assert source(world.db, paused)["next_fetch_at"] == later(ahead + 2 * hour)
+    assert source(world.db, before)["next_fetch_at"] == later(3 * hour)
+
+
+def test_a_long_wait_checks_the_clock_every_hour(world):
+    scheduled(world, last=timedelta(), next=timedelta(hours=12))
+
+    [done] = world.run(Site({}))
+
+    assert done.next_check == 3600
+
+
 @pytest.mark.parametrize(("page", "at_arrival"), [("", True), ("newest", False)])
 def test_front_page_stories_are_listed_at_their_arrival(world, page, at_arrival):
     add_source(world.db, url=f"https://news.ycombinator.com/{page}", kind="hn")

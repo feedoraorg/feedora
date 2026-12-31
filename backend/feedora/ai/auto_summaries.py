@@ -52,7 +52,12 @@ from feedora.ai.summaries import (
 from feedora.ai.tasks.answers import answer_text
 from feedora.ai.tasks.articles import SUMMARY
 from feedora.core.db import db_time
-from feedora.core.jobs import RETRY_AFTER_ERROR_SECONDS, ExplainedError, Pass
+from feedora.core.jobs import (
+    RETRY_AFTER_ERROR_SECONDS,
+    Backoff,
+    ExplainedError,
+    Pass,
+)
 from feedora.core.problems import Problem
 from feedora.core.settings import automatic_summaries_per_day
 from feedora.items.markdown import plain_text
@@ -102,32 +107,6 @@ class Paused:
     detail: str
     # The text model and its provider when it paused.
     setting: tuple
-
-
-class Backoff:
-    """A loop's wait after a failed pass, twice as long each time: kept beside
-    the job's own, which a wake cuts short. Another setting ends it."""
-
-    def __init__(self, first: float, longest: float) -> None:
-        self._first, self._longest = first, longest
-        self.clear()
-
-    def clear(self) -> None:
-        self._failures = 0
-        self._until: datetime | None = None
-        self._setting: tuple | None = None
-
-    def failed(self, setting: tuple, now: datetime) -> None:
-        delay = self._first * 2 ** min(self._failures, 32)
-        self._failures += 1
-        self._until = now + timedelta(seconds=min(delay, self._longest))
-        self._setting = setting
-
-    def left(self, setting: tuple, now: datetime) -> float | None:
-        """The seconds still to wait, None when over."""
-        if self._until is None or self._setting != setting or now >= self._until:
-            return None
-        return (self._until - now).total_seconds()
 
 
 class _Stale(Exception):

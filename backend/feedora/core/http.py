@@ -421,7 +421,8 @@ class Fetcher:
             self._refusals.pop(host, None)
             return
         if fetched.status not in REFUSALS:
-            self._refusals.setdefault(host, _Refusals()).count = 0
+            if host in self._refusals:
+                self._refusals[host].count = 0
             return
         self._count_refusal(host, retry_after(fetched.headers, datetime.now(UTC)))
 

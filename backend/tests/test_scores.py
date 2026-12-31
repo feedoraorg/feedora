@@ -202,6 +202,25 @@ def test_first_score_is_written_once(writer, vectors, embedded):
     assert article in scores(writer)
 
 
+def test_only_the_scores_that_changed_are_written(writer, vectors, embedded):
+    liked, other = embedded(X), embedded(Y)
+    rate(writer, liked, 1)
+    before = rescored(writer, vectors)
+    changes = writer.total_changes
+
+    assert rescored(writer, vectors) == before
+    assert writer.total_changes == changes
+
+    # The score alone, or the version alone.
+    writer.execute("UPDATE item_scores SET score = 0.5 WHERE item_id = ?", (liked,))
+    writer.execute(
+        "UPDATE item_scores SET model_version = 3 WHERE item_id = ?", (other,)
+    )
+    changes = writer.total_changes
+    assert rescored(writer, vectors) == before
+    assert writer.total_changes == changes + 2
+
+
 def test_new_articles_are_scored_for_every_user(writer, vectors, embedded):
     with transaction(writer):
         create_account(writer, "Other", "hash", "user", NOW)

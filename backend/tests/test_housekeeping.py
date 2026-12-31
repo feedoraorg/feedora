@@ -286,7 +286,7 @@ def test_a_run_purges_hidden_articles_and_expired_sessions(world, caplog):
             (item, db_time(now)),
         )
     with caplog.at_level(logging.INFO, logger="feedora.system.housekeeping"):
-        housekeep(db, world.audio_dir, now, merge_index=True)
+        asyncio.run(housekeep(db, world.audio_dir, now, merge_index=True))
 
     assert db.execute("SELECT id FROM items ORDER BY id").fetchall() == [
         (recent,),
@@ -318,14 +318,14 @@ def test_a_run_removes_old_texts_as_keep_article_text_says(world, caplog):
         "INSERT INTO item_state (user_id, item_id, read_at) VALUES (1, ?, ?)",
         (item, db_time(now)),
     )
-    housekeep(db, world.audio_dir, now, merge_index=False)
+    asyncio.run(housekeep(db, world.audio_dir, now, merge_index=False))
     assert db.execute("SELECT text_removed_at FROM items").fetchone() == (None,)
 
     db.execute(
         "INSERT INTO settings (key, value_json) VALUES ('keep_text_days', '365')"
     )
     with caplog.at_level(logging.INFO, logger="feedora.system.housekeeping"):
-        housekeep(db, world.audio_dir, now, merge_index=False)
+        asyncio.run(housekeep(db, world.audio_dir, now, merge_index=False))
 
     assert db.execute("SELECT text_removed_at FROM items").fetchone() == (db_time(now),)
     [record] = [r for r in caplog.records if r.message == "Housekeeping done"]
@@ -345,7 +345,27 @@ def test_a_run_hands_every_free_page_back(world):
         )
         hidden_at(db, item, now - timedelta(days=31))
     [pages] = db.execute("PRAGMA page_count").fetchone()
-    housekeep(db, world.audio_dir, now, merge_index=False)
+    asyncio.run(housekeep(db, world.audio_dir, now, merge_index=False))
     assert db.execute("PRAGMA freelist_count").fetchone() == (0,)
     [left] = db.execute("PRAGMA page_count").fetchone()
     assert left < pages / 2
+
+
+def test_other_work_runs_while_free_pages_are_handed_back(world, monkeypatch):
+    monkeypatch.setattr("feedora.system.housekeeping._VACUUM_PAGES", 10)
+    db = world.db
+    db.execute("CREATE TABLE big (x)")
+    db.executemany("INSERT INTO big VALUES (zeroblob(4000))", [()] * 100)
+    db.execute("DROP TABLE big")
+    now = utc("2026-11-06T03:00:00Z")
+    free = []
+
+    async def body():
+        run = asyncio.create_task(housekeep(db, world.audio_dir, now, False))
+        while not run.done():
+            free.append(db.execute("PRAGMA freelist_count").fetchone()[0])
+            await asyncio.sleep(0)
+
+    asyncio.run(body())
+    assert len(set(free)) >= 10
+    assert db.execute("PRAGMA freelist_count").fetchone() == (0,)
