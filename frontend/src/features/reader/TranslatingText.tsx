@@ -41,6 +41,7 @@ export function TranslatingText({
 			itemId={original.id}
 			title={original.title}
 			players={players}
+			media={original.media}
 			lang={lang}
 			dir={dir}
 		/>
