@@ -20,7 +20,7 @@ You choose what Feedora reads, and you use it at your own risk: the Feedora proj
 
 ## Add it
 
-Uncomment the `feedora-browser` service and the `browser-data` volume in the repository's `compose.yaml`, or add them to yours:
+Uncomment the `feedora-browser` service and the `browser_data` volume in the repository's `compose.yaml`, or add them to yours:
 
 ```yaml
 services:
@@ -30,10 +30,10 @@ services:
     restart: unless-stopped
     shm_size: 2g
     volumes:
-      - browser-data:/profile
+      - browser_data:/profile
 
 volumes:
-  browser-data:
+  browser_data:
 ```
 
 Then run `docker compose up -d` again. Nothing else needs to be set: Feedora finds it at `http://feedora-browser:4444` on the Compose network. Neither of its ports is published. To use another address, set [`FEEDORA_BROWSER_URL`](configuration.md).
@@ -46,7 +46,7 @@ Sign in only for what an account alone can see: a public page needs no sign-in. 
 
 A site can ask you to prove that you are human. Open it in the same window, answer, then press **Done**.
 
-Your sign-ins stay in the browser's own volume, `browser-data`. Feedora never sees or stores a password or a cookie. When a site signs you out, its sources say "Signed out: sign in again".
+Your sign-ins stay in the browser's own volume, `browser_data`. Feedora never sees or stores a password or a cookie. When a site signs you out, its sources say "Signed out: sign in again".
 
 **Reset Feedora** signs the browser out of every site. If the browser isn't running then, delete its volume to remove its sign-ins.
 
