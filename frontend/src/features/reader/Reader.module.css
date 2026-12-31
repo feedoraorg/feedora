@@ -553,11 +553,6 @@
 		color: var(--color-text);
 	}
 
-	& :is(a[data-media-open], a[data-media-card]):focus-visible {
-		outline: none;
-		box-shadow: var(--focus-ring);
-	}
-
 	/* A card that can't play is one link. */
 	& a[data-media-card]:hover {
 		background: var(--color-bg-hover);
@@ -991,8 +986,6 @@
 
 	&[data-focus-visible] {
 		border-radius: var(--radius-sm);
-		box-shadow: var(--focus-ring);
-		outline: none;
 	}
 }
 
@@ -1048,11 +1041,6 @@
 	&[data-hovered] {
 		background: var(--color-bg-hover);
 		color: var(--color-text);
-	}
-
-	&[data-focus-visible] {
-		outline: none;
-		box-shadow: var(--focus-ring);
 	}
 
 	@container (width < 24rem) {

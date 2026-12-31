@@ -329,3 +329,11 @@
 	padding-inline: var(--space-4);
 	pointer-events: none;
 }
+
+/* Forced colors drop the background that draws the dot. */
+@media (forced-colors: active) {
+	.dot {
+		forced-color-adjust: none;
+		background: Highlight;
+	}
+}

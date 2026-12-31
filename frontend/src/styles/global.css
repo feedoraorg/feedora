@@ -65,9 +65,11 @@ pre {
 	border-radius: 2px;
 }
 
-/* Highlights, painted over the article's text (features/highlights). */
+/* Highlights, painted over the article's text (features/highlights). A link
+   keeps its underline: its accent is too faint on this background. */
 ::highlight(feedora-highlight) {
 	background-color: var(--color-highlight);
+	color: var(--color-text);
 }
 
 /* A highlight with a note is also underlined with dots. */
