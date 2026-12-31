@@ -59,7 +59,7 @@ Any OpenAI-compatible service works, in the cloud or on your own machine. It is 
 
 ## Your data
 
-Your articles, settings and history are in one folder on your server. Feedora has no telemetry, analytics or update checks. It connects only to your sources and the pages they link to, to the AI provider you choose, and to Hugging Face, once, to download its local model. A cloud provider receives the text it works on.
+Your articles, settings and history are in one folder on your server. Feedora has no telemetry, analytics or update checks. It connects only to your sources and the pages they link to, to the AI provider you choose, and to Hugging Face, once, to download its local model. A cloud provider receives the text it works on. When you open an article, your browser loads its pictures from their own sites.
 
 You can download the database, export your sources as OPML, or follow your lists in another reader through private feeds.
 

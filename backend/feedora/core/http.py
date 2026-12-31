@@ -992,6 +992,18 @@ def mask_url(url: str) -> str:
     return f"{scheme}{path}{question}{query}{hash_}{fragment}"
 
 
+def log_url(url: str) -> str:
+    """`url` fit for a log line, which people paste in public reports: as
+    `mask_url`, with every query value hidden, since no name tells them all
+    (`?code=`, `?ticket=`), and no fragment."""
+    address, question, query = mask_url(url).partition("#")[0].partition("?")
+    parts = []
+    for part in query.split("&") if query else ():
+        name, equals, value = part.partition("=")
+        parts.append(f"{name}{equals}{value and MASK}" if equals else MASK)
+    return f"{address}{question}{'&'.join(parts)}"
+
+
 @dataclass
 class _Refusals:
     """A host's in-bulk refusals: those in a row, how many times it was left

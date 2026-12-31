@@ -265,6 +265,30 @@ def test_summary_tldr_and_author_in_the_output_language(run, asgi_get, app):
     run(body)
 
 
+def test_an_email_gives_neither_the_mailboxs_address_nor_its_message_id(
+    run, asgi_get, app
+):
+    async def body(db, headers):
+        inbox = add_source(db, "reader@example.org inbox")
+        for n in (1, 2):
+            mail = add_item(db, inbox, n, url=f"mid:for-reader.{n}@news.example.com")
+            set_state(db, mail, starred_at=NOW + timedelta(hours=n))
+        feed = await publish(app, asgi_get, headers, view="starred")
+        reply = await fetch(app, asgi_get, feed["url"])
+        text = reply.body.decode()
+        assert "reader@example.org" not in text and "for-reader" not in text
+        second, first = ET.fromstring(reply.body).iter(f"{A}entry")
+        [link] = second.iter(f"{A}link")
+        assert link.get("rel") == "alternate"
+        assert link.get("href") == f"https://feedora.example.com/starred/item/{mail}"
+        assert one(second, f"{A}category").get("term") == "Inbox"
+        ids = [one(entry, f"{A}id").text or "" for entry in (first, second)]
+        assert len(set(ids)) == 2
+        assert all(i.startswith("tag:feedora.example.com,2026:email/") for i in ids)
+
+    run(body)
+
+
 def test_new_address_stops_the_old_one(run, asgi_get, app):
     async def body(db, headers):
         feed = await publish(app, asgi_get, headers, view="starred")

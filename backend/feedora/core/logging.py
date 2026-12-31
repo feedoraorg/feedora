@@ -6,6 +6,9 @@ Fields are passed as `log.info("Fetched", extra={"fields": {"source": 3}})`.
 The last WARNING+ records are also kept in memory for the System page. One
 logged with `extra={"stdout_only": True}`, the setup code, isn't kept, and
 shows on stdout at every log level.
+
+The URLs in a line, its fields and its traceback, are shown as `log_url` does,
+on stdout and on the System page (architecture §16).
 """
 
 import logging
@@ -17,9 +20,10 @@ from datetime import UTC, datetime
 
 import httpx2
 
-from feedora.core.http import mask_url
+from feedora.core.http import log_url
 
 _BARE_VALUE = re.compile(r'[^\s"=\\]+')
+_URL = re.compile(r'\b[A-Za-z][A-Za-z0-9+.-]{0,20}://[^\s"<>]+')
 
 
 class LineFormatter(logging.Formatter):
@@ -31,19 +35,23 @@ class LineFormatter(logging.Formatter):
             time.replace("+00:00", "Z"),
             record.levelname,
             record.name,
-            _one_line(record.getMessage()),
+            _one_line(_hidden(record.getMessage())),
         ]
         fields = getattr(record, "fields", None) or {}
         parts.extend(f"{key}={_value(value)}" for key, value in fields.items())
         line = " ".join(parts)
         # A traceback is the one exception to one line per event: it follows, as is.
         if record.exc_info:
-            line += "\n" + self.formatException(record.exc_info)
+            line += "\n" + _hidden(self.formatException(record.exc_info))
         return line
 
 
+def _hidden(text: str) -> str:
+    return _URL.sub(lambda url: log_url(url[0]), text)
+
+
 def _value(value: object) -> str:
-    text = str(value)
+    text = _hidden(str(value))
     if _BARE_VALUE.fullmatch(text):
         return text
     return '"' + _one_line(text.replace("\\", "\\\\").replace('"', '\\"')) + '"'
@@ -74,13 +82,13 @@ _access_log = _AccessLog()
 
 
 class _RequestLog(logging.Filter):
-    """Masks the URL httpx logs each request with at INFO: a private feed's
-    token or password is in it (architecture §7.3)."""
+    """Hides what is private in the URL httpx logs each request with at INFO.
+    Here it is still whole: in the line, a quote in a password would end it."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.args, tuple):
             record.args = tuple(
-                mask_url(str(arg)) if isinstance(arg, httpx2.URL) else arg
+                log_url(str(arg)) if isinstance(arg, httpx2.URL) else arg
                 for arg in record.args
             )
         return True
@@ -142,8 +150,8 @@ class RecentProblems(logging.Handler):
                 time=datetime.fromtimestamp(record.created, UTC),
                 level=record.levelname,
                 module=record.name,
-                message=record.getMessage(),
-                fields={key: str(value) for key, value in fields.items()},
+                message=_hidden(record.getMessage()),
+                fields={key: _hidden(str(value)) for key, value in fields.items()},
                 error=error,
             )
         )
