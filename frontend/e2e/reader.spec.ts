@@ -1079,6 +1079,36 @@ test("Share copies the original's link without a share sheet", async ({
 	);
 });
 
+for (const [error, copies] of [
+	["NotAllowedError", true],
+	["AbortError", false],
+] as const) {
+	test(`Share ${copies ? "copies the link when the sheet can't open" : "does nothing once closed"}`, async ({
+		page,
+		context,
+	}) => {
+		await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+		await page.addInitScript((name) => {
+			Object.assign(window, { shares: 0 });
+			Navigator.prototype.share = () => {
+				Object.assign(window, { shares: 1 });
+				return Promise.reject(new DOMException("no", name));
+			};
+		}, error);
+		await serveItems(page, [item(1, { read: true })]);
+		await page.goto("/item/1");
+		await reader(page).getByRole("button", { name: "More actions" }).click();
+		await page.getByRole("menuitem", { name: "Share" }).click();
+		await expect.poll(() => page.evaluate(() => Object(window).shares)).toBe(1);
+		if (copies)
+			await expect(page.getByRole("alertdialog")).toContainText("Link copied");
+		else {
+			await settled(page);
+			await expect(page.getByRole("alertdialog")).toHaveCount(0);
+		}
+	});
+}
+
 test("Copy as Markdown copies the article for a notes app", async ({
 	page,
 	context,

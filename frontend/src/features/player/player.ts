@@ -56,7 +56,15 @@ let pauseListen: (() => void) | null = null;
 let presses = 0;
 // The Play last pressed, which gets the focus back when the bar closes.
 let before: HTMLElement | null = null;
+// The browser refused the last Play, with no error of the file's: such as an
+// episode that follows another in a tab it lets start nothing.
+let refused = false;
 const listeners = new Set<() => void>();
+
+function setRefused(next: boolean) {
+	refused = next;
+	for (const listener of listeners) listener();
+}
 
 function set(next: Playing | null) {
 	playing = next;
@@ -168,7 +176,12 @@ export function play(next: FilePlaying): void {
 export function resume(): void {
 	const element = audioElement();
 	if (element.error) element.load();
-	element.play().catch(() => {});
+	setRefused(false);
+	const { src } = element;
+	element.play().catch((error: DOMException) => {
+		// Pausing, closing or another file ends it with an AbortError.
+		if (error.name !== "AbortError" && element.src === src) setRefused(true);
+	});
 }
 
 /** Play all's episode `step` away from the one playing, if any. */
@@ -235,6 +248,11 @@ export function closePlayer(): void {
 function subscribe(listener: () => void) {
 	listeners.add(listener);
 	return () => listeners.delete(listener);
+}
+
+/** Whether the browser refused the last Play. */
+export function useRefused(): boolean {
+	return useSyncExternalStore(subscribe, () => refused);
 }
 
 /** What the bar plays. */

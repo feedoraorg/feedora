@@ -60,6 +60,7 @@ export function useListenControls(
 			icon: <NextIcon />,
 			onPress: () => stepListening(1),
 		},
+		problem: listening?.failed ? t("player.failed") : null,
 		position: {
 			label: t("listen.paragraph", { index: index + 1, total }),
 			value: Math.min(index + 1, total),

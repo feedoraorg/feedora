@@ -338,6 +338,36 @@ test("a file that failed plays once pressed again", async ({ page }) => {
 		.toBeGreaterThanOrEqual(20);
 });
 
+test("a Play the browser refuses says so, until one plays", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		const play = HTMLMediaElement.prototype.play;
+		HTMLMediaElement.prototype.play = () =>
+			Promise.reject(new DOMException("refused", "NotAllowedError"));
+		Object.assign(window, {
+			allowPlay: () => {
+				HTMLMediaElement.prototype.play = play;
+			},
+		});
+	});
+	await serve(page);
+	await page.goto("/digests/5");
+	await page
+		.getByRole("region", { name: "Audio digest" })
+		.getByRole("button", { name: "Play" })
+		.click();
+	const player = page.getByRole("region", { name: "Player" });
+	await expect(player.getByText("Couldn't play it.")).toBeVisible();
+
+	await page.evaluate(() =>
+		(window as unknown as { allowPlay: () => void }).allowPlay(),
+	);
+	await player.getByRole("button", { name: "Play", exact: true }).click();
+	await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
+	await expect(player.getByText("Couldn't play it.")).toHaveCount(0);
+});
+
 test("a digest doesn't start where one that failed was left", async ({
 	page,
 }) => {

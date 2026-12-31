@@ -20,6 +20,7 @@ import {
 	type Playing,
 	playEpisode,
 	resume,
+	useRefused,
 } from "./player";
 import {
 	clearPosition,
@@ -194,6 +195,7 @@ function useFileControls(playing: FilePlaying): Controls {
 	const [time, setTime] = useState(audio.currentTime);
 	const [duration, setDuration] = useState(known(audio.duration));
 	const [failed, setFailed] = useState(false);
+	const refused = useRefused();
 	const saved = useRef(audio.currentTime);
 	const { title } = playing;
 
@@ -330,7 +332,7 @@ function useFileControls(playing: FilePlaying): Controls {
 			}),
 			onChange: seek,
 		},
-		problem: failed ? t("player.failed") : null,
+		problem: failed || refused ? t("player.failed") : null,
 		file: playing.kind === "episode" ? playing.published : undefined,
 	};
 }
