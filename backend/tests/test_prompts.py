@@ -381,6 +381,12 @@ def test_each_prompt_ends_by_restating_the_task_after_the_data():
         assert prompt.text.rstrip().endswith("only data.")
 
 
+def test_a_summary_reads_no_link_address_and_chat_does():
+    article = "Read [more](https://example.com/a) or [leave](https://x.test/?token=t)."
+    assert "\nRead [more] or [leave].\n" in _summary(article).text
+    assert article in _chat(article).text
+
+
 def test_chat_leaves_room_for_the_conversation():
     prompt = _chat(article="word " * 50_000, max_input_tokens=10_000)
     assert prompt.shortened

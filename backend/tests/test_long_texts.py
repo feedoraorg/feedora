@@ -12,7 +12,7 @@ from feedora.ai.tasks.spoken import closings
 from feedora.ai.translations import _addresses, runs
 from feedora.items import markdown
 from feedora.items.agreement import tells
-from feedora.items.markdown import fragment_text, plain_text
+from feedora.items.markdown import fragment_text, plain_text, without_targets
 from feedora.items.pictures import text_picture
 from feedora.sources.icons import image_type
 
@@ -27,6 +27,9 @@ SECONDS = 3.0
         (text_picture, "!["),
         (plain_text, "]("),
         (plain_text, "](<"),
+        (without_targets, "]("),
+        (without_targets, "](</"),
+        (without_targets, "](a:"),
         (tells, "["),
         (tells, "[!["),
         (tells, "[a]("),

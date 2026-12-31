@@ -201,3 +201,12 @@ def test_a_digest_with_one_theme_is_not_ordered_by_it():
     # Its sections, then story 7, without text, as a brief.
     assert digest.covered == (1, 2, 3, 4, 5, 6, 8, 9, 10, 7)
     assert grouping.deep
+
+
+def test_the_calls_read_no_link_address():
+    text = "mot " * 180 + "[Quitter](https://example.com/leave?token=t)"
+    plan = _plan(_stories(40, text))
+    assert {batch.kind for batch in plan.batches} == {"sections", "briefs"}
+    for batch in plan.batches:
+        assert "example.com/leave" not in batch.prompt.text
+    assert "[Quitter]" in plan.batches[0].prompt.text
