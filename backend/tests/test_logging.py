@@ -213,7 +213,32 @@ def test_feed_credentials_stay_out_of_httpx_request_lines(capsys):
     out = capsys.readouterr().out
     assert "s3cret" not in out and "pa55" not in out
     assert [line.split(" ", 3)[3] for line in out.splitlines()] == [
-        "HTTP Request: GET https://feed.example.com/rss?token=***&page=2"
+        "HTTP Request: GET https://feed.example.com/rss?token=***&page=***"
         ' "HTTP/1.1 200 OK"',
         'HTTP Request: GET https://***@feed.example.com/rss "HTTP/1.1 200 OK"',
     ]
+
+
+def test_every_query_value_stays_out_of_a_line_and_its_traceback(capsys):
+    setup_logging(logging.INFO)
+    url = "https://user:pa55@news.example.com/a?code=c0de&bare&empty=#fr4gment"
+    try:
+        raise ValueError(f"Can't read '{url}'")
+    except ValueError:
+        logging.getLogger("feedora.test").exception(
+            f"Failed at {url}", extra={"fields": {"url": url, "error": f"at {url}"}}
+        )
+    out = capsys.readouterr().out
+    shown = "https://***@news.example.com/a?code=***&***&empty="
+    assert out.count(shown) == 4
+    for private in ("pa55", "c0de", "bare", "fr4gment"):
+        assert private not in out
+    problem = recent_problems.problems()[-1]
+    assert problem.message == f"Failed at {shown}"
+    assert problem.fields == {"url": shown, "error": f"at {shown}"}
+
+
+def test_an_address_without_a_query_is_logged_as_it_is(capsys):
+    setup_logging(logging.INFO)
+    logging.getLogger("feedora.test").info("Listening on http://0.0.0.0:7755 (x)")
+    assert "Listening on http://0.0.0.0:7755 (x)\n" in capsys.readouterr().out

@@ -17,6 +17,7 @@ from fastapi import APIRouter, Header, Request, Response
 
 from feedora.ai.language import output_language
 from feedora.ai.tasks.articles import SUMMARY
+from feedora.ai.tasks.base import source_name
 from feedora.core.problems import Problem
 from feedora.items.listing import (
     ItemRow,
@@ -26,6 +27,7 @@ from feedora.items.listing import (
     check_view,
     find_page,
 )
+from feedora.items.urls import MAIL_SCHEME
 from feedora.published.addresses import base_url, feed_url
 from feedora.sources.opml import NOT_XML
 
@@ -194,26 +196,36 @@ def document(feed: Feed, base: str, host: str, self_url: str) -> bytes:
     for entry, updated in zip(feed.entries, dates, strict=True):
         item = entry.row
         element = ET.SubElement(root, "entry")
+        in_app = f"{base}{feed.path}/item/{item.id}"
         # Its address, which no other article has: an item id can be given
-        # again once its article is deleted.
-        _text(element, "id", item.url)
-        _text(element, "title", item.title)
-        ET.SubElement(element, "link", rel="alternate", href=_clean(item.url))
-        ET.SubElement(
-            element,
-            "link",
-            rel="related",
-            type="text/html",
-            title="Feedora",
-            href=f"{base}{feed.path}/item/{item.id}",
-        )
+        # again once its article is deleted. An email's holds its Message-ID,
+        # which opens nothing in a feed reader: its hash stands in for it.
+        if item.url.startswith(MAIL_SCHEME):
+            digest = hashlib.sha256(item.url.encode()).hexdigest()[:32]
+            _text(element, "id", f"tag:{host},{TAG_YEAR}:email/{digest}")
+            _text(element, "title", item.title)
+            ET.SubElement(
+                element, "link", rel="alternate", type="text/html", href=in_app
+            )
+        else:
+            _text(element, "id", item.url)
+            _text(element, "title", item.title)
+            ET.SubElement(element, "link", rel="alternate", href=_clean(item.url))
+            ET.SubElement(
+                element,
+                "link",
+                rel="related",
+                type="text/html",
+                title="Feedora",
+                href=in_app,
+            )
         if item.published_at:
             _text(element, "published", item.published_at)
         _text(element, "updated", updated)
         if entry.author:
             _text(ET.SubElement(element, "author"), "name", entry.author)
         for source in item.sources:
-            ET.SubElement(element, "category", term=_clean(source.title))
+            ET.SubElement(element, "category", term=_clean(source_name(source.title)))
         if entry.tldr:
             _text(element, "summary", entry.tldr).set("type", "text")
     ET.indent(root)
