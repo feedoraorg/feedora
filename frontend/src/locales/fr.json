@@ -385,6 +385,8 @@
 	"dialog.cancel": "Annuler",
 	"dialog.close": "Fermer",
 	"imageViewer.label": "Image",
+	"imageViewer.zoomIn": "Zoom avant",
+	"imageViewer.zoomOut": "Zoom arrière",
 	"source.turnedOff": "Désactivé dans cette version",
 	"source.failing": "Inaccessible",
 	"source.signedOut": "Déconnecté : reconnectez-vous",

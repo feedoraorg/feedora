@@ -797,6 +797,70 @@ test("Ctrl + wheel zooms an open image, and a drag pans it", async ({
 	await expect(viewer).toBeVisible();
 });
 
+test("an open image zooms and moves without a drag, from the keyboard or by clicks", async ({
+	page,
+	isMobile,
+}) => {
+	await serveItems(page, [
+		item(1, { text: "![Une carte](https://feedora.example.com/map.png)" }),
+	]);
+	await page.route("https://feedora.example.com/map.png", (route) =>
+		route.fulfill({ path: "public/icon-512.png" }),
+	);
+	await page.goto("/item/1");
+	await reader(page).getByRole("button", { name: "Une carte" }).click();
+	const viewer = page.getByRole("dialog", { name: "Une carte" });
+	const image = viewer.locator("img");
+	await expect(image).toBeVisible();
+	await settled(page);
+	const fitted = await measure(page);
+	const x = async () => (await image.boundingBox())?.x ?? 0;
+	const y = async () => (await image.boundingBox())?.y ?? 0;
+
+	const zoomIn = viewer.getByRole("button", { name: "Zoom in" });
+	const zoomOut = viewer.getByRole("button", { name: "Zoom out" });
+	// The gestures load as the viewer opens.
+	await expect(async () => {
+		await zoomIn.press("Enter");
+		expect((await measure(page)).width).toBeGreaterThan(fitted.width);
+	}).toPass();
+	await zoomIn.press("Enter");
+	await zoomIn.press("Enter");
+	await expect
+		.poll(() => measure(page))
+		.toEqual({ width: fitted.width * 4, pageZoom: 1 });
+	await expect(zoomIn).toBeFocused();
+
+	// The arrows reach each corner, and stop there.
+	const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+	for (let n = 0; n < 12; n++) {
+		await page.keyboard.press("ArrowRight");
+		await page.keyboard.press("ArrowDown");
+	}
+	expect(Math.round((await x()) + fitted.width * 4)).toBe(width);
+	expect(Math.round((await y()) + fitted.width * 4)).toBe(height);
+	for (let n = 0; n < 12; n++) {
+		await page.keyboard.press("ArrowLeft");
+		await page.keyboard.press("ArrowUp");
+	}
+	expect(Math.round(await x())).toBe(0);
+	expect(Math.round(await y())).toBe(0);
+
+	// A press on the image brings that point to the middle.
+	const at = { x: Math.round(width * 0.75), y: Math.round(height * 0.75) };
+	if (isMobile) await page.touchscreen.tap(at.x, at.y);
+	else await page.mouse.click(at.x, at.y);
+	await expect.poll(x).toBeCloseTo(width / 2 - at.x);
+	expect(await y()).toBeCloseTo(height / 2 - at.y);
+	await expect(viewer).toBeVisible();
+
+	await zoomOut.press("Enter");
+	await zoomOut.press("Enter");
+	await expect.poll(() => measure(page)).toEqual(fitted);
+	await page.keyboard.press("Escape");
+	await expect(viewer).toBeHidden();
+});
+
 test("a broken image shows its alt text", async ({ page }) => {
 	await serveItems(page, [
 		item(1, {

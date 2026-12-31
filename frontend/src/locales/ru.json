@@ -413,6 +413,8 @@
 	"dialog.cancel": "Отмена",
 	"dialog.close": "Закрыть",
 	"imageViewer.label": "Изображение",
+	"imageViewer.zoomIn": "Увеличить",
+	"imageViewer.zoomOut": "Уменьшить",
 	"source.turnedOff": "Отключено в этой версии",
 	"source.failing": "Не загружается",
 	"source.signedOut": "Выполнен выход: войдите снова",

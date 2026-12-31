@@ -371,6 +371,8 @@
 	"dialog.cancel": "キャンセル",
 	"dialog.close": "閉じる",
 	"imageViewer.label": "画像",
+	"imageViewer.zoomIn": "拡大",
+	"imageViewer.zoomOut": "縮小",
 	"source.turnedOff": "このバージョンでは無効",
 	"source.failing": "取得できません",
 	"source.signedOut": "サインアウト：再度サインインしてください",

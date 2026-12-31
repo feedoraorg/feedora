@@ -385,6 +385,8 @@
 	"dialog.cancel": "İptal",
 	"dialog.close": "Kapat",
 	"imageViewer.label": "Görsel",
+	"imageViewer.zoomIn": "Yakınlaştır",
+	"imageViewer.zoomOut": "Uzaklaştır",
 	"source.turnedOff": "Bu sürümde kapatıldı",
 	"source.failing": "Getirilemiyor",
 	"source.signedOut": "Oturum kapandı: yeniden oturum açın",

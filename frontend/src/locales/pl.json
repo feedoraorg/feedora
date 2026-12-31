@@ -413,6 +413,8 @@
 	"dialog.cancel": "Anuluj",
 	"dialog.close": "Zamknij",
 	"imageViewer.label": "Obraz",
+	"imageViewer.zoomIn": "Powiększ",
+	"imageViewer.zoomOut": "Pomniejsz",
 	"source.turnedOff": "Wyłączone w tej wersji",
 	"source.failing": "Nie można pobrać",
 	"source.signedOut": "Wylogowano: zaloguj się ponownie",

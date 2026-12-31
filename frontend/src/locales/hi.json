@@ -385,6 +385,8 @@
 	"dialog.cancel": "रद्द करें",
 	"dialog.close": "बंद करें",
 	"imageViewer.label": "इमेज",
+	"imageViewer.zoomIn": "ज़ूम इन करें",
+	"imageViewer.zoomOut": "ज़ूम आउट करें",
 	"source.turnedOff": "इस संस्करण में बंद",
 	"source.failing": "लाया नहीं जा सकता",
 	"source.signedOut": "साइन आउट: फिर से साइन इन करें",
