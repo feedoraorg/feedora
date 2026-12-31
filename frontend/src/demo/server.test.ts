@@ -25,12 +25,17 @@ function row(id: number, read = false, starred = false): ItemRow {
 	};
 }
 
+const HIGHLIGHT = { id: 1, item_id: 54, quote: "Tram", note: null };
+
 function item(id: number): Item {
 	return {
 		...row(id),
 		text: `Le vélo électrique numéro ${id}.`,
 		feedback: null,
-		highlights: [],
+		highlights: id === 54 ? [HIGHLIGHT] : [],
+		topics: [],
+		// Articles 56 and 54 tell one story.
+		story: id === 56 ? [row(54)] : id === 54 ? [row(56)] : [],
 	} as unknown as Item;
 }
 
@@ -56,6 +61,7 @@ function server(store?: Pick<Storage, "getItem" | "setItem">): DemoServer {
 					},
 					starred: 3,
 					picked: 0,
+					highlights: 1,
 					new: null,
 				},
 			},
@@ -65,6 +71,15 @@ function server(store?: Pick<Storage, "getItem" | "setItem">): DemoServer {
 			},
 			"GET /api/items/7": { status: 200, json: item(7) },
 			"GET /api/items/8": { status: 200, json: item(8) },
+			"GET /api/items/54": { status: 200, json: item(54) },
+			"GET /api/items/56": { status: 200, json: item(56) },
+			"GET /api/highlights": {
+				status: 200,
+				json: {
+					highlights: [{ ...HIGHLIGHT, title: "City" }],
+					next_cursor: null,
+				},
+			},
 		},
 		rows: Object.fromEntries(ROWS.map((r) => [r.id, r])),
 		lists: {
@@ -126,6 +141,7 @@ test("reading an article changes its row, the article and the counts", async () 
 		starred: false,
 		picked: false,
 		feedback: null,
+		story_changed: [],
 	});
 	expect((await call(demo, "GET", "/api/items/8")).json.read).toBe(true);
 	const status = await call(demo, "GET", "/api/status?since=abc");
@@ -133,11 +149,6 @@ test("reading an article changes its row, the article and the counts", async () 
 		status.json.unread.stream,
 		status.json.unread.sources[0].count,
 	]).toEqual([29, 29]);
-	await call(demo, "POST", "/api/items/mark-unread", {
-		ids: [8, 7],
-		read_at: "2026-11-03T10:00:00Z",
-	});
-	expect((await call(demo, "GET", "/api/status")).json.unread.stream).toBe(31);
 });
 
 test("Mark all as read marks the articles listed up to the time given", async () => {
@@ -187,7 +198,7 @@ test("highlights are added, noted and removed on the article", async () => {
 test("search finds every word, whatever its accents and case", async () => {
 	const demo = server();
 	const found = await call(demo, "GET", "/api/search?q=VELO+electrique");
-	expect(found.json.items.map((r: ItemRow) => r.id)).toEqual([8, 7]);
+	expect(found.json.items.map((r: ItemRow) => r.id)).toEqual([7, 8, 54, 56]);
 	expect(found.json.items[0].snippet).toContainEqual({
 		text: "vélo",
 		match: true,
@@ -241,4 +252,71 @@ test("Previous and Next follow the list, also from an article just read", async 
 		"/api/items/60/neighbors?view=stream&order=newest",
 	);
 	expect([first.json.previous, first.json.next.id]).toEqual([null, 59]);
+});
+
+test("reading an article reads its story, which mark unread gives back", async () => {
+	const demo = server();
+	const storyOf = async (id: number) =>
+		(await call(demo, "GET", `/api/items/${id}`)).json.story[0].read;
+	await call(demo, "PUT", "/api/items/56/state", {
+		read: true,
+		read_via: "open",
+	});
+	expect(await storyOf(56)).toBe(true);
+	const back = await call(demo, "PUT", "/api/items/56/state", { read: false });
+	expect(back.json.story_changed).toEqual([54]);
+	expect(await storyOf(56)).toBe(false);
+});
+
+test("👎 on an unread article reads it", async () => {
+	const { json } = await call(server(), "PUT", "/api/items/56/state", {
+		feedback: -1,
+	});
+	expect([json.read, json.feedback, json.story_changed]).toEqual([
+		true,
+		-1,
+		[54],
+	]);
+});
+
+test("Undo of Mark all as read leaves what was opened since", async () => {
+	const demo = server();
+	const { json } = await call(demo, "POST", "/api/items/mark-read", {
+		view: "stream",
+		up_to: at(60),
+	});
+	await call(demo, "PUT", "/api/items/54/state", {
+		read: true,
+		read_via: "open",
+	});
+	const undone = await call(demo, "POST", "/api/items/mark-unread", json);
+	expect(json.ids).toHaveLength(30);
+	// Not 54, nor 56, of its story.
+	expect(undone.json.ids).toHaveLength(28);
+	expect(undone.json.ids).not.toContain(56);
+});
+
+test("the Highlights view has the visitor's own, and its search", async () => {
+	const demo = server();
+	const added = await call(demo, "POST", "/api/items/7/highlights", {
+		quote: "vélo",
+		start: 3,
+		note: "Pour l'été",
+	});
+	const quotes = async (query = "") =>
+		(await call(demo, "GET", `/api/highlights${query}`)).json.highlights.map(
+			(row: { quote: string; title: string }) => [row.quote, row.title],
+		);
+	expect(await quotes()).toEqual([
+		["vélo", "Article 7"],
+		["Tram", "City"],
+	]);
+	expect(await quotes("?q=ETE+velo")).toEqual([["vélo", "Article 7"]]);
+	expect(await quotes("?q=city")).toEqual([["Tram", "City"]]);
+	const count = async () =>
+		(await call(demo, "GET", "/api/status")).json.highlights;
+	expect(await count()).toBe(2);
+	await call(demo, "DELETE", `/api/highlights/${added.json.id}`);
+	await call(demo, "DELETE", "/api/highlights/1");
+	expect(await count()).toBe(0);
 });
