@@ -6,6 +6,7 @@
 import type {
 	Highlight,
 	HighlightPage,
+	HighlightRow,
 	Item,
 	MarkRead,
 	MarkUnread,
@@ -16,17 +17,17 @@ import type {
 	Status,
 	View,
 } from "../lib/apiTypes";
-import { type Answers, answer, answerKey } from "./answers";
+import { type Answers, answer } from "./answers";
 import {
 	itemPage,
 	type Lists,
 	listedUpTo,
 	neighbors,
-	search,
 	similar,
 	status,
 } from "./lists";
 import { Marks } from "./marks";
+import { fold, search } from "./search";
 
 /** The settings that show in the page alone, so that the demo can change them;
     the others are greyed out (features/settings/InDemo.tsx). */
@@ -90,6 +91,24 @@ export class DemoServer {
 		return undefined;
 	}
 
+	/** The Highlights view: those made here first, as the newest. */
+	private highlights(recorded: HighlightPage): HighlightRow[] {
+		const added = this.marks.addedHighlights().map((highlight) => {
+			const item =
+				this.item(highlight.item_id) ?? this.lists.rows[highlight.item_id];
+			return {
+				...highlight,
+				title: item?.title ?? "",
+				source: item?.sources[0]?.title ?? null,
+				lang: item?.lang,
+			};
+		});
+		const kept = recorded.highlights
+			.filter(({ id }) => !this.marks.isRemoved(id))
+			.map((row) => ({ ...row, note: this.marks.noteOf(row) }));
+		return [...added, ...kept];
+	}
+
 	handle(
 		method: string,
 		url: URL,
@@ -125,12 +144,7 @@ export class DemoServer {
 				if (found) return json(found);
 			} else if (path === "/api/search") {
 				return json(
-					search(
-						this.lists,
-						this.marks,
-						query,
-						(id) => this.item(id)?.text ?? "",
-					),
+					search(this.lists, this.marks, query, (id) => this.item(id)),
 				);
 			} else if (path === "/api/status") {
 				// The poll asks what is new since its last answer: nothing is.
@@ -143,17 +157,14 @@ export class DemoServer {
 			} else if (itemId !== null && !itemPath?.[2]) {
 				const item = this.item(itemId);
 				if (item) return json(this.marks.item(item));
-			} else if (path === "/api/highlights" && !query.has("q")) {
-				const page = this.recorded<HighlightPage>(
-					answerKey("GET", url).slice(4),
-				);
+			} else if (path === "/api/highlights" && !query.has("cursor")) {
+				const page = this.recorded<HighlightPage>(path);
 				if (page) {
-					const highlights = page.highlights
-						.filter(({ id }) => !this.marks.isRemoved(id))
-						.map((row) => ({
-							...row,
-							note: this.highlight(row.id)?.note ?? row.note,
-						}));
+					const words = fold(query.get("q") ?? "").match(/\S+/g) ?? [];
+					const highlights = this.highlights(page).filter((row) => {
+						const text = fold(`${row.quote} ${row.note ?? ""} ${row.title}`);
+						return words.every((word) => text.includes(word));
+					});
 					return json({ ...page, highlights });
 				}
 			}
@@ -188,13 +199,12 @@ export class DemoServer {
 				const row = this.lists.rows[itemId];
 				return row !== undefined && !this.marks.apply(row).read;
 			});
-			this.marks.setRead(ids, true);
+			this.marks.markRead(ids);
 			return json({ ids, read_at: new Date().toISOString() });
 		}
 		if (verb === "POST" && path === "/api/items/mark-unread") {
 			const { ids } = body as MarkUnread;
-			this.marks.setRead(ids, false);
-			return json({ ids });
+			return json({ ids: this.marks.markUnread(ids) });
 		}
 		return answer(this.data, verb, url, signal);
 	}

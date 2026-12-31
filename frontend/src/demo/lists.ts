@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The article lists and search of the demo, computed in the browser from the
-// recorded articles (architecture §4, Demo): their combinations of view,
+// The article lists of the demo, computed in the browser from the recorded
+// articles (architecture §4, Demo): their combinations of view,
 // unread, order and page can't all be recorded, and they follow what the
 // visitor marks.
 import type {
@@ -9,7 +9,6 @@ import type {
 	ItemPage,
 	ItemRow,
 	Neighbors,
-	SearchPage,
 	Similar,
 	Status,
 } from "../lib/apiTypes";
@@ -31,7 +30,7 @@ export type RecordedList = {
 };
 
 // As the server's (items/listing.py).
-const PAGE_SIZE = 50;
+export const PAGE_SIZE = 50;
 
 function listKey(
 	view: string,
@@ -178,57 +177,7 @@ export function status(data: Lists, marks: Marks, recorded: Status): Status {
 		picked:
 			rowsOf(data, marks, "picked", null, "newest")?.rows.length ??
 			recorded.picked,
+		highlights: marks.countHighlights(recorded.highlights),
 		new: null,
 	};
-}
-
-/** Lowercase, without accents, for matching. */
-function folded(text: string): string {
-	return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
-}
-
-/** Search: the articles whose title or text has every word of `q`, newest
-    first, with a snippet around the first word found. */
-export function search(
-	data: Lists,
-	marks: Marks,
-	query: URLSearchParams,
-	textOf: (id: number) => string,
-): SearchPage {
-	const words = folded(query.get("q") ?? "")
-		.split(/\s+/)
-		.filter(Boolean);
-	const source = query.get("source");
-	const matches = Object.values(data.rows)
-		.filter(
-			(row) => !source || row.sources.some(({ id }) => String(id) === source),
-		)
-		.map((row) => ({ row, text: textOf(row.id) }))
-		.filter(({ row, text }) => {
-			const haystack = folded(`${row.title}\n${text}`);
-			return words.length > 0 && words.every((word) => haystack.includes(word));
-		})
-		.sort((a, b) => (a.row.listed_at < b.row.listed_at ? 1 : -1));
-	const start = Number(query.get("cursor") ?? 0) || 0;
-	const end = start + PAGE_SIZE;
-	return {
-		items: matches.slice(start, end).map(({ row, text }) => ({
-			...marks.apply(row),
-			snippet: snippet(text, words[0] ?? ""),
-		})),
-		next_cursor: end < matches.length ? String(end) : null,
-	};
-}
-
-/** About 160 characters of `text` around `word`, with the word marked. */
-function snippet(text: string, word: string) {
-	const flat = text.replace(/\s+/g, " ");
-	const at = folded(flat).indexOf(word);
-	if (at < 0 || !word) return [{ text: flat.slice(0, 160), match: false }];
-	const start = Math.max(0, at - 60);
-	return [
-		{ text: `${start > 0 ? "…" : ""}${flat.slice(start, at)}`, match: false },
-		{ text: flat.slice(at, at + word.length), match: true },
-		{ text: `${flat.slice(at + word.length, at + 100)}…`, match: false },
-	];
 }
