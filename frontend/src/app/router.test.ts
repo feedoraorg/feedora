@@ -6,6 +6,7 @@ import {
 	parseRoute,
 	placeOf,
 	type Route,
+	reachOf,
 	routeUrl,
 	sharedUrl,
 	viewKey,
@@ -245,6 +246,22 @@ describe("kept", () => {
 			views: views.slice(2),
 		});
 		expect(kept({ n: 60, views }, 60)).toEqual({ n: 60, views });
+	});
+});
+
+describe("reachOf", () => {
+	test("counts the entries behind the current one", () => {
+		// Chrome renumbers its entries as it drops the oldest.
+		expect(reachOf(49, 50, 50)).toBe(49);
+		// Safari keeps more; the browser's length may count another site's.
+		expect(reachOf(55, 56, 57)).toBe(55);
+	});
+
+	test("leaves out the entries Firefox dropped but still counts", () => {
+		expect(reachOf(55, 56, 50)).toBe(49);
+		// After five steps back.
+		expect(reachOf(50, 56, 50)).toBe(44);
+		expect(reachOf(3, 56, 50)).toBe(0);
 	});
 });
 
