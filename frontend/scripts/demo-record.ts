@@ -293,6 +293,7 @@ async function record(server: string, out: string, sites?: string) {
 	};
 	// Each answer is read in full before the next screen opens.
 	const reading = new Set<Promise<void>>();
+	const recorded_at = new Date().toISOString();
 	page.on("response", (response) => {
 		const read = keep(response);
 		reading.add(read);
@@ -416,7 +417,9 @@ async function record(server: string, out: string, sites?: string) {
 		moved.set(address, HOST + localPath(url));
 		save(localPath(url), body);
 	}
-	const recorded = JSON.stringify({ answers, rows, lists });
+	// The account the demo's own sign-in takes (demo-functions/gate.ts).
+	answers["GET /api/account"] = { status: 200, json: { username: "demo" } };
+	const recorded = JSON.stringify({ recorded_at, answers, rows, lists });
 	for (const address of ownPictures(recorded)) {
 		if (moved.has(address)) continue;
 		const response = await page.request.get(address);
@@ -428,7 +431,8 @@ async function record(server: string, out: string, sites?: string) {
 		save(path, await response.body());
 	}
 	await browser.close();
-	const text = rewrite(recorded, moved);
+	// Feedora's own address too, in the feeds of its lists.
+	const text = rewrite(recorded, new Map([...moved, [own, HOST]]));
 	save("/demo/answers.json", Buffer.from(text));
 	console.log(
 		`${Object.keys(answers).length} answers, ${Object.keys(rows).length} articles, ${moved.size} files`,

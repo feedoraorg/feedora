@@ -1368,5 +1368,6 @@
 	"highlights.noMatch": "沒有標註包含所有這些詞。",
 	"demo.banner": "Feedora {version} 示範版，內容均為虛構。{install}。",
 	"demo.install": "安裝 Feedora",
+	"demo.invented": "此網站是為示範虛構的，沒有可開啟的頁面。",
 	"demo.settings": "灰色的設定在示範版中無法變更。"
 }

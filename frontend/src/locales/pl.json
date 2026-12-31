@@ -1547,5 +1547,6 @@
 	"highlights.noMatch": "Żadne zaznaczenie nie zawiera wszystkich tych słów.",
 	"demo.banner": "Wersja demonstracyjna Feedora {version} ze zmyśloną treścią. {install}.",
 	"demo.install": "Zainstaluj Feedora",
+	"demo.invented": "Ta strona jest zmyślona na potrzeby wersji demonstracyjnej: nie ma czego otwierać.",
 	"demo.settings": "W wersji demonstracyjnej nie można zmieniać wyszarzonych ustawień."
 }

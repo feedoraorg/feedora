@@ -198,6 +198,17 @@ test("search finds every word, whatever its accents and case", async () => {
 	);
 });
 
+test("times show in the visitor's time zone", async () => {
+	const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+	const demo = server();
+	expect((await call(demo, "GET", "/api/status")).json.time_zone).toBe(
+		timeZone,
+	);
+	expect((await call(demo, "GET", "/api/settings")).json.time_zone).toBe(
+		timeZone,
+	);
+});
+
 test("a setting that only changes the page is kept", async () => {
 	const stored = new Map<string, string>();
 	const store = {
@@ -207,13 +218,13 @@ test("a setting that only changes the page is kept", async () => {
 	const demo = server(store);
 	const kept = { interface_language: "ja", summary_detail: "short" };
 	const change = { interface_language: "ja" };
-	expect((await call(demo, "PATCH", "/api/settings", change)).json).toEqual(
-		kept,
-	);
+	expect(
+		(await call(demo, "PATCH", "/api/settings", change)).json,
+	).toMatchObject(kept);
 	// Also once the page has loaded again, as after a new language.
-	expect((await call(server(store), "GET", "/api/settings")).json).toEqual(
-		kept,
-	);
+	expect(
+		(await call(server(store), "GET", "/api/settings")).json,
+	).toMatchObject(kept);
 });
 
 test("any other change is not available in the demo", async () => {

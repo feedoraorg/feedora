@@ -23,6 +23,20 @@ export function withOrigin(text: string, origin: string): string {
 		.replaceAll(encodeURIComponent(HOST), encodeURIComponent(origin));
 }
 
+/** The answers file's text with every time moved by what has passed since they
+    were recorded (its `recorded_at`), so that the articles stay as recent as
+    on that day. A time is a whole value: those written in a text stay. */
+export function atVisit(text: string, now: Date): string {
+	const at = /"recorded_at":"([^"]+)"/.exec(text)?.[1];
+	if (!at) return text;
+	const passed = now.getTime() - Date.parse(at);
+	return text.replace(
+		/(?<!\\)"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)"/g,
+		(_, time: string) =>
+			`"${new Date(Date.parse(time) + passed).toISOString().slice(0, 19)}Z"`,
+	);
+}
+
 /** The answers file, `/demo/answers.json`, by `answerKey`. */
 export type Answers = { answers: Record<string, Recorded> };
 

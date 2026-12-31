@@ -1367,5 +1367,6 @@
 	"highlights.noMatch": "Tidak ada sorotan yang memuat semua kata ini.",
 	"demo.banner": "Demo Feedora {version} dengan konten rekaan. {install}.",
 	"demo.install": "Pasang Feedora",
+	"demo.invented": "Situs ini rekaan untuk demo: tidak ada yang bisa dibuka.",
 	"demo.settings": "Setelan yang berwarna abu-abu tidak dapat diubah di demo."
 }

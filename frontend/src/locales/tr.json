@@ -1427,5 +1427,6 @@
 	"highlights.noMatch": "Bu kelimelerin hepsini içeren vurgu yok.",
 	"demo.banner": "Uydurma içerikli Feedora {version} demosu. {install}.",
 	"demo.install": "Feedora’yı kur",
+	"demo.invented": "Bu site demo için uydurulmuştur: açılacak bir şey yok.",
 	"demo.settings": "Soluk görünen ayarlar demoda değiştirilemez."
 }

@@ -1427,5 +1427,6 @@
 	"highlights.noMatch": "Geen markering bevat al deze woorden.",
 	"demo.banner": "Demo van Feedora {version} met verzonnen inhoud. {install}.",
 	"demo.install": "Feedora installeren",
+	"demo.invented": "Deze site is verzonnen voor de demo: er valt niets te openen.",
 	"demo.settings": "Grijze instellingen kun je in de demo niet wijzigen."
 }

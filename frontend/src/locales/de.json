@@ -1427,5 +1427,6 @@
 	"highlights.noMatch": "Keine Markierung enthält alle diese Wörter.",
 	"demo.banner": "Demo von Feedora {version} mit erfundenen Inhalten. {install}.",
 	"demo.install": "Feedora installieren",
+	"demo.invented": "Diese Website ist für die Demo erfunden: Es gibt nichts zu öffnen.",
 	"demo.settings": "Ausgegraute Einstellungen lassen sich in der Demo nicht ändern."
 }

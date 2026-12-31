@@ -1428,5 +1428,6 @@
 	"highlights.noMatch": "Aucun surlignage ne contient tous ces mots.",
 	"demo.banner": "Démo de Feedora {version} au contenu inventé. {install}.",
 	"demo.install": "Installer Feedora",
+	"demo.invented": "Ce site est inventé pour la démo : il n’y a rien à ouvrir.",
 	"demo.settings": "Les réglages grisés ne peuvent pas être modifiés dans la démo."
 }

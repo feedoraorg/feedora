@@ -1491,5 +1491,6 @@
 	"highlights.noMatch": "Žádné zvýraznění neobsahuje všechna tato slova.",
 	"demo.banner": "Ukázka Feedora {version} s vymyšleným obsahem. {install}.",
 	"demo.install": "Nainstalovat Feedora",
+	"demo.invented": "Tento web je pro ukázku vymyšlený: není co otevřít.",
 	"demo.settings": "Zašedlá nastavení nelze v ukázce změnit."
 }

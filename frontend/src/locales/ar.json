@@ -1667,5 +1667,6 @@
 	"highlights.noMatch": "لا يوجد تمييز يحتوي على كل هذه الكلمات.",
 	"demo.banner": "عرض تجريبي لـ Feedora {version} بمحتوى مختلَق. {install}.",
 	"demo.install": "ثبّت Feedora",
+	"demo.invented": "هذا الموقع مختلَق للعرض التجريبي: لا يوجد ما يُفتح.",
 	"demo.settings": "لا يمكن تغيير الإعدادات الباهتة في العرض التجريبي."
 }

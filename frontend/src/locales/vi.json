@@ -1367,5 +1367,6 @@
 	"highlights.noMatch": "Không có đánh dấu nào chứa tất cả các từ này.",
 	"demo.banner": "Bản demo Feedora {version} với nội dung hư cấu. {install}.",
 	"demo.install": "Cài đặt Feedora",
+	"demo.invented": "Trang này được bịa ra cho bản demo: không có gì để mở.",
 	"demo.settings": "Không thể thay đổi các cài đặt bị làm mờ trong bản demo."
 }
