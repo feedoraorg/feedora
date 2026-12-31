@@ -17,7 +17,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from feedora.core.disk import is_disk_full
 
@@ -47,6 +47,32 @@ class Pass:
 def seconds_until(at: datetime, now: datetime) -> float:
     """A pass's `next_check` for something due at `at`, 0 once it is."""
     return max((at - now).total_seconds(), 0.0)
+
+
+class Backoff:
+    """A loop's wait after a failed pass, twice as long each time: kept beside
+    the job's own, which a wake cuts short. Another setting ends it."""
+
+    def __init__(self, first: float, longest: float) -> None:
+        self._first, self._longest = first, longest
+        self.clear()
+
+    def clear(self) -> None:
+        self._failures = 0
+        self._until: datetime | None = None
+        self._setting: tuple | None = None
+
+    def failed(self, setting: tuple, now: datetime) -> None:
+        delay = self._first * 2 ** min(self._failures, 32)
+        self._failures += 1
+        self._until = now + timedelta(seconds=min(delay, self._longest))
+        self._setting = setting
+
+    def left(self, setting: tuple, now: datetime) -> float | None:
+        """The seconds still to wait, None when over."""
+        if self._until is None or self._setting != setting or now >= self._until:
+            return None
+        return (self._until - now).total_seconds()
 
 
 class ExplainedError(Exception):

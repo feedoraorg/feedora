@@ -5,6 +5,7 @@
 import asyncio
 import hashlib
 import sqlite3
+from datetime import timedelta
 
 import httpx2
 import numpy as np
@@ -806,12 +807,19 @@ def test_a_failed_download_of_a_damaged_model_is_tried_again(tmp_path, monkeypat
         transport=httpx2.MockTransport(lambda request: answers.pop(0))
     )
     state.embeddings = start_embeddings(db.writer, config)
-    loop = EmbedLoop(state, load=lambda folder, spec: Stub())
+    now = NOW
+    loop = EmbedLoop(state, load=lambda folder, spec: Stub(), now=lambda: now)
 
     async def run():
+        nonlocal now
         try:
             with pytest.raises(FetchError):
                 await loop.run_pass()
+            # New articles wake the loop: the download keeps its wait.
+            now += timedelta(seconds=20)
+            woken = await loop.run_pass()
+            assert (woken.next_check, woken.ran, len(answers)) == (40, False, 1)
+            now += timedelta(seconds=40)
             await loop.run_pass()
         finally:
             await state.fetcher.aclose()

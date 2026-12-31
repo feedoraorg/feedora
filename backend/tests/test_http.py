@@ -849,6 +849,20 @@ def test_a_success_or_another_answer_ends_the_count_of_refusals(monkeypatch):
     assert asyncio.run(run()) == [403, 403, 200, 403, 403, 404, 403, 403, 403, "paused"]
 
 
+def test_a_missing_page_leaves_no_record_of_its_host(monkeypatch):
+    _asked, handler = refusing(404)
+
+    async def run():
+        fetcher, _ = polite(handler, monkeypatch, interval=0)
+        try:
+            await bulk(fetcher, 1)
+            return fetcher._refusals
+        finally:
+            await fetcher.aclose()
+
+    assert asyncio.run(run()) == {}
+
+
 def test_fetches_not_in_bulk_never_pause_a_host(monkeypatch):
     _asked, handler = refusing()
 

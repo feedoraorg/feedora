@@ -62,6 +62,8 @@ _UPSERT = (
     "  AND (read_via = 'open' OR read_seconds > 0)))"
     " ON CONFLICT (user_id, item_id) DO UPDATE"
     " SET score = excluded.score, model_version = excluded.model_version"
+    # The same score again, as after each restart, is not written.
+    " WHERE score != excluded.score OR model_version != excluded.model_version"
 )
 
 

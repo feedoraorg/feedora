@@ -8,7 +8,7 @@ old read articles when Keep article text says so (items/retention.py), the
 audio digests' old MP3s as Keep audio files says (audio/retention.py) and
 deletes the expired sessions, then runs `PRAGMA optimize` (fresher statistics
 for the query planner) and `PRAGMA incremental_vacuum` (free pages handed back
-to the file system).
+to the file system, some at a time, so that Feedora answers meanwhile).
 Sunday's run also merges the search index's segments, which every write adds to.
 
 The next run is stored in the instance settings as UTC, so a run missed while
@@ -16,6 +16,7 @@ Feedora was stopped happens at the next start. Between runs the loop's passes
 only wait, which don't count as runs on the System page.
 """
 
+import asyncio
 import json
 import logging
 import sqlite3
@@ -49,6 +50,9 @@ RETRY_AFTER_ERROR_SECONDS = 3600.0
 MAX_WAIT_SECONDS = 3600.0
 # The instance setting that holds the next run.
 NEXT_RUN_KEY = "housekeeping_next_run"
+
+# Free pages handed back at a time, about 20 ms of work.
+_VACUUM_PAGES = 200
 
 # Just before a planned run, to check that it is one.
 _TICK = timedelta(microseconds=1)
@@ -85,7 +89,7 @@ def planned_run(db: sqlite3.Connection) -> datetime | None:
     return at if at.utcoffset() == timedelta(0) else None
 
 
-def housekeep(
+async def housekeep(
     db: sqlite3.Connection, audio_dir: Path, now: datetime, merge_index: bool
 ) -> None:
     """One run, on the writer connection; `audio_dir` holds the audio digests."""
@@ -98,8 +102,7 @@ def housekeep(
     if merge_index:
         db.execute("INSERT INTO items_fts (items_fts) VALUES ('optimize')")
     db.execute("PRAGMA optimize")
-    # Each step frees one page, so the statement runs to its end.
-    db.execute("PRAGMA incremental_vacuum").fetchall()
+    await _hand_back_free_pages(db)
     fields = {
         "purged_articles": articles,
         "removed_texts": texts,
@@ -110,6 +113,17 @@ def housekeep(
         "ms": round((perf_counter() - start) * 1000),
     }
     log.info("Housekeeping done", extra={"fields": fields})
+
+
+async def _hand_back_free_pages(db: sqlite3.Connection) -> None:
+    """After a large removal there are tens of thousands, seconds of work: other
+    work runs between two steps, and the WAL is folded in as it goes."""
+    [free] = db.execute("PRAGMA freelist_count").fetchone()
+    # As many steps as it takes: other work may free or take pages meanwhile.
+    for _ in range(0, free, _VACUUM_PAGES):
+        # Each row frees one page, so the statement runs to its end.
+        db.execute(f"PRAGMA incremental_vacuum({_VACUUM_PAGES})").fetchall()
+        await asyncio.sleep(0)
 
 
 class HousekeepingLoop:
@@ -141,7 +155,7 @@ class HousekeepingLoop:
         if now < due:
             return Pass(next_check=_wait(due - now), ran=False)
         # The weekday of the run as planned, so a late run is still Sunday's.
-        housekeep(
+        await housekeep(
             db,
             audio_dir(self._state.config.data_dir),
             now,

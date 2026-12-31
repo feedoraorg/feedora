@@ -7,10 +7,10 @@ there, newest first, a batch per pass, from `embed_queue`, which triggers keep.
 The model is needed once vectors exist (after a restart, for search and topics)
 or an article waits (a new install):
 the first such pass gets it (downloaded on first use), checks its fingerprint
-and loads it; a failed download is the loop's error, tried again after a
-growing wait. The embedding thread embeds, the loop writes the vectors, adds
-them to the matrix, puts each newly embedded article in its story, tags and
-scores it.
+and loads it; a failure, such as of the download, is the loop's error, tried again
+after a growing wait, which new articles don't cut short. The embedding thread
+embeds, the loop writes the vectors, adds them to the matrix, puts each newly
+embedded article in its story, tags and scores it.
 
 A vector is written only if the article's text is the one embedded, and only
 while the stored fingerprint is the loaded model's: `feedora reset-embeddings`
@@ -22,13 +22,14 @@ import json
 import logging
 import sqlite3
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
 from starlette.datastructures import State
 
 from feedora.core.db import transaction
-from feedora.core.jobs import Pass
+from feedora.core.jobs import Backoff, Pass
 from feedora.core.threads import on_embedding_thread
 from feedora.embeddings import download
 from feedora.embeddings.download import model_folder
@@ -84,7 +85,8 @@ class EmbedLoop:
     auto-summary and topic-suggest loops when a pass leaves nothing to embed
     after articles were scored: the end of a fetch cycle; `on_labels_embedded`
     makes each user due for a retrain at that moment when articles they
-    labeled got a vector, as after `feedora reset-embeddings`."""
+    labeled got a vector, as after `feedora reset-embeddings`; `now` is the
+    clock."""
 
     def __init__(
         self,
@@ -93,12 +95,14 @@ class EmbedLoop:
         on_topics_changed: Callable[[], None] = lambda: None,
         on_scored: Callable[[], None] = lambda: None,
         on_labels_embedded: Callable[[int], None] = lambda user_id: None,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._state = state
         self._load = load
         self._on_topics_changed = on_topics_changed
         self._on_scored = on_scored
         self._on_labels_embedded = on_labels_embedded
+        self._now = now
         # Articles scored since the last time nothing was left to embed.
         self._scored = False
         # Users with a signal on an article embedded since then.
@@ -107,6 +111,8 @@ class EmbedLoop:
         self._fingerprint: str | None = None
         # Whether the built-in files were hashed against their pinned SHA-256.
         self._hashed = False
+        # The wait after a failure to get the model or to load it.
+        self._model_backoff = Backoff(RETRY_AFTER_ERROR, MAX_RETRY_AFTER_ERROR)
         # Articles the model failed on, left out until Feedora restarts.
         self._failed: set[int] = set()
 
@@ -141,8 +147,19 @@ class EmbedLoop:
         # even with nothing to embed; a new install gets it with its first
         # article.
         needed = bool(rows) or len(self._embeddings.vectors) > 0
-        if needed and self._fingerprint is None and not await self._start():
-            return Pass()
+        if needed and self._fingerprint is None:
+            wait = self._model_backoff.left((), self._now())
+            if wait is not None:
+                # New articles woke it sooner than the job's own wait.
+                return Pass(backlog=self._backlog(), next_check=wait, ran=False)
+            try:
+                started = await self._start()
+            except Exception:
+                self._model_backoff.failed((), self._now())
+                raise
+            self._model_backoff.clear()
+            if not started:
+                return Pass()
         if not rows:
             return self._cycle_ended()
         embedder = self._embeddings.embedder
@@ -160,12 +177,15 @@ class EmbedLoop:
         self._scored |= self._write(batch, embedded)
         if len(rows) <= PER_PASS:
             return self._cycle_ended()
+        return Pass(backlog=self._backlog(), next_check=0)
+
+    def _backlog(self) -> int:
         [backlog] = self._db.execute(
             "SELECT count(*) FROM embed_queue"
             " WHERE item_id NOT IN (SELECT value FROM json_each(?))",
             (json.dumps(sorted(self._failed)),),
         ).fetchone()
-        return Pass(backlog=backlog, next_check=0)
+        return backlog
 
     def _cycle_ended(self) -> Pass:
         """Nothing left to embed: the articles scored since are announced."""

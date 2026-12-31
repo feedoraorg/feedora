@@ -102,6 +102,9 @@ def test_stray_files_go_but_a_job_s_and_the_previews_stay(run, app):
         crashed.write_bytes(MP3)
         hours_ago = (NOW - timedelta(hours=2)).timestamp()
         os.utime(crashed, (hours_ago, hours_ago))
+        crashed_preview = previews / "tmpold.part"
+        crashed_preview.write_bytes(MP3)
+        os.utime(crashed_preview, (hours_ago, hours_ago))
         writing = folder / "tmpnew.part"
         writing.write_bytes(MP3)
         os.utime(writing, (NOW.timestamp(), NOW.timestamp()))
@@ -109,14 +112,14 @@ def test_stray_files_go_but_a_job_s_and_the_previews_stay(run, app):
         return (
             sorted(path.name for path in folder.glob("*.mp3"))
             + sorted(path.name for path in folder.glob("*.part")),
-            (previews / "abc.mp3").exists(),
+            [path.name for path in previews.iterdir()],
             kept,
             making,
         )
 
-    files, preview, kept, making = run(body)
+    files, previews, kept, making = run(body)
     assert files == [*sorted([f"{kept}-1.mp3", f"{making}-1-7.mp3"]), "tmpnew.part"]
-    assert preview
+    assert previews == ["abc.mp3"]
 
 
 def test_the_count_and_a_lower_setting_delete_at_once(run, app, asgi_get):
