@@ -10,6 +10,7 @@ import type {
 	ItemRow,
 	Neighbors,
 	SearchPage,
+	Similar,
 	Status,
 } from "../lib/apiTypes";
 import type { Marks } from "./marks";
@@ -18,7 +19,15 @@ import type { Marks } from "./marks";
     newest time, by `listKey`, as recorded. */
 export type Lists = {
 	rows: Record<string, ItemRow>;
-	lists: Record<string, { ids: number[]; newest: string | null }>;
+	lists: Record<string, RecordedList>;
+};
+
+/** `others`: how many other articles of its story each row stands for, in
+    this list; its rows without any aren't named. */
+export type RecordedList = {
+	ids: number[];
+	newest: string | null;
+	others?: Record<string, number>;
 };
 
 // As the server's (items/listing.py).
@@ -44,7 +53,10 @@ function rowsOf(
 	const rows = list.ids
 		.map((itemId) => data.rows[itemId])
 		.filter((row): row is ItemRow => row !== undefined)
-		.map((row) => marks.apply(row));
+		.map((row) => ({
+			...marks.apply(row),
+			story_others: list.others?.[row.id] ?? 0,
+		}));
 	if (view !== "starred" && view !== "picked") return { rows, list };
 	// Marks made here come first, as the newest; unmarked ones leave.
 	const all = Object.values(data.rows).map((row) => marks.apply(row));
@@ -80,6 +92,16 @@ export function itemPage(
 		next_cursor: end < rows.length ? String(end) : null,
 		newest: found.list.newest,
 	};
+}
+
+/** The articles like `itemId`, nearest first; null when not recorded. */
+export function similar(
+	data: Lists,
+	marks: Marks,
+	itemId: number,
+): Similar | null {
+	const found = rowsOf(data, marks, "similar", String(itemId), "");
+	return found && { items: found.rows };
 }
 
 /** The articles before and after `itemId` in its list, as the reader's

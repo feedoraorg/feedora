@@ -10,6 +10,7 @@ import {
 } from "../features/topics/TopicButtons";
 import { Button, DownloadButton } from "./Button";
 import { DisabledInDemo, WorksInDemo } from "./InDemo";
+import { Tags } from "./Tags";
 
 const demo = vi.hoisted(() => ({ IS_DEMO: true }));
 vi.mock("../lib/demo", () => demo);
@@ -37,6 +38,23 @@ test("the demo greys out the controls inside, and says why", () => {
 	expect(disabled(DisabledInDemo({ children: createElement(Download) }))).toBe(
 		true,
 	);
+});
+
+test("a button's own state doesn't undo the demo's", () => {
+	const own = createElement(Button, { isDisabled: false }, "Turn off");
+	expect(disabled(DisabledInDemo({ children: own }))).toBe(true);
+	expect(disabled(own)).toBe(false);
+});
+
+test("chips can't be removed in the demo", () => {
+	const chips = createElement(Tags, {
+		"aria-label": "Sources",
+		items: [{ id: "1", label: "Northwind" }],
+		empty: "",
+		onRemove: () => {},
+	});
+	expect(disabled(DisabledInDemo({ children: chips }))).toBe(true);
+	expect(disabled(chips)).toBe(false);
 });
 
 test("a control that works in the demo keeps its own state", () => {
