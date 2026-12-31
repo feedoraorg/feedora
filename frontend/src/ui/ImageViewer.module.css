@@ -55,8 +55,8 @@
 /* In the screen's corner, above the image. */
 .close {
 	position: fixed;
-	inset-block-start: var(--space-2);
-	inset-inline-end: var(--space-2);
+	inset-block-start: calc(env(safe-area-inset-top) + var(--space-2));
+	inset-inline-end: calc(var(--safe-end) + var(--space-2));
 	border-radius: var(--radius-sm);
 	background: var(--color-bg);
 	box-shadow: var(--shadow-overlay);

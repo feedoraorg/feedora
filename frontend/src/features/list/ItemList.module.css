@@ -17,8 +17,13 @@
 	   18.2): a row is then whole pixels tall, and on a standard-density
 	   screen each separator falls on a pixel instead of some going missing. */
 	--row-line: 1.125rem;
-	/* The browser scrolls vertically; sideways moves are swipes. */
-	touch-action: pan-y;
+	/* The browser scrolls vertically and zooms; sideways moves are swipes. */
+	touch-action: pan-y pinch-zoom;
+
+	/* Zoomed, a finger moves the page every way (swipe.ts). */
+	:root[data-zoomed] & {
+		touch-action: auto;
+	}
 }
 
 /* The color under a swiped row, with the icon of its action at the side the
@@ -27,6 +32,8 @@
 .reveal {
 	position: absolute;
 	inset: 0;
+	/* The sides of a swipe are the screen's in every language. */
+	direction: ltr;
 	display: none;
 	align-items: center;
 	padding-inline: var(--space-5);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Source } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
 import { settled } from "./settled";
@@ -679,6 +679,56 @@ test("the panes and the drawer stay clear of a phone's system bars", async ({
 	await expect(drawer).toBeVisible();
 	await settled(page);
 	await within(await drawer.boundingBox());
+});
+
+test("on its side, a phone's camera covers no control", async ({ page }) => {
+	const [side, width] = [47, 740];
+	await page.setViewportSize({ width, height: 360 });
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send("Emulation.setSafeAreaInsetsOverride", {
+		insets: { left: side, right: side, bottom: 21 },
+	});
+	await open(page);
+	const isClear = async (control: Locator) => {
+		const box = await control.boundingBox();
+		expect(box?.x).toBeGreaterThanOrEqual(side);
+		expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width - side);
+	};
+	await isClear(page.getByRole("button", { name: "Show sidebar" }));
+	await isClear(page.getByRole("button", { name: "List actions" }));
+	await page.getByRole("button", { name: "Show sidebar" }).click();
+	const drawer = page.getByRole("dialog", { name: "Sources and views" });
+	await expect(drawer).toBeVisible();
+	await settled(page);
+	expect((await drawer.boundingBox())?.width).toBe(288);
+	for (const link of await drawer.getByRole("link").all()) await isClear(link);
+});
+
+test("in Arabic, the drawer slides in from its own side", async ({ page }) => {
+	await page.addInitScript(() =>
+		Object.defineProperty(navigator, "languages", { value: ["ar"] }),
+	);
+	await page.setViewportSize({ width: WIDTHS.phone, height: 800 });
+	await open(page);
+	await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+	await page.locator("header button").first().click();
+	const from = await page.evaluate(async () => {
+		for (;;) {
+			const slide = document
+				.getAnimations()
+				.find((each) => (each as CSSAnimation).animationName.includes("slide"));
+			const target = (slide?.effect as KeyframeEffect | null)?.target;
+			if (slide && target) {
+				slide.pause();
+				slide.currentTime = 0;
+				const { x } = target.getBoundingClientRect();
+				slide.finish();
+				return x;
+			}
+			await new Promise(requestAnimationFrame);
+		}
+	});
+	expect(from).toBe(WIDTHS.phone);
 });
 
 test("settled() waits for an overlay that is about to animate in", async ({

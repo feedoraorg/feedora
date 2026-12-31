@@ -35,10 +35,18 @@ export function swipeAction(dx: number, width: number): SwipeAction | null {
 	return null;
 }
 
+/** Whether the page is zoomed in: a finger then moves the page, and the
+    rows leave it to the browser (ItemList.module.css). */
+const isZoomed = () => (globalThis.visualViewport?.scale ?? 1) > 1.01;
+
+globalThis.visualViewport?.addEventListener("resize", () => {
+	document.documentElement.toggleAttribute("data-zoomed", isZoomed());
+});
+
 /** Makes `row` follow a touch that moves sideways first, and calls `onSwipe`
     when it is released far enough, in the phone layout. The browser keeps
-    vertical scrolling (the row's `touch-action: pan-y`), and a mouse or pen
-    never swipes.
+    vertical scrolling and zooming (the row's `touch-action`); a second
+    finger, on any row, ends the swipe, and a mouse or pen never swipes.
 
     The row shows the gesture through its attributes, for its CSS:
     `--swipe-x` (the offset), `data-swipe` (the action of that direction),
@@ -70,17 +78,23 @@ export function useSwipe(
 		const end = () => {
 			start = null;
 			axis = null;
+			document.removeEventListener("pointerdown", onSecond, true);
 			element.removeAttribute("data-dragging");
 			// Slides back; data-swipe stays, so the color stays under it.
 			show(0);
 		};
+		// Another finger: a pinch, which moves the first one sideways too.
+		const onSecond = (event: PointerEvent) => {
+			if (event.pointerId !== start?.id) end();
+		};
 		const onDown = (event: PointerEvent) => {
 			if (event.pointerType !== "touch" || !event.isPrimary) return;
 			// Swipes are for the phone layout, where a row spans the screen.
-			if (!matchMedia(PHONE).matches) return;
+			if (!matchMedia(PHONE).matches || isZoomed()) return;
 			const { clientX: x, clientY: y, pointerId: id } = event;
 			start = { id, x, y, width: element.offsetWidth };
 			axis = null;
+			document.addEventListener("pointerdown", onSecond, true);
 		};
 		const onMove = (event: PointerEvent) => {
 			if (!start || event.pointerId !== start.id) return;
@@ -112,6 +126,7 @@ export function useSwipe(
 		element.addEventListener("pointercancel", onCancel);
 		element.addEventListener("click", onClick, { capture: true });
 		return () => {
+			document.removeEventListener("pointerdown", onSecond, true);
 			element.removeEventListener("pointerdown", onDown);
 			element.removeEventListener("pointermove", onMove);
 			element.removeEventListener("pointerup", onUp);

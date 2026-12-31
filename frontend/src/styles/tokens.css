@@ -96,6 +96,12 @@
 	--list-min: 23.75rem; /* 380 px; list and reader then share the rest 1 : 2 */
 	--bar-height: 52px;
 	--hit-target: 44px;
+
+	/* What a phone on its side keeps clear of its camera at the start and the
+	   end of a line, and the way a line goes, for moves along it. */
+	--safe-start: env(safe-area-inset-left);
+	--safe-end: env(safe-area-inset-right);
+	--forward: 1;
 	/* A page's column (Settings' sections, System, Save, Pick articles…). Its
 	   descriptions keep to --measure, so a wide column still reads at about
 	   100 characters a line; the row's border ties a control to its text. */
@@ -154,6 +160,12 @@
 
 :root[data-theme="dark"] {
 	color-scheme: dark;
+}
+
+:root[dir="rtl"] {
+	--safe-start: env(safe-area-inset-right);
+	--safe-end: env(safe-area-inset-left);
+	--forward: -1;
 }
 
 /* Settings › Appearance › Reader text size; medium when unset. */
