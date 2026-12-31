@@ -53,8 +53,9 @@
 }
 
 /* In the screen's corner, above the image. */
-.close {
+.tools {
 	position: fixed;
+	display: flex;
 	inset-block-start: calc(env(safe-area-inset-top) + var(--space-2));
 	inset-inline-end: calc(var(--safe-end) + var(--space-2));
 	border-radius: var(--radius-sm);

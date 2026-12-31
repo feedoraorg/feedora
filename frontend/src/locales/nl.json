@@ -385,6 +385,8 @@
 	"dialog.cancel": "Annuleren",
 	"dialog.close": "Sluiten",
 	"imageViewer.label": "Afbeelding",
+	"imageViewer.zoomIn": "Inzoomen",
+	"imageViewer.zoomOut": "Uitzoomen",
 	"source.turnedOff": "Uitgezet in deze versie",
 	"source.failing": "Kan niet worden opgehaald",
 	"source.signedOut": "Uitgelogd: log opnieuw in",

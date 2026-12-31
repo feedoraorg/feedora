@@ -385,6 +385,8 @@
 	"dialog.cancel": "Avbryt",
 	"dialog.close": "Stäng",
 	"imageViewer.label": "Bild",
+	"imageViewer.zoomIn": "Zooma in",
+	"imageViewer.zoomOut": "Zooma ut",
 	"source.turnedOff": "Avstängd i den här versionen",
 	"source.failing": "Kan inte hämtas",
 	"source.signedOut": "Utloggad: logga in igen",

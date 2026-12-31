@@ -371,6 +371,8 @@
 	"dialog.cancel": "Batal",
 	"dialog.close": "Tutup",
 	"imageViewer.label": "Gambar",
+	"imageViewer.zoomIn": "Perbesar",
+	"imageViewer.zoomOut": "Perkecil",
 	"source.turnedOff": "Dimatikan di versi ini",
 	"source.failing": "Tidak bisa diambil",
 	"source.signedOut": "Keluar: masuk lagi",

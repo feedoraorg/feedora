@@ -399,6 +399,8 @@
 	"dialog.cancel": "Zrušit",
 	"dialog.close": "Zavřít",
 	"imageViewer.label": "Obrázek",
+	"imageViewer.zoomIn": "Přiblížit",
+	"imageViewer.zoomOut": "Oddálit",
 	"source.turnedOff": "V této verzi vypnuto",
 	"source.failing": "Nelze načíst",
 	"source.signedOut": "Odhlášeno: přihlaste se znovu",

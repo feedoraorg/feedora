@@ -4,7 +4,7 @@ import { useLocale } from "react-aria-components";
 import { t } from "../../lib/i18n";
 import { DialogTrigger } from "../../ui/Dialog";
 import { IconButton } from "../../ui/IconButton";
-import { PlusIcon, Svg } from "../../ui/icons/icons";
+import { MinusIcon, PlusIcon } from "../../ui/icons/icons";
 import { Popover } from "../../ui/Popover";
 import { Slider } from "../../ui/Slider";
 import styles from "./PlayerBar.module.css";
@@ -64,14 +64,5 @@ export function Speed({
 				</div>
 			</Popover>
 		</DialogTrigger>
-	);
-}
-
-/** Slower: Lucide's minus, here so that only the player's chunk holds it. */
-function MinusIcon() {
-	return (
-		<Svg>
-			<path d="M5 12h14" />
-		</Svg>
 	);
 }

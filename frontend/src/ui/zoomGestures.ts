@@ -7,11 +7,20 @@ const SLOP = 10;
 const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_PX = 30;
 const DOUBLE_TAP_SCALE = 2;
+// How far an arrow key pans, as a part of the screen.
+const KEY_STEP = 1 / 4;
+const ARROWS: Record<string, Point> = {
+	ArrowLeft: { x: 1, y: 0 },
+	ArrowRight: { x: -1, y: 0 },
+	ArrowUp: { x: 0, y: 1 },
+	ArrowDown: { x: 0, y: -1 },
+};
 
 /** Zooms and pans the image inside `overlay` by setting its transform, so
     that the browser never zooms the page there (the overlay sets
     `touch-action: none`). `gestured` tells whether the current or last press
-    moved or zoomed. Returns the function that stops it. */
+    moved or zoomed. Returns what zooms it around the screen's center, for the
+    buttons, and what stops it all. */
 export function attachZoom(
 	overlay: HTMLElement,
 	gestured: { current: boolean },
@@ -21,6 +30,8 @@ export function attachZoom(
 	// The view, pointers and fitted box when the current drag or pinch began.
 	let start: { view: View; points: Point[]; box: DOMRect } | null = null;
 	let lastTap: (Point & { time: number }) | null = null;
+	// A tap on the zoomed image, until it can't be a double-tap's first.
+	let centering: ReturnType<typeof setTimeout> | undefined;
 
 	const image = () => overlay.querySelector("img");
 	// The image's box at its fitted size, from its transformed one.
@@ -45,6 +56,21 @@ export function attachZoom(
 				? ""
 				: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
 	};
+	const panBy = (dx: number, dy: number) => {
+		const img = image();
+		if (img) show({ ...view, x: view.x + dx, y: view.y + dy }, fittedBox(img));
+	};
+	const zoomBy = (factor: number) => {
+		const img = image();
+		if (!img) return;
+		const box = fittedBox(img);
+		const center = { x: innerWidth / 2, y: innerHeight / 2 };
+		show(zoomAt(view, factor, relative(center, box)), box);
+	};
+	// Moves the point under a tap or a click to the screen's center: panning
+	// without a drag.
+	const center = ({ x, y }: Point) =>
+		panBy(innerWidth / 2 - x, innerHeight / 2 - y);
 	const begin = () => {
 		const img = image();
 		start = img
@@ -66,6 +92,7 @@ export function attachZoom(
 	const onPointerDown = (event: PointerEvent) => {
 		if (event.pointerType === "mouse" && event.button !== 0) return;
 		if (pointers.size === 0) gestured.current = false;
+		clearTimeout(centering);
 		pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 		if (pointers.size > 2) return;
 		if (pointers.size === 2) gestured.current = true;
@@ -113,7 +140,6 @@ export function attachZoom(
 		const img = image();
 		if (
 			event.type !== "pointerup" ||
-			event.pointerType !== "touch" ||
 			gestured.current ||
 			!img ||
 			event.target !== img
@@ -121,6 +147,8 @@ export function attachZoom(
 			lastTap = null;
 			return;
 		}
+		if (event.pointerType !== "touch")
+			return center({ x: event.clientX, y: event.clientY });
 		const tap = { x: event.clientX, y: event.clientY, time: event.timeStamp };
 		if (
 			lastTap &&
@@ -135,7 +163,10 @@ export function attachZoom(
 				box,
 			);
 			lastTap = null;
-		} else lastTap = tap;
+			return;
+		}
+		lastTap = tap;
+		centering = setTimeout(() => center(tap), DOUBLE_TAP_MS);
 	};
 	// What a trackpad pinch sends, as Ctrl + wheel does.
 	const onWheel = (event: WheelEvent) => {
@@ -147,6 +178,14 @@ export function attachZoom(
 		// Firefox counts a mouse wheel's steps in lines.
 		const delta = event.deltaY * (event.deltaMode === 1 ? 16 : 1);
 		show(zoomAt(view, Math.exp(-delta / 100), at), box);
+	};
+
+	const onKeyDown = (event: KeyboardEvent) => {
+		const arrow = ARROWS[event.key];
+		if (!arrow || view.scale === 1) return;
+		if (event.ctrlKey || event.altKey || event.metaKey) return;
+		event.preventDefault();
+		panBy(arrow.x * innerWidth * KEY_STEP, arrow.y * innerHeight * KEY_STEP);
 	};
 
 	// In the capture phase on the window, before React Aria's listener for a
@@ -165,9 +204,13 @@ export function attachZoom(
 	for (const [type, listener] of Object.entries(listeners))
 		addEventListener(type as keyof typeof listeners, listener, true);
 	overlay.addEventListener("wheel", onWheel, { passive: false });
-	return () => {
+	overlay.addEventListener("keydown", onKeyDown);
+	const detach = () => {
+		clearTimeout(centering);
 		for (const [type, listener] of Object.entries(listeners))
 			removeEventListener(type as keyof typeof listeners, listener, true);
 		overlay.removeEventListener("wheel", onWheel);
+		overlay.removeEventListener("keydown", onKeyDown);
 	};
+	return { zoomBy, detach };
 }

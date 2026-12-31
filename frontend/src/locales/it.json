@@ -385,6 +385,8 @@
 	"dialog.cancel": "Annulla",
 	"dialog.close": "Chiudi",
 	"imageViewer.label": "Immagine",
+	"imageViewer.zoomIn": "Ingrandisci",
+	"imageViewer.zoomOut": "Riduci",
 	"source.turnedOff": "Disattivata in questa versione",
 	"source.failing": "Impossibile scaricarla",
 	"source.signedOut": "Disconnessa: accedi di nuovo",

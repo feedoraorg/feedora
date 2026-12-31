@@ -441,6 +441,8 @@
 	"dialog.cancel": "إلغاء",
 	"dialog.close": "إغلاق",
 	"imageViewer.label": "صورة",
+	"imageViewer.zoomIn": "تكبير",
+	"imageViewer.zoomOut": "تصغير",
 	"source.turnedOff": "أُوقف في هذا الإصدار",
 	"source.failing": "يتعذّر جلبه",
 	"source.signedOut": "سُجّل الخروج: سجّل الدخول مجددًا",
