@@ -111,6 +111,8 @@ jobs:
           context: .
           platforms: ${{ steps.image.outputs.platforms }}
           push: ${{ github.event_name != 'pull_request' }}
+          # GitHub lists a provenance attestation as an "unknown/unknown" platform.
+          provenance: false
           tags: ${{ steps.image.outputs.tags }}
           build-args: FEEDORA_VERSION=${{ steps.image.outputs.version }}
           labels: org.opencontainers.image.revision=${{ steps.image.outputs.revision }}
