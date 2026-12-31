@@ -52,6 +52,15 @@ def test_every_reddit_address_is_refused_naming_it(reddit_off, url):
         registry.kind_for(url)
 
 
+def test_a_page_read_with_rules_is_turned_off_with_a_site_that_has_its_kind(
+    monkeypatch,
+):
+    monkeypatch.setattr(registry.FACEBOOK, "enabled", False)
+
+    assert registry.is_turned_off("web", "https://www.facebook.com/groups/name")
+    assert not registry.is_turned_off("web", OTHER)
+
+
 def test_a_page_read_with_rules_is_turned_off_with_its_site(reddit_off):
     assert registry.is_turned_off("web", URLS["Reddit"])
     assert registry.is_turned_off("rss", "https://old.reddit.com/r/name/.rss")

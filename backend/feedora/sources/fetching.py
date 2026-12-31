@@ -13,6 +13,10 @@ redirect (301, 308) rewrites the source's URL; a 410 marks it gone, which ends
 its polling, unless a temporary redirect led to it. Add stores what its own
 answer gave as a first fetch would (`added`).
 
+A 429 that names a wait holds for every source of that host: one asks, and the
+others wait too (`_host_busy`). At most MAX_PER_HOST of one host are asked at
+once, so the ones behind them see it.
+
 A source whose site refuses Feedora's identity and answers a browser's is
 marked `as_browser`, at Add or at the fetch that finds it out: its feed is then
 asked as a browser, and so are its articles' pages on the same site.
@@ -50,7 +54,13 @@ from starlette.datastructures import State
 from feedora.browser.pages import Check, shown_page
 from feedora.browser.webdriver import Availability, BrowserError
 from feedora.core.db import db_time, transaction
-from feedora.core.http import FetchError, check_public_url, mask_url, retry_after
+from feedora.core.http import (
+    MAX_PER_HOST,
+    FetchError,
+    check_public_url,
+    mask_url,
+    retry_after,
+)
 from feedora.core.jobs import Pass, seconds_until
 from feedora.filters.rules import source_filters
 from feedora.items.storage import Outcome, oldest_first, store_entries
@@ -182,9 +192,13 @@ class FetchLoop:
         ).fetchone():
             self._wake_browser()
         due = self._due(via_browser=False, limit=PER_PASS + 1)
+        hosts: dict[str, asyncio.Semaphore] = {}
         async with asyncio.TaskGroup() as group:
             for source in due[:PER_PASS]:
-                group.create_task(self._fetch(source))
+                turn = hosts.setdefault(
+                    _host(source.url), asyncio.Semaphore(MAX_PER_HOST)
+                )
+                group.create_task(self._fetch_in_turn(source, turn))
         if len(due) > PER_PASS:
             return Pass(backlog=self._backlog(via_browser=False), next_check=0)
         return Pass(next_check=self._until_next(via_browser=False))
@@ -318,6 +332,17 @@ class FetchLoop:
                 exc_info=error,
                 extra={"fields": {"source": source_id}},
             )
+
+    async def _fetch_in_turn(self, source: _Due, turn: asyncio.Semaphore) -> None:
+        """Fetches the source at its host's turn, unless an answer to another
+        source of that host has put it off meanwhile."""
+        async with turn:
+            if self._db.execute(
+                "SELECT 1 FROM sources WHERE id = ? AND next_fetch_at > ?",
+                (source.id, db_time(self._now())),
+            ).fetchone():
+                return
+            await self._fetch(source)
 
     async def _fetch(self, source: _Due) -> None:
         """One source's fetch, whose failure is the source's own: it is recorded
@@ -571,6 +596,28 @@ class FetchLoop:
             "Source fetch failed",
             extra={"fields": {"source": source.id, "error": error, "errors": errors}},
         )
+        if polled is not None and polled.fetched.status == 429:
+            self._host_busy(source, _not_before(polled, now))
+
+    def _host_busy(self, source: _Due, until: str | None) -> None:
+        """Puts off the other sources of the host to the time its 429 named, if
+        any: its limit is on Feedora, not on one address. Refresh all may ask
+        one of them sooner, whose answer then puts the others off again."""
+        host = _host(source.url)
+        if until is None or not host:
+            return
+        rows = self._db.execute(
+            "SELECT id, url FROM sources WHERE status = 'active' AND id != ?"
+            " AND next_fetch_at < ?",
+            (source.id, until),
+        ).fetchall()
+        with transaction(self._db):
+            for other, url in rows:
+                if _host(url) == host:
+                    self._db.execute(
+                        "UPDATE sources SET next_fetch_at = ? WHERE id = ?",
+                        (until, other),
+                    )
 
     def _signed_out(self, source: _Due) -> None:
         """A page read through the browser asked to sign in again: the source
@@ -718,6 +765,10 @@ def schedule_now(
         {"now": db_time(now), "id": source_id},
     )
     return cursor.rowcount + browser.rowcount
+
+
+def _host(url: str) -> str:
+    return (urlsplit(url).hostname or "").lower()
 
 
 def _not_before(polled: Polled | None, now: datetime) -> str | None:

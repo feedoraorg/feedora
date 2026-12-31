@@ -126,7 +126,7 @@ def test_the_feeds_own_image_comes_first(world):
 
     assert world.icon(source_id) == (PNG, "image/png", db_time(NOW))
     assert site.asked == [FEED_URL, "https://cdn.example.com/logo.png"]
-    assert done == Pass(next_check=REFRESH.total_seconds())
+    assert done == Pass(next_check=timedelta(days=1).total_seconds())
 
 
 def test_then_the_largest_icon_links_of_the_site_page(world):
@@ -329,9 +329,11 @@ def test_gone_and_mail_sources_are_not_searched(world):
     world.add(url="imaps://imap.example.com/News", kind="mail")
     world.add(status="gone")
 
-    done = world.run(Site({}))
+    site = Site({})
+    done = world.run(site)
 
-    assert done == Pass(next_check=None)
+    assert site.asked == []
+    assert done == Pass(next_check=timedelta(days=1).total_seconds())
 
 
 # Platforms
@@ -419,7 +421,7 @@ def test_sources_of_a_site_turned_off_are_not_searched(world, monkeypatch):
 
     done = world.run(site)
 
-    assert done == Pass(next_check=None)
+    assert done == Pass(next_check=timedelta(days=1).total_seconds())
     assert site.asked == []
 
 
@@ -432,10 +434,19 @@ def test_a_long_backlog_goes_on_in_the_next_pass(world):
     assert done == Pass(backlog=3, next_check=0)
 
 
-def test_paused_sources_are_searched(world):
-    source_id = world.add(status="paused")
+@pytest.mark.parametrize("state", [{"status": "paused"}, {"error_count": 1}])
+def test_a_source_not_being_fetched_is_searched_once_it_is_again(world, state):
+    source_id = world.add(**state)
+    site = Site({"https://blog.example.com/favicon.ico": ok(ICO)})
 
-    world.run(Site({"https://blog.example.com/favicon.ico": ok(ICO)}))
+    done = world.run(site)
+
+    assert site.asked == []
+    # Looked at again soon, not in 30 days.
+    assert done == Pass(next_check=timedelta(days=1).total_seconds())
+
+    world.db.execute("UPDATE sources SET status = 'active', error_count = 0")
+    world.run(site)
 
     assert world.icon(source_id)[:2] == (ICO, "image/x-icon")
 

@@ -15,7 +15,8 @@ browser, by its User-Agent alone: a feed's fetch may ask for one more try as a
 browser then (`or_browser`). `FEEDORA_FALLBACK_USER_AGENT` changes the
 browser's User-Agent or turns this off.
 
-Requests to one host start at least HOST_INTERVAL apart, whatever they are for.
+Requests to one host start at least HOST_INTERVAL apart, whatever they are for;
+those to a site that publishes a slower pace keep to it (SLOW_SITES).
 The loops' own page fetches (`in_bulk`) also leave a host alone once it has
 refused several in a row: for 15 minutes, twice as long each time it goes on,
 or as long as its `Retry-After` asks. A fetch a person asked for is never held
@@ -23,8 +24,8 @@ back this way.
 
 A fetch a person waits on, from a site that may be slow, may ask for one more
 try (`retry`): after a timeout, a network failure or a server error (5xx), it
-is made again `RETRY_DELAY` later. A feed poll never asks: its own backoff
-tries again later.
+is made again `RETRY_DELAY` later, unless the site asks to wait longer. A feed
+poll never asks: its own backoff tries again later.
 
 The SSRF guard refuses private and local addresses, with no allowlist. A host is
 resolved once, every address is checked, and the connection goes to a checked
@@ -107,6 +108,9 @@ MAX_CONCURRENT = 8
 MAX_PER_HOST = 2
 # Between the starts of two requests to one host, in seconds.
 HOST_INTERVAL = 1.0
+# The sites whose terms ask for one request at a time over all their hosts, and
+# for more between two starts, in seconds: https://info.arxiv.org/help/api/tou.html
+SLOW_SITES = {"arxiv.org": 3.0}
 # The answers by which a host refuses a page it would give a reader: a bot
 # check, a rate limit or an overload.
 REFUSALS = frozenset({401, 403, 406, 429, 503})
@@ -293,7 +297,8 @@ class Fetcher:
         """GETs `url`. Any status is returned; only a failure to get one raises.
 
         `retry` makes it once more, `RETRY_DELAY` later, after a timeout, a
-        network failure or a 5xx answer; the second outcome is the one given.
+        network failure or a 5xx answer whose `Retry-After` asks no longer wait;
+        the second outcome is the one given.
         It is for a fetch a person waits on, never `in_bulk`, whose refusals
         it would count twice.
 
@@ -315,7 +320,10 @@ class Fetcher:
         except Unreachable:
             pass
         else:
-            if fetched.status < 500:
+            asked = retry_after(fetched.headers, datetime.now(UTC))
+            if fetched.status < 500 or (
+                asked is not None and asked.total_seconds() > RETRY_DELAY
+            ):
                 return fetched
         await asyncio.sleep(RETRY_DELAY)
         return await self._fetch_counted(*args)
@@ -543,6 +551,12 @@ def retry_after(headers: Mapping[str, str], now: datetime) -> timedelta | None:
 def _of_browser_site(url: str) -> bool:
     host = _host_of(url).rstrip(".")
     return any(host == site or host.endswith("." + site) for site in BROWSER_SITES)
+
+
+def _slow_site(host: str) -> str | None:
+    """The one of SLOW_SITES that `host` is on."""
+    host = host.lower().rstrip(".")
+    return next((s for s in SLOW_SITES if host == s or host.endswith("." + s)), None)
 
 
 def _host_of(url: str) -> str:
@@ -1004,7 +1018,8 @@ def spread[T](waiting: list[tuple[T, str]], limit: int) -> list[tuple[T, str]]:
 
 class _Limiter:
     """At most MAX_CONCURRENT fetches overall and MAX_PER_HOST per host, whose
-    starts are HOST_INTERVAL apart. A fetch counts against the host it starts
+    starts are HOST_INTERVAL apart; the hosts of one of SLOW_SITES count as one,
+    asked once at a time at its pace. A fetch counts against the host it starts
     at, wherever its redirects lead."""
 
     def __init__(self) -> None:
@@ -1024,14 +1039,17 @@ class _Limiter:
         if len(self._next) > 1024:
             self._next = {h: at for h, at in self._next.items() if at > now}
         at = max(now, self._next.get(host, now))
-        self._next[host] = at + HOST_INTERVAL
+        self._next[host] = at + SLOW_SITES.get(host, HOST_INTERVAL)
         if at > now:
             await self.sleep(at - now)
 
     @asynccontextmanager
     async def slot(self, host: str) -> AsyncGenerator[None]:
+        host = _slow_site(host) or host
         semaphore, users = self._hosts.get(host, (None, 0))
-        semaphore = semaphore or asyncio.Semaphore(MAX_PER_HOST)
+        semaphore = semaphore or asyncio.Semaphore(
+            1 if host in SLOW_SITES else MAX_PER_HOST
+        )
         self._hosts[host] = (semaphore, users + 1)
         try:
             # The host first, so a fetch queued behind its host, or waiting for

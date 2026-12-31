@@ -6,7 +6,9 @@ A source's icon is looked for in order: the icon or image its feed declares,
 then the icon links of its site's page (largest first, none declared under
 32 px), then the site's `/favicon.ico`. The first answer that is an image of at
 most 100 KB is stored in the source, as given. The search is repeated every 30
-days, and a search that finds nothing keeps the icon already stored.
+days, and a search that finds nothing keeps the icon already stored. A source
+that is paused, or whose last fetch failed, is searched once it is fetched
+again.
 
 A source on a platform, such as an X account or a subreddit, shows the
 platform's own icon, which its home page gives: never the feed's image, such as
@@ -41,6 +43,8 @@ from feedora.sources.web import AS_BROWSER_SQL, WEB
 # The job's name, which Add and a new URL wake.
 ICON_JOB = "icons"
 REFRESH = timedelta(days=30)
+# A pass looks at least this often for a source that is fetched again.
+MAX_WAIT = timedelta(days=1)
 # Sources handled in one pass; a longer backlog goes on in the next, at once.
 PER_PASS = 20
 # Page icon links declared smaller than this are not tried.
@@ -285,11 +289,12 @@ class _Due:
 
 
 # The kinds whose sources have an icon of their own, and the sources whose
-# icon is looked for: gone ones are not.
+# icon is looked for: those being fetched, whose site doesn't refuse them.
 _WITH_ICONS = tuple(kind.name for kind in BY_NAME.values() if kind.site_icons)
 # Nor are those of a site turned off (§7.7), which is never asked.
 _SEARCHED = (
-    f"status != 'gone' AND kind IN ({', '.join('?' * len(_WITH_ICONS))})"
+    "status = 'active' AND error_count = 0"
+    f" AND kind IN ({', '.join('?' * len(_WITH_ICONS))})"
     " AND id NOT IN (SELECT value FROM json_each(?))"
 )
 
@@ -330,17 +335,19 @@ class IconLoop:
             return Pass(backlog=backlog, next_check=0)
         return Pass(next_check=self._until_next())
 
-    def _until_next(self) -> float | None:
+    def _until_next(self) -> float:
         row = self._db.execute(
             f"SELECT icon_fetched_at FROM sources WHERE {_SEARCHED}"
             " ORDER BY icon_fetched_at IS NOT NULL, icon_fetched_at LIMIT 1",
             (*_WITH_ICONS, turned_off_sources(self._db)),
         ).fetchone()
+        longest = MAX_WAIT.total_seconds()
         if row is None:
-            return None
+            return longest
         if row[0] is None:
             return 0
-        return seconds_until(datetime.fromisoformat(row[0]) + REFRESH, self._now())
+        due = datetime.fromisoformat(row[0]) + REFRESH
+        return min(seconds_until(due, self._now()), longest)
 
     async def _refresh(self, source: _Due, homes: _Homes) -> None:
         """One source's search, whose failure is its own: a bug keeps the icon

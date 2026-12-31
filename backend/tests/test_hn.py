@@ -267,9 +267,18 @@ def test_text_fields_that_are_no_strings_are_left_out(value):
     ],
 )
 def test_hits_without_a_numeric_id_or_title_are_skipped(hit):
-    body = json.dumps({"hits": [hit, 3]}).encode()
+    good = {"objectID": "8", "title": "A story"}
+    body = json.dumps({"hits": [hit, 3, good]}).encode()
 
-    assert parse(fetched(body), "u", NEWEST).entries == ()
+    assert [e.guid for e in parse(fetched(body), "u", NEWEST).entries] == ["8"]
+
+
+def test_stories_none_of_which_can_be_read_are_no_empty_list():
+    body = json.dumps({"hits": [{"id": "7", "headline": "Renamed"}]}).encode()
+
+    with pytest.raises(NotAFeed, match="can't be read"):
+        parse(fetched(body), "u", NEWEST)
+    assert parse(fetched(b'{"hits": []}'), "u", NEWEST).entries == ()
 
 
 @pytest.mark.parametrize("body", [b"<html>", b"", b"[]", b'{"message": "x"}', b"\xff"])
