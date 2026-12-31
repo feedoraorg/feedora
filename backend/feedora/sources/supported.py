@@ -27,9 +27,7 @@ SiteId = Literal[
     "google_news",
     "github",
     "known_feeds",
-    "x",
-    "facebook",
-    "reddit",
+    "other",
     "signed_in",
     "mail",
 ]
@@ -118,30 +116,12 @@ SITES: tuple[SupportedSite, ...] = (
         "supported-sites/#other-sites-with-known-feeds",
     ),
     SupportedSite(
-        "x",
-        "X",
-        "best_effort",
-        "x",
-        "x.com/name",
-        "supported-sites/#x",
-        probe="https://x.com/NASA",
-    ),
-    SupportedSite(
-        "facebook",
-        "Facebook",
-        "best_effort",
-        "facebook",
-        "facebook.com/name",
-        "supported-sites/#facebook",
-        probe="https://www.facebook.com/NASA",
-    ),
-    SupportedSite(
-        "reddit",
-        "Reddit",
+        "other",
+        "Other sites",
         "best_effort",
         "web",
-        "reddit.com/r/name",
-        "supported-sites/#reddit",
+        "example.com/name",
+        "supported-sites/#other-sites",
     ),
     SupportedSite(
         "signed_in",
@@ -161,13 +141,16 @@ SITES: tuple[SupportedSite, ...] = (
     ),
 )
 # The sites with a kind of their own, by it: the others share `rss` or `web`.
-_OWN_KIND: dict[str, SiteId] = {
+_OWN_KIND: dict[str, str] = {
     site.kind: site.id for site in SITES if site.kind not in ("rss", "web")
 }
+# Read by a kind of their own too, under Other sites in the dialog.
+_OWN_KIND |= {"x": "x", "facebook": "facebook"}
 
 
-def site_of_kind(kind: FetchedKind) -> SiteId | None:
-    """The site whose sources alone are of `kind`, if one's are."""
+def site_of_kind(kind: FetchedKind) -> str | None:
+    """The site whose sources alone are of `kind`, if one's are: the string
+    `site.<site>.add` says what can be added from it."""
     return _OWN_KIND.get(kind)
 
 

@@ -15,14 +15,15 @@ from feedora.sources.kinds import with_scheme
 from feedora.sources.known_feeds import known_feeds
 from feedora.sources.registry import BY_NAME, KINDS, kind_for
 from feedora.sources.supported import SITES, SupportedSite, site_of_kind
-from feedora.sources.x import X_KIND
+from feedora.sources.youtube import YOUTUBE
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 IDS = [site.id for site in SITES]
 
 
 def test_every_kind_has_a_site_and_every_site_one_row():
-    assert {site.kind for site in SITES} == set(BY_NAME)
+    # X and Facebook come under Other sites, without a row of their own.
+    assert {site.kind for site in SITES} | {"x", "facebook"} == set(BY_NAME)
     assert len(set(IDS)) == len(IDS)
 
 
@@ -68,7 +69,7 @@ def test_a_site_has_its_place_in_the_documentation(site: SupportedSite):
 def test_the_dialog_lists_every_site_and_the_ones_turned_off(
     app, run, asgi_get, monkeypatch
 ):
-    monkeypatch.setattr(X_KIND, "enabled", False)
+    monkeypatch.setattr(YOUTUBE, "enabled", False)
 
     async def body(db, headers):
         return await asgi_get(app, "/api/sources/supported", headers)
@@ -78,4 +79,4 @@ def test_the_dialog_lists_every_site_and_the_ones_turned_off(
     rows = json.loads(reply.body)
     assert reply.status == 200
     assert [row["id"] for row in rows] == IDS
-    assert [row["id"] for row in rows if row["turned_off"]] == ["x"]
+    assert [row["id"] for row in rows if row["turned_off"]] == ["youtube"]

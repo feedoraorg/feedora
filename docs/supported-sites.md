@@ -5,7 +5,7 @@ weight: 8
 
 # Supported sites and their limits
 
-A source is an address you paste in Add source. Most sites are read through their feed. A few are read in their own way, and these depend on the site keeping what Feedora reads. **Supported sites**, under the address in Add source, lists them all.
+A source is an address you paste in Add source. Most sites are read through their feed. A few are read in their own way, and these depend on the site keeping what Feedora reads. **Supported sites**, under the address in Add source, lists the main ones.
 
 ## Any site
 
@@ -57,25 +57,13 @@ These pages link to no feed, but their site keeps one that Feedora knows:
 
 Any page that asks you to sign in, refuses feed readers or loads its articles with JavaScript can be read through the optional [signed-in browser](signed-in-browser.md). Many sites forbid reading them with a program: [check the site's terms](signed-in-browser.md#terms-of-the-sites) first.
 
-## X, Facebook and Reddit
+## Other sites
 
-What these sites show, and what they ask for, can change at any time. Their terms forbid reading them with a program without permission: [check them first](signed-in-browser.md#terms-of-the-sites).
+Feedora can read some sites that offer no feed and aren't listed here. Paste an address in Add source to see if it can.
 
-### X
+These sites are best effort: what they show can change at any time, and reading them can stop working. Often only the latest posts are read, so some can be missed, and images can stop loading after a few days. Some need the optional [signed-in browser](signed-in-browser.md), and some an AI provider, set up in Settings › AI.
 
-An account: `x.com/name` or `twitter.com/name`. A single post is no source.
-
-Only the latest posts are read, so some can be missed. Reposts and replies never show.
-
-### Facebook
-
-A Page or a professional profile: `facebook.com/name`. A group, a personal profile or a single post is no source.
-
-Only the latest posts are read, so some can be missed. A post opens the Page, and its images stop loading after a few days.
-
-### Reddit
-
-A subreddit or a user's page. It needs an AI provider.
+Many of these sites forbid reading them with a program: [check the site's terms](signed-in-browser.md#terms-of-the-sites) first.
 
 ## Your mailbox
 
