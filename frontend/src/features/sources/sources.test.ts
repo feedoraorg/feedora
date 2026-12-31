@@ -8,6 +8,7 @@ import {
 	isListed,
 	isUnfetched,
 	lastNewLabel,
+	REFUSED_AFTER,
 	signInUrl,
 	sourceState,
 	WARNING_AFTER,
@@ -17,21 +18,36 @@ const now = Date.parse("2026-11-02T12:00:00Z");
 const ago = (ms: number) => new Date(now - ms).toISOString();
 
 test("a source failing for 3 days shows a warning, not before", () => {
-	const failing = (since: string | null) =>
+	const failing = (since: string | null, login_refused = false) =>
 		sourceState(
-			{ status: "active", error_since: since, rules: null, turned_off: false },
+			{
+				status: "active",
+				error_since: since,
+				rules: null,
+				turned_off: false,
+				login_refused,
+			},
 			now,
 		);
 	expect(failing(null)).toBeNull();
 	expect(failing(ago(WARNING_AFTER - 1000))).toBeNull();
 	expect(failing(ago(WARNING_AFTER))).toBe("failing");
+	// A password a mail server refuses is said the same day.
+	expect(failing(ago(REFUSED_AFTER - 1000), true)).toBeNull();
+	expect(failing(ago(REFUSED_AFTER), true)).toBe("failing");
 });
 
 test("paused and gone sources show their status, failing or not", () => {
 	for (const status of ["paused", "gone"] as const) {
 		expect(
 			sourceState(
-				{ status, error_since: null, rules: null, turned_off: false },
+				{
+					status,
+					error_since: null,
+					rules: null,
+					turned_off: false,
+					login_refused: false,
+				},
 				now,
 			),
 		).toBe(status);
@@ -42,6 +58,7 @@ test("paused and gone sources show their status, failing or not", () => {
 					error_since: ago(WARNING_AFTER),
 					rules: null,
 					turned_off: false,
+					login_refused: false,
 				},
 				now,
 			),
@@ -67,7 +84,13 @@ test("a page that changed says so, unless the source says more", () => {
 		changed: string | null,
 	) =>
 		sourceState(
-			{ status, error_since, rules: rules(changed), turned_off: false },
+			{
+				status,
+				error_since,
+				rules: rules(changed),
+				turned_off: false,
+				login_refused: false,
+			},
 			now,
 		);
 	expect(state("active", null, null)).toBeNull();
@@ -82,6 +105,7 @@ test("a page that changed says so, unless the source says more", () => {
 				error_since: null,
 				rules: rules(ago(9), ago(5)),
 				turned_off: false,
+				login_refused: false,
 			},
 			now,
 		),
@@ -93,6 +117,7 @@ test("a page that changed says so, unless the source says more", () => {
 				error_since: ago(WARNING_AFTER),
 				rules: rules(null, ago(5)),
 				turned_off: false,
+				login_refused: false,
 			},
 			now,
 		),
@@ -186,6 +211,7 @@ test("a source of a site turned off says so first, and brings nothing", () => {
 					error_since: ago(WARNING_AFTER),
 					rules: null,
 					turned_off: true,
+					login_refused: false,
 				},
 				now,
 			),

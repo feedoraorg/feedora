@@ -23,7 +23,8 @@ export type SourceNoticeProps = {
 	onOpen?: (mode: DetailsMode) => void;
 };
 
-/** Above a failing source's articles, its last error and Retry now; above
+/** Above a failing source's articles, its last error and Retry now, or Edit
+    URL when its mail server refuses its password; above
     a signed-out one's, Sign in on its page; above
     those of a page that changed, Analyze again and Edit URL; above a gone
     one's, Edit URL and Delete. A failing source and one of a site turned off
@@ -38,6 +39,21 @@ export function SourceNotice({ source, onOpen }: SourceNoticeProps) {
 	useSources({ isWatched: state !== null });
 	const retry = useFetchNow(source);
 
+	if (state === "failing" && source.login_refused) {
+		return (
+			<section aria-label={t("sourceNotice.label")} className={look}>
+				<AlertIcon />
+				<div className={styles.text}>
+					<p className={styles.title}>{t("error.mail_login_refused")}</p>
+				</div>
+				{onOpen && (
+					<Button onPress={() => onOpen("editUrl")}>
+						{t("sourceDetails.editUrl")}
+					</Button>
+				)}
+			</section>
+		);
+	}
 	if (state === "failing") {
 		const days = failingDays(source, Date.now());
 		return (

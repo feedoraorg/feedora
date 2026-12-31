@@ -28,6 +28,7 @@ const SOURCE: Source = {
 	auto_summaries: false,
 	text_choice: true,
 	turned_off: false,
+	login_refused: false,
 };
 
 test("Summarize new articles automatically is off in Source details, and saves at once", async ({

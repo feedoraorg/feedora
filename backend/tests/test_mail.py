@@ -21,6 +21,7 @@ from feedora.sources import mail
 from feedora.sources.imap import Message
 from feedora.sources.kinds import MailLoginRefused, MailNoFolder, SourceUnreachable
 from feedora.sources.mail import Mail, clean_html, message_entry
+from feedora.sources.routes import load_sources
 from tests.test_fetching import INTERVAL, NOW, Site, add_source, items, source, world
 from tests.test_imap import FOLDER, HOST, URL, Server, raw
 from tests.test_sources_api import Site as Web
@@ -460,6 +461,27 @@ def test_a_folder_is_read_with_its_stored_password(monkeypatch, world):
     world.run(Site({}))
 
     assert items(world.db) == ["mid:issue-3@news.example.com"]
+
+
+def test_a_source_says_when_its_mail_server_refuses_its_password(monkeypatch, world):
+    public(monkeypatch)
+    server = Server(password="revoked")
+    monkeypatch.setattr(mail.MAIL, "_connect", server)
+    source_id = add_folder(world.db)
+    world.state.secrets = SECRETS
+
+    def refused() -> bool:
+        [shown] = load_sources(world.db, 1, source_id)
+        return shown.login_refused
+
+    assert not refused()
+    world.run(Site({}))
+    assert refused()
+
+    server.password = "app-pass"
+    world.db.execute("UPDATE sources SET next_fetch_at = ?", (db_time(NOW),))
+    world.run(Site({}))
+    assert not refused()
 
 
 def test_after_a_changed_secret_the_folder_asks_for_its_address(monkeypatch, world):

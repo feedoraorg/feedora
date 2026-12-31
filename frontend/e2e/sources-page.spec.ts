@@ -30,6 +30,7 @@ function source(id: number, fields: Partial<Source> = {}): Source {
 		in_stream: true,
 		auto_summaries: false,
 		turned_off: false,
+		login_refused: false,
 		...fields,
 	};
 }

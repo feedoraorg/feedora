@@ -48,6 +48,9 @@ PER_FETCH = 50
 MAX_MISSED = 50
 # A message larger than this, in bytes, is skipped.
 MAX_MESSAGE = 5 * 1024 * 1024
+# The messages of one fetch after the first hold this much together, in bytes:
+# they are in memory at once. The rest come at the next.
+MAX_FETCH = 25 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -226,8 +229,13 @@ def read_folder(
         else:
             last, again = 0, []
             new = _search(client, "1:*")[-first:]
-        messages, failed = [], []
         sizes = _sizes(client, [*again, *new])
+        put_off: list[int] = []
+        if after is not None and after[0] == validity:
+            new, room = _within(new, sizes, MAX_FETCH)
+            now, _ = _within(again, sizes, room)
+            again, put_off = now, again[len(now) :]
+        messages, failed = [], []
         for uid in [*again, *new]:
             if sizes.get(uid, 0) > MAX_MESSAGE:
                 continue
@@ -246,11 +254,26 @@ def read_folder(
             validity=validity,
             last_uid=max([last, *new]),
             messages=tuple(messages),
-            missed=tuple(failed[-MAX_MISSED:]),
+            missed=tuple([*put_off, *failed][-MAX_MISSED:]),
         )
     finally:
         with contextlib.suppress(imaplib.IMAP4.error, OSError):
             client.logout()
+
+
+def _within(
+    uids: Sequence[int], sizes: dict[int, int], room: int
+) -> tuple[list[int], int]:
+    """The first of `uids` that fit in `room` bytes together, those skipped for
+    their own size taking none, and the room they leave."""
+    for n, uid in enumerate(uids):
+        size = sizes.get(uid, 0)
+        if size > MAX_MESSAGE:
+            continue
+        if size > room:
+            return list(uids[:n]), 0
+        room -= size
+    return list(uids), room
 
 
 def _mailbox(folder: str) -> str:

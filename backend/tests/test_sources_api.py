@@ -665,6 +665,7 @@ def test_add_stores_the_source_with_what_its_feed_gave(run, call):
         "in_stream": True,
         "auto_summaries": False,
         "turned_off": False,
+        "login_refused": False,
     }
     [(kind, url, title, next_fetch_at)] = stored
     assert (kind, url, title) == ("rss", FEED_URL, "Le Journal d'exemple")

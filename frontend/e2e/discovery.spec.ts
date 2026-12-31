@@ -42,6 +42,7 @@ const WEB: Source = {
 	in_stream: true,
 	auto_summaries: false,
 	turned_off: false,
+	login_refused: false,
 };
 
 function proposal(fields: Partial<Proposal>): Proposal {
@@ -147,6 +148,7 @@ async function serve(
 			in_stream: true,
 			auto_summaries: false,
 			turned_off: false,
+			login_refused: false,
 		},
 	],
 	status: Partial<Status> = {},
