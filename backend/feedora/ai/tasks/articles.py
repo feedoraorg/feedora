@@ -24,6 +24,7 @@ from feedora.ai.tasks.base import (
     source_name,
     whole_prompt,
 )
+from feedora.items.markdown import without_targets
 
 NO_SUMMARY = prompts.part("chat", "no_summary")
 
@@ -78,7 +79,9 @@ class _Summary(DetailedTask):
         return fitted(
             self,
             max_input_tokens,
-            article,
+            # Told to write no link, it has no use for their addresses, which can
+            # be private, such as an unsubscribe link (architecture §11.2).
+            without_targets(article),
             output=self.output_room(detail),
             language=language.described(),
             detail=prompts.part(self.name, detail),

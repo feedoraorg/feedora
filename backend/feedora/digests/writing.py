@@ -47,6 +47,7 @@ from feedora.core.problems import Problem
 from feedora.core.sse import NOT_SAVED, event
 from feedora.digests.jobs import Draft
 from feedora.digests.themes import NO_THEMES, Grouping
+from feedora.items.markdown import without_targets
 
 DIGEST_CALLS = 2
 """The most calls of one digest out at once."""
@@ -194,8 +195,11 @@ def plan(
         parts.append((len(said), len(told)))
         ordered += said + told
         themes += [None if number == len(groups) else number] * len(group)
+    # Told to give no link, the model has no use for their addresses, which can
+    # be private (architecture §11.2).
     numbered = [
-        Numbered(n, story, story.text or "") for n, story in enumerate(ordered, 1)
+        Numbered(n, story, without_targets(story.text or ""))
+        for n, story in enumerate(ordered, 1)
     ]
 
     size = DIGEST_SECTIONS.batch_size(options["max_input_tokens"], detail)

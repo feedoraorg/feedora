@@ -351,6 +351,16 @@ LINK_TARGET = r"\]\((?:<(?:(?!\]\()[^>])*>|(?:(?!\]\()[^)\s])*)\)"
 _LINK_TARGET = re.compile(rf"(?<!\\){LINK_TARGET}")
 
 
+# The same with an address in it: one with a scheme, or from the page's root.
+# `calls[0](event)` in a code sample is no link.
+_ADDRESS = re.compile(rf"(?<!\\)(?=\]\(<?(?:[A-Za-z][A-Za-z0-9+.-]*:|/)){LINK_TARGET}")
+
+
+def without_targets(markdown: str) -> str:
+    """The Markdown with its links and images as their `[text]` alone."""
+    return _ADDRESS.sub("]", markdown)
+
+
 def plain_text(markdown: str) -> str:
     """The text that search indexes: the Markdown without link and image targets.
     The search tokenizer already ignores Markdown's marks."""

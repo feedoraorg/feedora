@@ -19,7 +19,7 @@ from feedora.core.jobs import Pass
 from feedora.filters.hidden import restore_items
 from feedora.items import extraction, markdown, texts
 from feedora.items.extraction import ExtractLoop
-from feedora.items.markdown import plain_text
+from feedora.items.markdown import plain_text, without_targets
 from feedora.items.media import Media
 from feedora.items.storage import Entry, decompress, store_entry
 from feedora.items.texts import without_title
@@ -1070,6 +1070,18 @@ def test_plain_text_leaves_out_link_and_image_targets():
     markdown = "# Title\n\n![A chart](https://e.com/c.png) and [a link](/x)."
 
     assert plain_text(markdown) == "# Title\n\n![A chart]  and [a link] ."
+
+
+def test_without_targets_keeps_the_text_of_links_and_images():
+    markdown = (
+        "[![A chart](https://img.example.com/c?to=me)](<https://example.com/a_(b)>)"
+        " and [out](mailto:x@example.com), [here](/page)."
+        " `calls[0](event)`, \\[x\\](https://example.com)"
+    )
+    assert without_targets(markdown) == (
+        "[![A chart]] and [out], [here]."
+        " `calls[0](event)`, \\[x\\](https://example.com)"
+    )
 
 
 def test_plain_text_handles_targets_with_parentheses_and_escaped_brackets():
