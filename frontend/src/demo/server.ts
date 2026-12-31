@@ -17,7 +17,7 @@ import type {
 	Status,
 	View,
 } from "../lib/apiTypes";
-import { type Answers, answer, answerKey } from "./answers";
+import { type Answers, answer } from "./answers";
 import {
 	itemPage,
 	type Lists,
