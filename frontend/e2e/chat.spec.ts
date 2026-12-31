@@ -361,6 +361,16 @@ for (const [width, height, keyboards] of [
 			await expectUsable(height - keyboard);
 			await expect.poll(edge).toBe(away);
 		}
+		// As in Safari, whose own scroll comes first and short of the end.
+		await list.evaluate((element) => {
+			element.style.flex = "none";
+			element.style.height = `${element.clientHeight + 100}px`;
+			element.scrollTop -= 90;
+			element.dispatchEvent(new Event("scroll"));
+		});
+		await expect.poll(edge).toBe(away);
+		await list.evaluate((element) => element.removeAttribute("style"));
+		await expect.poll(edge).toBe(away);
 		// A question box that grows takes its room the same way.
 		await box.fill("Une\nquestion\nsur\nplusieurs\nlignes\ndu\ntexte");
 		await expect.poll(edge).toBe(away);

@@ -15,6 +15,8 @@ export function focusInvalid(form: HTMLFormElement) {
 			field?.parentElement
 				?.querySelector("[slot='errorMessage']")
 				?.scrollIntoView({ block: "nearest" });
+			// Safari leaves a field partly in view where it is on a focus.
+			field?.scrollIntoView({ block: "nearest" });
 		}),
 	);
 }

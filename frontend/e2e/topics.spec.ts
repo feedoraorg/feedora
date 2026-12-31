@@ -320,6 +320,23 @@ test("in a dialog taller than the screen, the focus stops above its buttons", as
 	expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(
 		cancel?.y ?? 0,
 	);
+
+	// Safari doesn't scroll to a field it takes for in view, behind the buttons.
+	const bottom = await keywords.evaluate((box) => {
+		(document.activeElement as HTMLElement).blur();
+		for (
+			let pane = box.parentElement;
+			pane && pane !== document.body;
+			pane = pane.parentElement
+		)
+			pane.scrollTop = 0;
+		const press = { key: "Tab", bubbles: true };
+		document.body.dispatchEvent(new KeyboardEvent("keydown", press));
+		box.focus({ preventScroll: true });
+		document.body.dispatchEvent(new KeyboardEvent("keyup", press));
+		return box.getBoundingClientRect().bottom;
+	});
+	expect(bottom).toBeLessThanOrEqual(cancel?.y ?? 0);
 });
 
 test("New topic closed by Escape keeps its work for the next open; Cancel drops it", async ({

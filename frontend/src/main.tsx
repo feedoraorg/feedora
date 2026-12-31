@@ -13,12 +13,14 @@ import { loadRememberedCjkFonts } from "./lib/cjkFonts";
 import { loadLanguage } from "./lib/language";
 import { UiProvider } from "./ui/Provider";
 import { Toasts } from "./ui/Toast";
+import { keepTabInView } from "./ui/tabInView";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root is missing from index.html");
 
 // Before the first render, so that cached CJK fonts apply to its paint.
 loadRememberedCjkFonts();
+keepTabInView();
 
 const app = createRoot(root);
 // In the interface language, once its catalog has loaded.
