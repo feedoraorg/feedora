@@ -334,15 +334,16 @@ class FetchLoop:
             )
 
     async def _fetch_in_turn(self, source: _Due, turn: asyncio.Semaphore) -> None:
-        """Fetches the source at its host's turn, unless an answer to another
-        source of that host has put it off meanwhile."""
+        """Fetches the source at its host's turn, unless meanwhile an answer to
+        another source of that host has put it off, or it was paused or
+        deleted."""
         async with turn:
             if self._db.execute(
-                "SELECT 1 FROM sources WHERE id = ? AND next_fetch_at > ?",
+                "SELECT 1 FROM sources WHERE id = ? AND status = 'active'"
+                " AND next_fetch_at <= ?",
                 (source.id, db_time(self._now())),
             ).fetchone():
-                return
-            await self._fetch(source)
+                await self._fetch(source)
 
     async def _fetch(self, source: _Due) -> None:
         """One source's fetch, whose failure is the source's own: it is recorded
