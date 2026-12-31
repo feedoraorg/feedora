@@ -84,6 +84,7 @@ const SOURCE: Source = {
 	in_stream: true,
 	auto_summaries: false,
 	turned_off: true,
+	login_refused: false,
 };
 
 async function serve(page: Page, fields: Partial<Status> = {}) {

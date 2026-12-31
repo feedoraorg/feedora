@@ -246,6 +246,26 @@ def test_a_read_takes_fifty_new_messages_and_leaves_the_rest_for_the_next():
     assert got.last_uid == 10 + PER_FETCH
 
 
+def test_a_read_takes_no_more_than_fits_and_leaves_the_rest_for_the_next():
+    server = Server({FOLDER: (7, {uid: raw(uid) for uid in range(1, 21)})})
+    server.sizes = dict.fromkeys(range(1, 21), 4 * 1024 * 1024)
+    # Skipped for its own size, it takes no room.
+    server.sizes[12] = MAX_MESSAGE + 1
+
+    got = read_folder(address_of(URL), IP, (7, 10), connect=server, missed=[3])
+
+    # Six of 4 MB fit in 25 MB. The one missed before waits for its turn.
+    assert [m.uid for m in got.messages] == [11, 13, 14, 15, 16, 17]
+    assert (got.last_uid, got.missed) == (17, (3,))
+
+    rest = read_folder(
+        address_of(URL), IP, (7, got.last_uid), connect=server, missed=got.missed
+    )
+
+    assert [m.uid for m in rest.messages] == [3, 18, 19, 20]
+    assert (rest.last_uid, rest.missed) == (20, ())
+
+
 def test_a_renumbered_folder_is_read_again_from_its_newest():
     server = Server({FOLDER: (8, {uid: raw(uid) for uid in range(1, 31)})})
 

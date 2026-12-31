@@ -54,7 +54,7 @@ from feedora.sources.kinds import (
     key_of,
     with_scheme,
 )
-from feedora.sources.mail import stored_address
+from feedora.sources.mail import LOGIN_REFUSED, stored_address
 from feedora.sources.registry import (
     BY_NAME,
     is_turned_off,
@@ -182,6 +182,9 @@ class Source(BaseModel):
     # Whether this version turned its site off: it keeps its articles but is
     # never fetched (architecture §7.7).
     turned_off: bool
+    # Whether its mail server refuses its password: nothing comes until it is
+    # given another, so its row says so within hours rather than days.
+    login_refused: bool
 
 
 class SourceChange(BaseModel):
@@ -748,6 +751,7 @@ def _source(row: dict[str, Any]) -> Source:
             "rules": row if row["model"] is not None else None,
             "text_choice": kind is not None and kind.text_choice,
             "turned_off": is_turned_off(row["kind"], row["url"]),
+            "login_refused": row["last_error"] == LOGIN_REFUSED,
         }
     )
 

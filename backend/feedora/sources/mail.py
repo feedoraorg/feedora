@@ -67,6 +67,8 @@ from feedora.sources.text import description_html
 
 # An image this size or less, in either dimension, is a tracking pixel.
 PIXEL = 2
+# A source's `last_error` once its server refuses its login.
+LOGIN_REFUSED = "The mail server refused the user name or password"
 log = logging.getLogger(__name__)
 _STATE = re.compile(r"imap:([0-9]+):([0-9]+)(?::([0-9]+(?:,[0-9]+)*))?")
 
@@ -302,9 +304,7 @@ class Mail:
                 read_folder, address, ips[0], after, FIRST, self._connect, missed
             )
         except LoginRefused as error:
-            raise MailLoginRefused(
-                "The mail server refused the user name or password"
-            ) from error
+            raise MailLoginRefused(LOGIN_REFUSED) from error
         except NoFolder as error:
             raise MailNoFolder(f"No folder {address.folder} in this mailbox") from error
         except ssl.SSLError as error:

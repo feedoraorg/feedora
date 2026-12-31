@@ -938,6 +938,7 @@ export type Source = {
 	in_stream: boolean;
 	auto_summaries: boolean;
 	turned_off: boolean;
+	login_refused: boolean;
 };
 
 export type SourceChange = {

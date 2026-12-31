@@ -13,6 +13,9 @@ const DAY = 24 * 60 * 60 * 1000;
 /** How long every fetch of a source must have failed before it shows a
     warning. */
 export const WARNING_AFTER = 3 * DAY;
+/** A refused password doesn't mend itself: long enough for a second refusal,
+    in case the first was the mail server's hiccup. */
+export const REFUSED_AFTER = DAY / 24;
 
 /** Whether the sidebar lists the source: Saved pages only while it holds an
     article (`last_new_at` is null while it holds none). */
@@ -49,13 +52,17 @@ export type SourceState =
     more. `signedOut`: read through the signed-in browser, its page asks to
     sign in again. `turnedOff`: this version turned its site off. */
 export function sourceState(
-	source: Pick<Source, "status" | "error_since" | "rules" | "turned_off">,
+	source: Pick<
+		Source,
+		"status" | "error_since" | "rules" | "turned_off" | "login_refused"
+	>,
 	now: number,
 ): SourceState | null {
 	if (source.turned_off) return "turnedOff";
 	if (source.status !== "active") return source.status;
 	const since = source.error_since && Date.parse(source.error_since);
-	if (since && now - since >= WARNING_AFTER) return "failing";
+	const after = source.login_refused ? REFUSED_AFTER : WARNING_AFTER;
+	if (since && now - since >= after) return "failing";
 	if (source.rules?.signed_out_since) return "signedOut";
 	return source.rules?.changed_since ? "changed" : null;
 }

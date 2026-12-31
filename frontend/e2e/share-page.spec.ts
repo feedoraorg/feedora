@@ -33,6 +33,7 @@ const SAVED_PAGES: Source = {
 	in_stream: true,
 	auto_summaries: false,
 	turned_off: false,
+	login_refused: false,
 };
 
 /** Serves the app signed in and saves as the backend does, or refuses with

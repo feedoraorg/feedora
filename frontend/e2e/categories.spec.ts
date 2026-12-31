@@ -28,6 +28,7 @@ function source(id: number, title: string, category_id: number | null): Source {
 		auto_summaries: false,
 		text_choice: true,
 		turned_off: false,
+		login_refused: false,
 	};
 }
 

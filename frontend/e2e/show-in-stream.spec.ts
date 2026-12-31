@@ -27,6 +27,7 @@ function source(id: number, title: string, in_stream: boolean): Source {
 		auto_summaries: false,
 		text_choice: true,
 		turned_off: false,
+		login_refused: false,
 	};
 }
 

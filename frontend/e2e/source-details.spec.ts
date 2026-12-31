@@ -35,6 +35,7 @@ function source(fields: Partial<Source> = {}): Source {
 		in_stream: true,
 		auto_summaries: false,
 		turned_off: false,
+		login_refused: false,
 		...fields,
 	};
 }
@@ -427,6 +428,30 @@ test("a source failing for 3 days says why, with Retry now", async ({
 		page.getByText("Checking Le Monde for new articles."),
 	).toBeVisible();
 	expect(requests).toEqual(["fetch"]);
+});
+
+test("a mail folder whose password is refused says so the same day, with Edit URL", async ({
+	page,
+}) => {
+	await serveSource(
+		page,
+		source({
+			kind: "mail",
+			url: "imaps://***@imap.example.com:993/News",
+			text_choice: false,
+			error_since: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+			last_error: "The mail server refused the user name or password",
+			login_refused: true,
+		}),
+	);
+	await page.goto("/source/2");
+
+	const notice = page.getByRole("region", { name: "Source problem" });
+	await expect(notice).toContainText(
+		"The mail server refused the user name or password.",
+	);
+	await notice.getByRole("button", { name: "Edit URL" }).click();
+	await expect(page.getByRole("textbox", { name: "Address" })).toBeVisible();
 });
 
 test("a gone source offers a new address, checked by a preview", async ({

@@ -33,6 +33,7 @@ const SOURCES: Source[] = [
 		in_stream: true,
 		auto_summaries: false,
 		turned_off: false,
+		login_refused: false,
 	},
 	{
 		id: 2,
@@ -55,6 +56,7 @@ const SOURCES: Source[] = [
 		in_stream: true,
 		auto_summaries: false,
 		turned_off: false,
+		login_refused: false,
 	},
 ];
 
