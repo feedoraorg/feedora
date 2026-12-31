@@ -1176,7 +1176,7 @@
 	"signIn.send": "Wyślij",
 	"signIn.copied": "Skopiowano w oknie",
 	"browser.title": "Zalogowana przeglądarka",
-	"browser.help": "Czyta strony, które pokazuje tylko pełna przeglądarka, a gdy zalogujesz się tu do witryny, także strony widoczne tylko dla konta. Przeglądarka przechowuje logowanie, a Feedora nigdy nie widzi hasła ani ciasteczek.",
+	"browser.help": "Czyta strony, które pokazuje tylko pełna przeglądarka, a gdy zalogujesz się tu do witryny, także strony widoczne tylko dla konta. Przeglądarka przechowuje logowanie, a Feedora nigdy nie zapisuje hasła ani ciasteczek.",
 	"browser.address": "Adres witryny",
 	"browser.signIn": "Zaloguj się",
 	"browser.open": "Trwa logowanie",

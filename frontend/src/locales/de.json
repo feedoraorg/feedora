@@ -1092,7 +1092,7 @@
 	"signIn.send": "Senden",
 	"signIn.copied": "Im Fenster kopiert",
 	"browser.title": "Angemeldeter Browser",
-	"browser.help": "Liest Seiten, die nur ein vollständiger Browser zeigt, und, sobald du dich hier bei einer Website anmeldest, Seiten, die nur ein Konto sieht. Der Browser behält die Anmeldung, und Feedora sieht nie das Passwort oder die Cookies.",
+	"browser.help": "Liest Seiten, die nur ein vollständiger Browser zeigt, und, sobald du dich hier bei einer Website anmeldest, Seiten, die nur ein Konto sieht. Der Browser behält die Anmeldung, und Feedora speichert nie das Passwort oder die Cookies.",
 	"browser.address": "Adresse der Website",
 	"browser.signIn": "Anmelden",
 	"browser.open": "Eine Anmeldung ist offen",

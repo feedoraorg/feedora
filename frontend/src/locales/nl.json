@@ -1092,7 +1092,7 @@
 	"signIn.send": "Versturen",
 	"signIn.copied": "Gekopieerd in het venster",
 	"browser.title": "Ingelogde browser",
-	"browser.help": "Leest pagina’s die alleen een volledige browser toont, en, zodra je hier op een site inlogt, pagina’s die alleen een account ziet. De browser bewaart de aanmelding, en Feedora ziet nooit het wachtwoord of de cookies.",
+	"browser.help": "Leest pagina’s die alleen een volledige browser toont, en, zodra je hier op een site inlogt, pagina’s die alleen een account ziet. De browser bewaart de aanmelding, en Feedora slaat nooit het wachtwoord of de cookies op.",
 	"browser.address": "Adres van de site",
 	"browser.signIn": "Inloggen",
 	"browser.open": "Er is een aanmelding open",

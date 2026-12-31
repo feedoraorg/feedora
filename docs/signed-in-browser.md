@@ -46,9 +46,9 @@ Sign in only for what an account alone can see: a public page needs no sign-in. 
 
 A site can ask you to prove that you are human. Open it in the same window, answer, then press **Done**.
 
-Your sign-ins stay in the browser's own volume, `browser_data`. Feedora never sees or stores a password or a cookie. When a site signs you out, its sources say "Signed out: sign in again".
+Your sign-ins stay in the browser's own volume, `browser_data`. What you type in its window passes through Feedora to the browser, and Feedora never stores it. It never reads or stores a cookie. When a site signs you out, its sources say "Signed out: sign in again".
 
-**Reset Feedora** signs the browser out of every site. If the browser isn't running then, delete its volume to remove its sign-ins.
+**Reset Feedora** signs the browser out of every site. A site can keep a sign-in outside its cookies. To be sure that nothing is left, or if the browser isn't running then, delete its volume.
 
 ## Add a page
 

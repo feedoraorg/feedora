@@ -1092,7 +1092,7 @@
 	"signIn.send": "Envoyer",
 	"signIn.copied": "Copié dans la fenêtre",
 	"browser.title": "Navigateur connecté",
-	"browser.help": "Lit les pages que seul un vrai navigateur affiche, et, une fois connecté à un site ici, celles qu’un compte seul voit. Le navigateur garde la connexion, et Feedora ne voit jamais son mot de passe ni ses cookies.",
+	"browser.help": "Lit les pages que seul un vrai navigateur affiche, et, une fois connecté à un site ici, celles qu’un compte seul voit. Le navigateur garde la connexion, et Feedora n’enregistre jamais son mot de passe ni ses cookies.",
 	"browser.address": "Adresse du site",
 	"browser.signIn": "Se connecter",
 	"browser.open": "Une connexion est ouverte",

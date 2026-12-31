@@ -1136,7 +1136,7 @@
 	"signIn.send": "Odeslat",
 	"signIn.copied": "Zkopírováno v okně",
 	"browser.title": "Přihlášený prohlížeč",
-	"browser.help": "Čte stránky, které zobrazí jen plnohodnotný prohlížeč, a když se tu na webu přihlásíte, i stránky, které vidí jen účet. Prohlížeč si přihlášení pamatuje a Feedora nikdy nevidí jeho heslo ani cookies.",
+	"browser.help": "Čte stránky, které zobrazí jen plnohodnotný prohlížeč, a když se tu na webu přihlásíte, i stránky, které vidí jen účet. Prohlížeč si přihlášení pamatuje a Feedora nikdy neukládá jeho heslo ani cookies.",
 	"browser.address": "Adresa webu",
 	"browser.signIn": "Přihlásit se",
 	"browser.open": "Přihlášení je otevřené",

@@ -1050,7 +1050,7 @@
 	"signIn.send": "Kirim",
 	"signIn.copied": "Tersalin di jendela",
 	"browser.title": "Browser masuk",
-	"browser.help": "Membaca halaman yang hanya ditampilkan browser lengkap, dan, setelah Anda masuk ke sebuah situs di sini, halaman yang hanya bisa dilihat akun. Browser menyimpan proses masuk, dan Feedora tidak pernah melihat kata sandi atau cookie-nya.",
+	"browser.help": "Membaca halaman yang hanya ditampilkan browser lengkap, dan, setelah Anda masuk ke sebuah situs di sini, halaman yang hanya bisa dilihat akun. Browser menyimpan proses masuk, dan Feedora tidak pernah menyimpan kata sandi atau cookie-nya.",
 	"browser.address": "Alamat situs",
 	"browser.signIn": "Masuk",
 	"browser.open": "Ada proses masuk yang terbuka",

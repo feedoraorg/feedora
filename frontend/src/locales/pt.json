@@ -1092,7 +1092,7 @@
 	"signIn.send": "Enviar",
 	"signIn.copied": "Copiado na janela",
 	"browser.title": "Navegador conectado",
-	"browser.help": "Lê páginas que só um navegador completo mostra, e, depois que você entra em um site aqui, páginas que só uma conta vê. O navegador mantém o login, e o Feedora nunca vê a senha nem os cookies.",
+	"browser.help": "Lê páginas que só um navegador completo mostra, e, depois que você entra em um site aqui, páginas que só uma conta vê. O navegador mantém o login, e o Feedora nunca armazena a senha nem os cookies.",
 	"browser.address": "Endereço do site",
 	"browser.signIn": "Entrar",
 	"browser.open": "Há um login aberto",

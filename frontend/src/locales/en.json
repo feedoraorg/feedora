@@ -1092,7 +1092,7 @@
 	"signIn.send": "Send",
 	"signIn.copied": "Copied in the window",
 	"browser.title": "Signed-in browser",
-	"browser.help": "Reads pages only a full browser shows, and, once you sign in to a site here, pages an account alone sees. The browser keeps the sign-in, and Feedora never sees its password or cookies.",
+	"browser.help": "Reads pages only a full browser shows, and, once you sign in to a site here, pages an account alone sees. The browser keeps the sign-in, and Feedora never stores its password or cookies.",
 	"browser.address": "Site address",
 	"browser.signIn": "Sign in",
 	"browser.open": "A sign-in is open",
