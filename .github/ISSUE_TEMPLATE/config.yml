@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/feedoraorg/feedora/security/advisories/new
     about: Privately, never in a public issue.
   - name: Read the documentation
-    url: https://github.com/feedoraorg/feedora/blob/main/docs/README.md
+    url: https://feedora.org/docs/
     about: Install, reverse proxy, backups, supported sites and their limits.

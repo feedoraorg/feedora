@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Issues are public. Leave out passwords, API keys and private feed addresses.
+      value: Issues are public. Leave out setup codes, passwords, API keys and private addresses, in screenshots too.
   - type: textarea
     id: what
     attributes:
@@ -34,5 +34,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: The lines of `docker logs feedora` from that moment. Read them before you paste them.
+      description: The lines of `docker logs feedora` from that moment. Read them before you paste them, and remove any setup code, password, API key or private address.
       render: text
