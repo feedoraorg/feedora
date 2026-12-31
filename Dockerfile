@@ -38,6 +38,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM python:3.13-slim-trixie
 LABEL org.opencontainers.image.source="https://github.com/feedoraorg/feedora" \
+      org.opencontainers.image.description="A personal, self-hosted news reader" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 # A fixed ID, so a bind-mounted /data can be given to it: chown 1000:1000. No
 # setuid or setgid file is left, so no process in the container can gain

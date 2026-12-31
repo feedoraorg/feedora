@@ -192,3 +192,5 @@ jobs:
             dev.feedora.chromium=${{ steps.chromium.outputs.debian }}
             dev.feedora.browser-files=${{ steps.chromium.outputs.files }}
             org.opencontainers.image.revision=${{ steps.chromium.outputs.revision }}
+          # As in image.yml: GitHub reads it here, not from the Dockerfile's label.
+          annotations: index:org.opencontainers.image.description=Feedora's signed-in browser

@@ -116,6 +116,10 @@ jobs:
           tags: ${{ steps.image.outputs.tags }}
           build-args: FEEDORA_VERSION=${{ steps.image.outputs.version }}
           labels: org.opencontainers.image.revision=${{ steps.image.outputs.revision }}
+          # GitHub reads the description of an image for several platforms from
+          # its index, not the Dockerfile's label. edge has one platform, so no
+          # index: an annotation for it would fail the build.
+          annotations: ${{ github.event_name != 'workflow_run' && 'index:org.opencontainers.image.description=A personal, self-hosted news reader' || '' }}
           cache-from: type=gha
           # Only main's cache can be read by every PR and tag. An outage of
           # GitHub's cache service fails only the upload, not the build.
