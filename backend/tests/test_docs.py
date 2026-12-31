@@ -3,6 +3,7 @@
 """The user documentation in docs/, which the website builds into its pages."""
 
 import re
+import textwrap
 import tomllib
 from pathlib import Path
 
@@ -10,11 +11,13 @@ import pytest
 
 from feedora.embeddings.model import parse_spec
 
-DOCS = Path(__file__).resolve().parents[2] / "docs"
+ROOT = Path(__file__).resolve().parents[2]
+DOCS = ROOT / "docs"
 PAGES = sorted(DOCS.glob("*.md"))
 FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---\n\n# ([^\n]+)\n", re.DOTALL)
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 
+YAML = re.compile(r"^ *```yaml\n(.*?)^ *```", re.DOTALL | re.MULTILINE)
 TOML = re.compile(r"^```toml\n(.*?)^```", re.DOTALL | re.MULTILINE)
 
 
@@ -60,3 +63,18 @@ def test_the_settings_of_other_embedding_models_are_whole():
     files = TOML.findall((DOCS / "embedding-model.md").read_text())
     names = [parse_spec(tomllib.loads(file), "docs").name for file in files]
     assert names == ["EmbeddingGemma 300M (int8)", "Qwen3 Embedding 0.6B (int8)"]
+
+
+def _first_yaml(page: Path) -> str:
+    match = YAML.search(page.read_text())
+    assert match, f"{page.name} shows a Compose file"
+    return textwrap.dedent(match[1])
+
+
+def test_the_compose_file_shown_is_the_repository_s():
+    compose = (ROOT / "compose.yaml").read_text()
+    assert _first_yaml(ROOT / "README.md") == compose
+    # The install guide leaves out the signed-in browser, which is commented out.
+    lines = [ln for ln in compose.splitlines() if not ln.lstrip().startswith("#")]
+    shown = _first_yaml(DOCS / "install.md").splitlines()
+    assert [ln for ln in shown if ln] == [ln for ln in lines if ln]

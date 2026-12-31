@@ -76,7 +76,7 @@ You need a 64-bit server (amd64 or arm64) with 2 cores, 2 GB of RAM and 2 GB of 
        container_name: feedora
        restart: unless-stopped
        ports:
-         - "127.0.0.1:7755:7755"
+         - "7755:7755"
        volumes:
          - data:/data
 
