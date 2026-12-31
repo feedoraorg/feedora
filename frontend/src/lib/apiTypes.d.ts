@@ -1045,7 +1045,7 @@ export type SuggestionExample = {
 };
 
 export type SupportedSiteRow = {
-	id: "feeds" | "web" | "youtube" | "hn" | "google_news" | "github" | "known_feeds" | "x" | "facebook" | "reddit" | "signed_in" | "mail";
+	id: "feeds" | "web" | "youtube" | "hn" | "google_news" | "github" | "known_feeds" | "other" | "signed_in" | "mail";
 	name: string;
 	group: "any" | "direct" | "best_effort" | "browser" | "mailbox";
 	kind: "rss" | "hn" | "youtube" | "x" | "facebook" | "mail" | "web";

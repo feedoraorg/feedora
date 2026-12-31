@@ -68,6 +68,8 @@ PROBES: tuple[Probe, ...] = (
         for site in SITES
         if site.probe is not None
     ),
+    Probe("X", "https://x.com/NASA", "x"),
+    Probe("Facebook", "https://www.facebook.com/NASA", "facebook"),
     # YouTube's first video, with captions for years.
     Probe(
         "YouTube transcripts",

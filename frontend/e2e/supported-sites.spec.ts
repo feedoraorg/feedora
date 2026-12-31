@@ -23,24 +23,15 @@ const SITES: SupportedSiteRow[] = [
 		kind: "youtube",
 		example: "youtube.com/@name",
 		docs: "supported-sites/#youtube",
-		turned_off: false,
-	},
-	{
-		id: "x",
-		name: "X",
-		group: "best_effort",
-		kind: "x",
-		example: "x.com/name",
-		docs: "supported-sites/#x",
 		turned_off: true,
 	},
 	{
-		id: "reddit",
-		name: "Reddit",
+		id: "other",
+		name: "Other sites",
 		group: "best_effort",
 		kind: "web",
-		example: "reddit.com/r/name",
-		docs: "supported-sites/#reddit",
+		example: "example.com/name",
+		docs: "supported-sites/#other-sites",
 		turned_off: false,
 	},
 	{
@@ -123,7 +114,9 @@ test("Supported sites opens over Add source, and Back keeps what was typed", asy
 		"Through the signed-in browser",
 		"Your mailbox",
 	]);
-	await expect(row(page, "X")).toContainText("Turned off in this version");
+	await expect(row(page, "YouTube")).toContainText(
+		"Turned off in this version",
+	);
 	await expect(row(page, "YouTube")).toContainText("youtube.com/@name");
 	await expect(
 		row(page, "YouTube").getByRole("link", { name: "Documentation: YouTube" }),
@@ -161,9 +154,9 @@ test("a site read by the signed-in browser leads to its setting once set up", as
 }) => {
 	await serve(page, { browser: "ready" });
 	await openFromAddSource(page);
-	await expect(row(page, "Reddit").getByRole("link")).toHaveAttribute(
+	await expect(row(page, "Other sites").getByRole("link")).toHaveAttribute(
 		"href",
-		"https://feedora.org/docs/supported-sites/#reddit",
+		"https://feedora.org/docs/supported-sites/#other-sites",
 	);
 	await row(page, "Sites that need a sign-in")
 		.getByRole("link", { name: "Signed-in browser" })
@@ -181,7 +174,7 @@ test("the notice of a source turned off opens the supported sites", async ({
 		.getByRole("region", { name: "Source problem" })
 		.getByRole("button", { name: "Supported sites" })
 		.click();
-	await expect(row(page, "X")).toBeVisible();
+	await expect(row(page, "YouTube")).toBeVisible();
 	await sites(page).getByRole("button", { name: "Close" }).click();
 	await expect(sites(page)).toBeHidden();
 });
