@@ -282,7 +282,7 @@ def test_an_email_gives_neither_the_mailboxs_address_nor_its_message_id(
         assert link.get("rel") == "alternate"
         assert link.get("href") == f"https://feedora.example.com/starred/item/{mail}"
         assert one(second, f"{A}category").get("term") == "Inbox"
-        ids = [entry.findtext(f"{A}id") for entry in (first, second)]
+        ids = [one(entry, f"{A}id").text or "" for entry in (first, second)]
         assert len(set(ids)) == 2
         assert all(i.startswith("tag:feedora.example.com,2026:email/") for i in ids)
 
