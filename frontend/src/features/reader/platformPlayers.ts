@@ -38,11 +38,6 @@ function vimeo(url: URL): Player | null {
 	);
 }
 
-function dailymotion(url: URL): Player | null {
-	const id = /^\/video\/(\w+)$/.exec(url.pathname)?.[1];
-	return id ? video(`https://www.dailymotion.com/embed/video/${id}`) : null;
-}
-
 function twitch(url: URL, parent: string): Player | null {
 	const id = /^\/videos\/(\d+)$/.exec(url.pathname)?.[1];
 	const channel = /^\/(\w+)$/.exec(url.pathname)?.[1];
@@ -109,13 +104,13 @@ function applePodcasts(url: URL): Player | null {
 }
 
 // PeerTube is left out: it can be any host, whose own page a crafted card
-// would frame inside the reader.
+// would frame inside the reader. Dailymotion too: since 2026 its player answers
+// 403 on every site it doesn't know.
 const HOSTS = new Map<string, Read>(
 	Object.entries({
 		"www.youtube.com": youtube,
 		"youtube.com": youtube,
 		"vimeo.com": vimeo,
-		"www.dailymotion.com": dailymotion,
 		"www.twitch.tv": twitch,
 		"clips.twitch.tv": twitchClip,
 		"streamable.com": streamable,
