@@ -158,7 +158,7 @@ test("the Sources page filters by name or address, and by problem or pause", asy
 	await expect(rows).toHaveText([/Le Monde/]);
 	await sources.getByRole("searchbox").fill("nothing like it");
 	await expect(rows).toHaveCount(0);
-	await expect(sources.getByText("No source matches.")).toBeVisible();
+	await expect(sources.getByRole("status")).toHaveText("No source matches.");
 });
 
 test("a source on the Sources page opens its details, at its own address", async ({

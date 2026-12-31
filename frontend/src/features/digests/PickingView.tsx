@@ -282,7 +282,7 @@ export function PickingView({
 					</Notice>
 				)}
 				{data && items.length === 0 && !hasNextPage ? (
-					<p className={styles.empty}>
+					<p role="status" className={styles.empty}>
 						{t(isSearching ? "search.none" : "list.noArticles")}
 					</p>
 				) : (
@@ -297,7 +297,11 @@ export function PickingView({
 									// A PUT each, rolled back on failure (useChangeState).
 									onChange={(picked) => tick(item.id, picked)}
 								>
-									<span className={styles.title} dir="auto">
+									<span
+										className={styles.title}
+										lang={item.lang ?? undefined}
+										dir="auto"
+									>
 										{item.title}
 									</span>
 									<span className={styles.meta}>

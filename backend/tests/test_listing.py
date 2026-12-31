@@ -82,6 +82,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
             "UPDATE items SET content_from = 'none', published_at = ? WHERE id = ?",
             ("2026-10-31T08:00:00Z", old),
         )
+        db.execute("UPDATE items SET lang = 'fr' WHERE id = ?", (shared,))
         set_state(db, shared, read_at=NOW, starred_at=NOW)
         return await get(app, asgi_get, headers, "view=stream")
 
@@ -103,6 +104,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
                 "label": "pdf",
                 "story_others": 0,
                 "picture": None,
+                "lang": None,
             },
             {
                 "id": 2,
@@ -121,6 +123,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
                 "label": None,
                 "story_others": 0,
                 "picture": None,
+                "lang": "fr",
             },
             {
                 "id": 1,
@@ -136,6 +139,7 @@ def test_the_stream_lists_every_article_newest_first_with_its_row(run, app, asgi
                 "label": "title_only",
                 "story_others": 0,
                 "picture": None,
+                "lang": None,
             },
         ],
         "next_cursor": None,

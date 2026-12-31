@@ -51,6 +51,7 @@ export const ItemRow = memo(function ItemRow({
 	const more = item.sources.length - 1 + item.story_others;
 	const row = useRef<HTMLLIElement>(null);
 	useSwipe(row, onSwipe && ((action) => onSwipe(item.id, action)));
+	const lang = item.lang ?? undefined;
 	const picture = showsPicture ? item.picture : null;
 	const cjk = useCjkFont(
 		"snippet" in item
@@ -93,11 +94,11 @@ export const ItemRow = memo(function ItemRow({
 						className={styles.dot}
 					/>
 				)}
-				<span className={styles.title} dir="auto">
+				<span className={styles.title} lang={lang} dir="auto">
 					{item.title}
 				</span>
 				{"snippet" in item && item.snippet.length > 0 && (
-					<span className={styles.snippet} dir="auto">
+					<span className={styles.snippet} lang={lang} dir="auto">
 						{snippetNodes(item.snippet)}
 					</span>
 				)}

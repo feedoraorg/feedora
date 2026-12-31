@@ -153,7 +153,11 @@ export function HighlightsPane({
 								goToHighlight(row.item_id, row.id);
 							}}
 						>
-							<span className={styles.rowQuote} dir="auto">
+							<span
+								className={styles.rowQuote}
+								lang={row.lang ?? undefined}
+								dir="auto"
+							>
 								{row.quote}
 							</span>
 							{row.note && (
@@ -162,7 +166,11 @@ export function HighlightsPane({
 								</span>
 							)}
 							<span className={styles.rowMeta}>
-								<span className={styles.rowTitle} dir="auto">
+								<span
+									className={styles.rowTitle}
+									lang={row.lang ?? undefined}
+									dir="auto"
+								>
 									{row.title}
 								</span>
 								{row.source && <span dir="auto">{row.source}</span>}

@@ -55,6 +55,7 @@ function row(id: number, fields: Partial<SearchRow> = {}): SearchRow {
 
 const ROWS = [
 	row(1, {
+		lang: "fr",
 		title: "Le noyau Linux 6.18 améliore la gestion de l'énergie",
 		snippet: [
 			{ text: "…", match: false },
@@ -146,6 +147,16 @@ test("results show their snippet with the matches marked", async ({ page }) => {
 	await expect(page).toHaveTitle("“linux” · Feedora");
 
 	await expectAccessibleInBothSchemes(page);
+});
+
+test("a result's title and passage say their language", async ({ page }) => {
+	await serveSearch(page);
+	await page.goto("/search?q=linux");
+	const french = results(page).getByRole("link").first();
+	const unknown = results(page).getByRole("link").last();
+	await expect(french.getByText(/^Le noyau/)).toHaveAttribute("lang", "fr");
+	await expect(french.locator("[lang]")).toHaveCount(2);
+	await expect(unknown.locator("[lang]")).toHaveCount(0);
 });
 
 test("the filters and Newest narrow and order the results", async ({

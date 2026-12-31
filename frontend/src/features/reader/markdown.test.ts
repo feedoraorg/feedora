@@ -147,6 +147,23 @@ test("an image opens full size, unless it is a link", () => {
 	).toContain("<button");
 });
 
+test("a link that shows no text has a name, or is left out", () => {
+	const linked =
+		"[![](https://cdn.example.com/map.png)](https://example.com/large)";
+	expect(render(linked)).toContain(
+		'<a href="https://example.com/large" target="_blank" rel="noopener noreferrer" aria-label="example.com"><img ',
+	);
+	expect(render(linked.replace("large", 'large "The map"'))).toContain(
+		'title="The map"',
+	);
+	expect(render(linked.replace("[!", "[See !"))).not.toContain("aria-label");
+	// An AI answer shows no image: nothing is left to follow.
+	expect(
+		renderMarkdown(linked, ARTICLE, LABELS, { hasImages: false }),
+	).not.toContain("<a ");
+	expect(render("[](https://example.com/large)")).not.toContain("<a ");
+});
+
 test("an image takes its declared size and is upgraded to https", () => {
 	expect(
 		render("![A](http://cdn.example.com/a.png?v=2#feedora-size=640x480)"),

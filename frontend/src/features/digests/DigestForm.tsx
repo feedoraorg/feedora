@@ -74,6 +74,7 @@ export function DigestForm({
 	// Back to Write digest once the button that had the focus is gone.
 	const actions = useRef<HTMLDivElement>(null);
 	const estimateId = useId();
+	const bigId = useId();
 	const [refocus, setRefocus] = useState(false);
 	useEffect(() => {
 		if (!refocus || isStreaming) return;
@@ -160,10 +161,17 @@ export function DigestForm({
 			</p>
 			{asking ? (
 				<>
-					<p>{t("digests.big", { size: sizeLabel(asking, locale) })}</p>
+					<p id={bigId}>
+						{t("digests.big", { size: sizeLabel(asking, locale) })}
+					</p>
 					<DialogActions>
 						<Button onPress={cancel}>{t("digests.cancel")}</Button>
-						<Button variant="primary" autoFocus onPress={() => write(true)}>
+						<Button
+							variant="primary"
+							autoFocus
+							onPress={() => write(true)}
+							aria-describedby={bigId}
+						>
 							{t("digests.writeAnyway")}
 						</Button>
 					</DialogActions>

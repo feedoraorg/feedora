@@ -118,10 +118,15 @@ test("a wrong setup code is shown", async ({ page }) => {
 	await page.getByLabel("Username").fill("Reader");
 	await page.getByLabel("Password").fill("feedora at home");
 	await page.getByRole("button", { name: "Create the account" }).click();
-	await expect(page.getByRole("alert")).toHaveText(
-		"This setup code is wrong. The current one is in Feedora's log.",
+	// On its field, which takes the focus.
+	const code = page.getByLabel("Setup code");
+	await expect(code).toBeFocused();
+	await expect(code).toHaveAccessibleDescription(
+		/This setup code is wrong\. The current one is in Feedora's log\./,
 	);
 	await expect(page).toHaveURL("/setup");
+	await code.fill("other");
+	await expect(code).not.toHaveAttribute("aria-invalid", "true");
 });
 
 test("signing in returns to the page that needed it", async ({ page }) => {

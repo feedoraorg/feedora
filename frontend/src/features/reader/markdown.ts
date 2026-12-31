@@ -355,6 +355,13 @@ export function renderMarkdown(
 						openLink(url.href, openLabel),
 					);
 				}
+				// Nothing to read: an image without alt text is named by where it
+				// leads, and a link that shows nothing is left out.
+				if (!text.trim() && !title) {
+					if (!content.includes("<img ")) return content;
+					const name = hostName(url) || url.pathname;
+					return `<a ${attrs} aria-label="${escapeHtml(name)}">${content}</a>`;
+				}
 				return `<a ${attrs}>${content}</a>`;
 			},
 

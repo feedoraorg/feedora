@@ -113,6 +113,8 @@ class HighlightRow(Highlight):
     title: str
     # The article's first source's name.
     source: str | None
+    # The language the article declares, such as "fr", when known.
+    lang: str | None = None
 
 
 class HighlightPage(BaseModel):
@@ -342,7 +344,7 @@ def _newest(
     """The user's highlights after the cursor, newest first. A search reads on
     until a page matches: a person's highlights are thousands, not millions."""
     rows = db.execute(
-        f"SELECT {_COLUMNS}, i.title, coalesce(s.custom_title, s.title)"
+        f"SELECT {_COLUMNS}, i.title, i.lang, coalesce(s.custom_title, s.title)"
         " FROM highlights h JOIN items i ON i.id = h.item_id"
         f" LEFT JOIN sources s ON s.id = {FIRST_SOURCE_SQL}"
         " WHERE h.user_id = ?"
@@ -350,9 +352,12 @@ def _newest(
         + " ORDER BY h.created_at DESC, h.id DESC",
         (user_id, *after) if after else (user_id,),
     )
-    for *highlight, title, source in rows:
+    for *highlight, title, lang, source in rows:
         yield HighlightRow(
-            **_highlight(tuple(highlight)).model_dump(), title=title, source=source
+            **_highlight(tuple(highlight)).model_dump(),
+            title=title,
+            source=source,
+            lang=lang,
         )
 
 
