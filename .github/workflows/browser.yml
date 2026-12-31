@@ -185,6 +185,8 @@ jobs:
           context: browser
           platforms: linux/amd64,linux/arm64
           push: true
+          # As in image.yml: no "unknown/unknown" platform on the package's page.
+          provenance: false
           tags: ${{ steps.channel.outputs.tags }}
           labels: |
             dev.feedora.chromium=${{ steps.chromium.outputs.debian }}
