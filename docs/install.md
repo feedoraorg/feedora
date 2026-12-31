@@ -11,7 +11,7 @@ Feedora runs as one Docker container.
 
 - **A server:** a small VPS or home server is enough, with 2 cores, 2 GB of RAM and 2 GB of free disk space. The optional [signed-in browser](signed-in-browser.md) needs more.
 - **A 64-bit system:** amd64 or arm64.
-- **Docker:** Docker Engine 20.10.10 or later, with Docker Compose. Prefer version 28 or later: with an older one, other machines on the same local network can reach a port meant only for this machine.
+- **Docker:** Docker Engine 20.10.10 or later, with Docker Compose.
 - **A browser:** Chrome or Edge 129, Firefox 133, Safari 18.4, or later.
 
 ## Start Feedora
@@ -25,13 +25,15 @@ Feedora runs as one Docker container.
        container_name: feedora
        restart: unless-stopped
        ports:
-         - "127.0.0.1:7755:7755"
+         - "7755:7755"
        volumes:
          - data:/data
 
    volumes:
      data:
    ```
+
+   Other machines can reach port 7755, so a reverse proxy can run anywhere on your network. On a server reachable from the internet, such as a VPS, [close the port](reverse-proxy.md#close-the-port-on-a-public-server) first.
 
 2. Start it:
 

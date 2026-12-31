@@ -15,7 +15,7 @@ Where does your proxy run?
 
 ### On the same machine, without Docker
 
-Forward to `127.0.0.1:7755`. There is nothing to change in Feedora.
+Forward to `127.0.0.1:7755`. There is nothing to change in Feedora, except on a server reachable from the internet: [close its port](#close-the-port-on-a-public-server).
 
 ### On the same machine, in Docker
 
@@ -40,16 +40,26 @@ If you use the [signed-in browser](signed-in-browser.md), don't add `feedora-bro
 
 ### On another machine
 
-1. In `compose.yaml`, replace the `ports` lines with these, then run `docker compose up -d`:
+Forward to port 7755 of the machine that runs Feedora. If the `ports` line of your `compose.yaml` starts with `127.0.0.1:`, as in version 1.0, remove that part and run `docker compose up -d`.
+
+Do this only on a network you trust: between the two machines, the connection is not encrypted.
+
+### Close the port on a public server
+
+Docker opens port 7755 to every machine that can reach this one, even if a firewall such as `ufw` blocks it. On a server reachable from the internet, such as a VPS, anyone could then open your sign-in page without going through your proxy.
+
+If your proxy or Tailscale runs on that same server, keep the port for it alone:
+
+1. In `compose.yaml`, replace the `ports` lines with these:
 
    ```yaml
        ports:
-         - "7755:7755"
+         - "127.0.0.1:7755:7755"
    ```
 
-2. In your proxy, forward to port 7755 of the machine that runs Feedora.
+2. Run `docker compose up -d`.
 
-Do this only on a network you trust: Docker opens the port even if the machine's firewall blocks it.
+Use Docker 28 or later for this: with an older version, other machines on the same local network can still reach the port. If your proxy runs in Docker, there are no `ports` lines, so the port is already closed.
 
 ### What Feedora needs from it
 
@@ -73,7 +83,7 @@ location / {
 
 ### Tailscale: private, without a domain
 
-[Tailscale](https://tailscale.com) connects your own devices in a private network. Feedora stays off the internet.
+[Tailscale](https://tailscale.com) connects your own devices in a private network. Feedora stays off the internet: on a VPS, [close its port](#close-the-port-on-a-public-server) first.
 
 1. Install Tailscale on the server and on your devices, with the same account.
 2. On the server, run this. The first time, it can ask you to turn on HTTPS:
@@ -123,18 +133,16 @@ location / {
 
 Over plain HTTP, anyone on your network can read your password. Do this only on a home network you trust, never on a VPS.
 
-1. In `compose.yaml`, add the `environment` lines to the `feedora` service, and replace its `ports` lines:
+1. In `compose.yaml`, add these lines to the `feedora` service:
 
    ```yaml
        environment:
          FEEDORA_ALLOW_HTTP: 1
-       ports:
-         - "7755:7755"
    ```
 
-2. If you set `FEEDORA_PUBLIC_URL`, remove it.
+2. If you set `FEEDORA_PUBLIC_URL`, remove it. If the `ports` line starts with `127.0.0.1:`, as in version 1.0, remove that part.
 3. Run `docker compose up -d`, then open `http://your-server:7755`.
 
 Copy, share, installing the app and the browser's own translation don't work over HTTP.
 
-If you go back to HTTPS later, undo these changes and change your password.
+If you go back to HTTPS later, remove `FEEDORA_ALLOW_HTTP` and change your password.
