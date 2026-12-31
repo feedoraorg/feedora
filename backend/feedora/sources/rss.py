@@ -133,6 +133,9 @@ class Rss:
         try:
             fetched = await _get(fetcher, url, as_browser=not named)
         except SourceRefused:
+            # A refused password isn't sent to the site's other addresses.
+            if "@" in urlsplit(url).netloc:
+                raise
             # A site may guard its pages, as Cloudflare's challenge does, and
             # still serve its feed to readers.
             if guessed := await self._guessed_feed(fetcher, url, skip=url):

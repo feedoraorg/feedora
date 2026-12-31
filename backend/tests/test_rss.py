@@ -1307,6 +1307,17 @@ def test_a_refused_reddit_page_asks_no_guessed_feed():
     assert set(site.asked) == {listing}
 
 
+def test_a_refused_password_is_not_sent_to_other_addresses():
+    url = "https://reader:secret@private.example.com/members/feed.xml"
+    site = Site({url: httpx2.Response(403)})
+
+    with pytest.raises(SourceRefused):
+        discover(site, url)
+
+    # Once by name and once as a browser.
+    assert site.asked == [url, url]
+
+
 def test_a_429_ends_the_guessing():
     """A site that asks for fewer requests would refuse the next guesses too."""
     page_url = "https://busy.example.com/news"

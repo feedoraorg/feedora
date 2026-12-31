@@ -238,6 +238,9 @@ def parse(fetched: Fetched, url: str, search: Query) -> Feed:
     if not isinstance(hits, list):
         raise NotAFeed("Hacker News search answered without hits")
     entries = tuple(e for hit in hits if isinstance(hit, dict) and (e := _entry(hit)))
+    if hits and not entries:
+        # Every search asks for stories alone: none readable is no empty list.
+        raise NotAFeed("Hacker News search answered stories that can't be read")
     return Feed(url=url, title=search.title, entries=entries, by_arrival=search.ranked)
 
 

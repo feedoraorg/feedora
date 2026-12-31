@@ -704,6 +704,31 @@ def test_requests_to_one_host_start_a_second_apart(monkeypatch):
     assert clock.now == 1003.0
 
 
+def test_arxiv_is_asked_one_request_at_a_time_three_seconds_apart(monkeypatch):
+    open_now, most = 0, 0
+
+    async def slow(request):
+        nonlocal open_now, most
+        open_now += 1
+        most = max(most, open_now)
+        await asyncio.sleep(0.01)
+        open_now -= 1
+        return httpx2.Response(200, text="<rss/>")
+
+    async def run():
+        fetcher, clock = polite(slow, monkeypatch)
+        try:
+            urls = [f"https://{host}arxiv.org/x" for host in ("rss.", "", "export.")]
+            await asyncio.gather(*(fetcher.fetch(url, Purpose.PAGE) for url in urls))
+            return clock
+        finally:
+            await fetcher.aclose()
+
+    # Its limit is over all its hosts.
+    assert asyncio.run(run()).waits == [3.0, 3.0]
+    assert most == 1
+
+
 def test_other_hosts_do_not_wait_for_each_other(monkeypatch):
     async def run():
         fetcher, clock = polite(ok, monkeypatch)
@@ -934,6 +959,26 @@ def test_only_a_retry_fetch_tries_again_and_never_after_a_client_error(
 
     # A 404 is no failure to retry; without `retry`, a 502 is returned at once.
     assert (fetched.status, len(statuses)) == (statuses[0], 1)
+
+
+@pytest.mark.parametrize(("asked", "tries"), [("60", 1), ("1", 2)])
+def test_a_retry_fetch_never_comes_before_the_time_its_site_asks(
+    monkeypatch, asked, tries
+):
+    monkeypatch.setattr(http, "RETRY_DELAY", 1.0)
+    monkeypatch.setattr(asyncio, "sleep", _no_sleep)
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx2.Response(503, headers={"Retry-After": asked})
+
+    assert fetch(handler, retry=True).status == 503
+    assert len(seen) == tries
+
+
+async def _no_sleep(seconds: float) -> None:
+    pass
 
 
 def test_a_fetch_in_bulk_is_never_retried():

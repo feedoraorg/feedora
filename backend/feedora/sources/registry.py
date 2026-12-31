@@ -86,7 +86,9 @@ def refuse_turned_off(url: str) -> None:
 def is_turned_off(kind_name: str, url: str) -> bool:
     """Whether this version turned off the site of a source of this kind."""
     kind = BY_NAME.get(kind_name)
-    return kind is not None and (not kind.enabled or _site_turned_off(url) is not None)
+    # A page read with rules may be on a site that has a kind of its own, such
+    # as a Facebook group.
+    return kind is not None and (not kind.enabled or turned_off_at(url) is not None)
 
 
 def turned_off_sources(db: sqlite3.Connection) -> str:

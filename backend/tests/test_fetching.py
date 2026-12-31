@@ -579,6 +579,43 @@ def test_retry_after_delays_the_next_fetch(world, status, retry_after, next_fetc
 # Errors
 
 
+def test_a_429_that_names_a_wait_holds_for_the_whole_host(world):
+    urls = [f"https://busy.example.com/{n}.xml" for n in range(6)]
+    ids = [add_source(world.db, url) for url in urls]
+    paused = add_source(world.db, "https://busy.example.com/p.xml", status="paused")
+    other = add_source(world.db, "https://calm.example.com/feed.xml")
+    busy = httpx2.Response(429, headers={"Retry-After": "7200"})
+    calm = httpx2.Response(200, headers=XML, content=POSTS)
+    site = Site(
+        {**{url: [busy] for url in urls}, "https://calm.example.com/feed.xml": [calm]}
+    )
+
+    world.run(site)
+
+    asked = [r.url.host for r in site.requests]
+    # Those under way when the answer came, and none after.
+    assert asked.count("busy.example.com") <= 2
+    assert asked.count("calm.example.com") == 1
+    until = later(timedelta(hours=2))
+    rows = [source(world.db, i) for i in ids]
+    assert {row["next_fetch_at"] for row in rows} == {until}
+    # Only the ones asked count a failure.
+    assert sum(row["error_count"] for row in rows) == asked.count("busy.example.com")
+    assert source(world.db, paused)["next_fetch_at"] == db_time(NOW)
+    assert source(world.db, other)["error_count"] == 0
+
+
+def test_a_429_without_a_wait_holds_for_its_source_alone(world):
+    urls = [f"https://busy.example.com/{n}.xml" for n in range(4)]
+    for url in urls:
+        add_source(world.db, url)
+    site = Site({url: [httpx2.Response(429)] for url in urls})
+
+    world.run(site)
+
+    assert len(site.requests) == 4
+
+
 def test_failures_back_off_exponentially_up_to_twelve_hours(world):
     source_id = add_source(world.db)
     site = Site({FEED_URL: [httpx2.Response(500)]})
