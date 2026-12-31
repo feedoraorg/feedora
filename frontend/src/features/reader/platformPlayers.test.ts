@@ -22,10 +22,6 @@ const VIDEOS = [
 		"https://player.vimeo.com/video/76979871?h=8f2a91c3d0",
 	],
 	[
-		"https://www.dailymotion.com/video/x8abc12",
-		"https://www.dailymotion.com/embed/video/x8abc12",
-	],
-	[
 		"https://www.twitch.tv/videos/1234567",
 		"https://player.twitch.tv/?video=v1234567&parent=feedora.example.com",
 	],
@@ -88,6 +84,8 @@ test.each([
 	"https://podcasts.apple.com/us/album/x/id1",
 	// PeerTube can be any host: its card stays a link.
 	"https://framatube.org/videos/watch/9c9de5e8-0a1e-484a-b099-e80766180a6d",
+	// Dailymotion's player refuses the sites it doesn't know.
+	"https://www.dailymotion.com/video/x8abc12",
 	// Names an object has of its own are no platform.
 	"https://constructor/x",
 	"https://__proto__/x",

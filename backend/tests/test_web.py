@@ -18,7 +18,7 @@ CSP = (
     "'sha256-gYiS/BvZvRcK27JIXTuwhZ3hs2+VJ1X+2gUlE+farlg='; "
     "img-src 'self' https: data:; media-src 'self' blob: https:; "
     "font-src 'self'; frame-src https://www.youtube-nocookie.com "
-    "https://player.vimeo.com https://www.dailymotion.com https://player.twitch.tv "
+    "https://player.vimeo.com https://player.twitch.tv "
     "https://clips.twitch.tv https://streamable.com https://open.spotify.com "
     "https://w.soundcloud.com https://embed.podcasts.apple.com; "
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
@@ -143,7 +143,6 @@ def test_frames_are_allowed_only_from_the_platforms_players(get):
     assert frames.split()[1:] == [
         "https://www.youtube-nocookie.com",
         "https://player.vimeo.com",
-        "https://www.dailymotion.com",
         "https://player.twitch.tv",
         "https://clips.twitch.tv",
         "https://streamable.com",

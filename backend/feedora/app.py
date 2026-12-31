@@ -118,7 +118,6 @@ STYLE_HASHES = (
 PLAYER_HOSTS = (
     "https://www.youtube-nocookie.com",
     "https://player.vimeo.com",
-    "https://www.dailymotion.com",
     "https://player.twitch.tv",
     "https://clips.twitch.tv",
     "https://streamable.com",
