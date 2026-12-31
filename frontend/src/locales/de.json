@@ -133,6 +133,7 @@
 	"list.markAll.none": "Keine ungelesenen Artikel zum Markieren.",
 	"list.markAll.failed": "Die Artikel konnten nicht als gelesen markiert werden.",
 	"list.markAll.unsure": "Die Artikel sind möglicherweise schon als gelesen markiert: Die Verbindung brach ab. Aktualisiere die Liste, um es zu sehen.",
+	"list.markAll.undo": "„Als gelesen markieren“ rückgängig machen",
 	"list.markAll.undoFailed": "Die Artikel konnten nicht wieder als ungelesen markiert werden.",
 	"list.swipe.read": "Als gelesen markiert",
 	"list.swipe.unread": "Als ungelesen markiert",

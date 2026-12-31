@@ -133,6 +133,7 @@
 	"list.markAll.none": "Não há artigos não lidos para marcar.",
 	"list.markAll.failed": "Não foi possível marcar os artigos como lidos.",
 	"list.markAll.unsure": "Os artigos podem já estar marcados como lidos: a conexão foi perdida. Atualize a lista para ver.",
+	"list.markAll.undo": "Desfazer marcar como lido",
 	"list.markAll.undoFailed": "Não foi possível marcar os artigos como não lidos de novo.",
 	"list.swipe.read": "Marcado como lido",
 	"list.swipe.unread": "Marcado como não lido",

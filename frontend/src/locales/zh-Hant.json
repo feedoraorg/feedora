@@ -126,6 +126,7 @@
 	"list.markAll.none": "沒有可標為已讀的未讀文章。",
 	"list.markAll.failed": "無法將文章標為已讀。",
 	"list.markAll.unsure": "文章可能已標為已讀：連線已中斷。請重新整理清單以查看。",
+	"list.markAll.undo": "復原標為已讀",
 	"list.markAll.undoFailed": "無法將文章重新標為未讀。",
 	"list.swipe.read": "已標為已讀",
 	"list.swipe.unread": "已標為未讀",

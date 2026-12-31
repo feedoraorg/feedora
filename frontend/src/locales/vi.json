@@ -126,6 +126,7 @@
 	"list.markAll.none": "Không có bài viết chưa đọc nào để đánh dấu.",
 	"list.markAll.failed": "Không đánh dấu các bài viết là đã đọc được.",
 	"list.markAll.unsure": "Các bài viết có thể đã được đánh dấu là đã đọc: kết nối bị mất. Làm mới danh sách để xem.",
+	"list.markAll.undo": "Hoàn tác đánh dấu đã đọc",
 	"list.markAll.undoFailed": "Không đánh dấu lại các bài viết là chưa đọc được.",
 	"list.swipe.read": "Đã đánh dấu đã đọc",
 	"list.swipe.unread": "Đã đánh dấu chưa đọc",

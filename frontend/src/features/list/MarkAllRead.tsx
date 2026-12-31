@@ -5,7 +5,7 @@ import {
 	useMutation,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
 import type { ListChoice, ListView } from "../../app/boot";
 import { pollStatus } from "../../app/queryClient";
 import { ApiError, api } from "../../lib/api";
@@ -40,21 +40,42 @@ type Loaded = {
 	refresh: () => void;
 };
 
+/** The last marking, which the ⋯ menu of its list undoes once the toast is
+    gone: until it is undone, the next one or a reload. */
+let last: { list: string; marking: MarkedRead } | null = null;
+const listeners = new Set<() => void>();
+
+function setLast(next: typeof last) {
+	last = next;
+	for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+	listeners.add(listener);
+	return () => listeners.delete(listener);
+}
+
 /** Mark all as read: after a confirmation with the count, every unread
     article of the view that arrived up to the shown list's load is marked
     read, with Undo in the toast. Articles that arrived since stay unread.
-    `ask` starts it, from the header's button or its ⋯ menu; `dialog` is the
-    confirmation, to render once. */
+    `ask` starts it, from the header's ⋯ menu; `dialog` is the confirmation,
+    to render once; `undoLast` undoes this list's last one, if any. */
 export function useMarkAllRead({
 	view,
 	choice,
 	name,
 	hasShortcut,
 	onRefresh,
-}: MarkAllReadProps): { ask: () => void; dialog: ReactNode } {
+}: MarkAllReadProps): {
+	ask: () => void;
+	dialog: ReactNode;
+	undoLast: (() => void) | null;
+} {
 	const queryClient = useQueryClient();
 	const count = markAllCount(view, useStatus().data);
 	const [isOpen, setOpen] = useState(false);
+	const list = JSON.stringify(view);
+	const undoable = useSyncExternalStore(subscribe, () => last);
 
 	const done = (ids: readonly number[], read: boolean) => {
 		patchItems(queryClient, ids, { read });
@@ -63,7 +84,10 @@ export function useMarkAllRead({
 	const undo = useMutation({
 		mutationFn: (marked: MarkedRead) =>
 			api("post", "/api/items/mark-unread", { body: marked }),
-		onSuccess: ({ ids }) => done(ids, false),
+		onSuccess: ({ ids }, marked) => {
+			done(ids, false);
+			if (last?.marking === marked) setLast(null);
+		},
 		onError: (error) => toastFailure(error, t("list.markAll.undoFailed")),
 	});
 	const markAll = useMutation({
@@ -81,6 +105,7 @@ export function useMarkAllRead({
 			done(ids, true);
 			// The count was out of date: others marked them read meanwhile.
 			if (ids.length === 0) return showToast(t("list.markAll.none"));
+			setLast({ list, marking });
 			showToast(plural("list.markAll.done", ids.length), {
 				onUndo: () => undo.mutate(marking),
 			});
@@ -125,6 +150,12 @@ export function useMarkAllRead({
 
 	return {
 		ask,
+		undoLast:
+			undoable?.list === list
+				? () =>
+						// Its rows may have left the list since.
+						undo.mutate(undoable.marking, { onSuccess: onRefresh })
+				: null,
 		dialog: (
 			<Dialog
 				title={t("list.markAll.title")}

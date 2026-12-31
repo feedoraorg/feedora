@@ -126,6 +126,7 @@
 	"list.markAll.none": "既読にする未読記事はありません。",
 	"list.markAll.failed": "記事を既読にできませんでした。",
 	"list.markAll.unsure": "記事はすでに既読になっている可能性があります。接続が切れました。一覧を更新して確認してください。",
+	"list.markAll.undo": "既読にしたのを元に戻す",
 	"list.markAll.undoFailed": "記事を未読に戻せませんでした。",
 	"list.swipe.read": "既読にしました",
 	"list.swipe.unread": "未読にしました",

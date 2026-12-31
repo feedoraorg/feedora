@@ -133,6 +133,7 @@
 	"list.markAll.none": "Geen ongelezen artikelen om te markeren.",
 	"list.markAll.failed": "De artikelen konden niet als gelezen worden gemarkeerd.",
 	"list.markAll.unsure": "De artikelen zijn misschien al als gelezen gemarkeerd: de verbinding viel weg. Vernieuw de lijst om het te zien.",
+	"list.markAll.undo": "Markeren als gelezen ongedaan maken",
 	"list.markAll.undoFailed": "De artikelen konden niet opnieuw als ongelezen worden gemarkeerd.",
 	"list.swipe.read": "Gemarkeerd als gelezen",
 	"list.swipe.unread": "Gemarkeerd als ongelezen",

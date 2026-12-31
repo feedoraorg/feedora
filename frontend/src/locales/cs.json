@@ -140,6 +140,7 @@
 	"list.markAll.none": "Žádné nepřečtené články k označení.",
 	"list.markAll.failed": "Články se nepodařilo označit jako přečtené.",
 	"list.markAll.unsure": "Články už mohou být označené jako přečtené: spojení se přerušilo. Obnovte seznam a uvidíte.",
+	"list.markAll.undo": "Vrátit označení jako přečtené",
 	"list.markAll.undoFailed": "Články se nepodařilo znovu označit jako nepřečtené.",
 	"list.swipe.read": "Označeno jako přečtené",
 	"list.swipe.unread": "Označeno jako nepřečtené",

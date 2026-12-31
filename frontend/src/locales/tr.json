@@ -133,6 +133,7 @@
 	"list.markAll.none": "Okundu olarak işaretlenecek okunmamış makale yok.",
 	"list.markAll.failed": "Makaleler okundu olarak işaretlenemedi.",
 	"list.markAll.unsure": "Makaleler okundu olarak işaretlenmiş olabilir: bağlantı koptu. Görmek için listeyi yenileyin.",
+	"list.markAll.undo": "Okundu işaretlemeyi geri al",
 	"list.markAll.undoFailed": "Makaleler yeniden okunmadı olarak işaretlenemedi.",
 	"list.swipe.read": "Okundu olarak işaretlendi",
 	"list.swipe.unread": "Okunmadı olarak işaretlendi",

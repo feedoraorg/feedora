@@ -133,6 +133,7 @@
 	"list.markAll.none": "No hay artículos sin leer que marcar.",
 	"list.markAll.failed": "No se pudieron marcar los artículos como leídos.",
 	"list.markAll.unsure": "Puede que los artículos estén marcados como leídos: se perdió la conexión. Actualiza la lista para verlo.",
+	"list.markAll.undo": "Deshacer marcar como leído",
 	"list.markAll.undoFailed": "No se pudieron volver a marcar los artículos como no leídos.",
 	"list.swipe.read": "Marcado como leído",
 	"list.swipe.unread": "Marcado como no leído",

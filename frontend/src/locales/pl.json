@@ -147,6 +147,7 @@
 	"list.markAll.none": "Brak nieprzeczytanych artykułów do oznaczenia.",
 	"list.markAll.failed": "Nie udało się oznaczyć artykułów jako przeczytanych.",
 	"list.markAll.unsure": "Artykuły mogą być już oznaczone jako przeczytane: połączenie zostało przerwane. Odśwież listę, aby sprawdzić.",
+	"list.markAll.undo": "Cofnij oznaczenie jako przeczytane",
 	"list.markAll.undoFailed": "Nie udało się ponownie oznaczyć artykułów jako nieprzeczytanych.",
 	"list.swipe.read": "Oznaczono jako przeczytane",
 	"list.swipe.unread": "Oznaczono jako nieprzeczytane",
