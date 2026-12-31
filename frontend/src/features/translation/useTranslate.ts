@@ -11,7 +11,7 @@ import type {
 } from "../../lib/apiTypes";
 import { useChatStream } from "../../lib/useChatStream";
 import { itemKey } from "../list/items";
-import { useStatus } from "../status/useStatus";
+import { useStatusData } from "../status/useStatus";
 import type { SummarySize } from "../summary/useSummarize";
 import type { DeviceStep } from "./device";
 import {
@@ -59,7 +59,7 @@ export function useTranslate(id: number, lang: string | null) {
 	const made = useRef<DeviceTranslation | null>(null);
 	const [isChosen] = useDeviceTranslation();
 	// The status counts topic suggestions only once a text model is set up.
-	const isOnDevice = useStatus().data?.topic_suggestions === null || isChosen;
+	const isOnDevice = useStatusData()?.topic_suggestions === null || isChosen;
 	const { start: startStream, clear, isStreaming } = stream;
 	// Leaving the article ends a translation on the device too.
 	useEffect(() => () => onDevice.current?.abort(), []);

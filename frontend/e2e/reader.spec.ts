@@ -224,6 +224,34 @@ test("the reader stays when a part of it can't load, which says so once opened",
 	await expect(article.getByText("Ce qui change")).toBeVisible();
 });
 
+test("the next article asks for nothing the app already has", async ({
+	page,
+}) => {
+	const asked: string[] = [];
+	page.on("request", (request) => {
+		const { pathname } = new URL(request.url());
+		if (pathname.startsWith("/api/")) asked.push(pathname);
+	});
+	await serveItems(page, [
+		item(1, { read: true }),
+		item(2, { read: true, title: "Une pause pour le vélo" }),
+	]);
+	await page.goto("/item/1");
+	await expect(reader(page).getByText("Ce qui change")).toBeVisible();
+	// The app asks for nothing more: a request under way would serve the next.
+	await page.waitForLoadState("networkidle");
+	asked.length = 0;
+
+	await page.keyboard.press("j");
+	await expect(
+		reader(page).getByRole("heading", { level: 2, name: /Une pause/ }),
+	).toBeVisible();
+	await page.waitForLoadState("networkidle");
+
+	expect(asked).toContain("/api/items/2");
+	expect(asked.filter((path) => !path.startsWith("/api/items/2"))).toEqual([]);
+});
+
 test("the reader shows the article", async ({ page }) => {
 	await serveItems(page, [item(1)]);
 	await page.goto("/item/1");

@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useLocale } from "react-aria-components";
 import type { ArticleSummary, DiscussionSummary } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";
+import { HELD } from "../../lib/heldQuery";
 import { sentences, t } from "../../lib/i18n";
 import { formatDay } from "../../lib/time";
 import { Button, PlainButton } from "../../ui/Button";
@@ -324,7 +325,7 @@ function Notes({
 }) {
 	const [isModelShown] = useModelShown();
 	// The level Regenerate writes at.
-	const detail = useSettings().data?.summary_detail;
+	const detail = useSettings(HELD).data?.summary_detail;
 	const { locale } = useLocale();
 	const regenerate = (label: string) => (
 		<PlainButton

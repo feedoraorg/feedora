@@ -6,14 +6,16 @@ import { useAppearanceOfOtherTabs } from "../../app/appearance";
 import { followSettingsReset, reloadPage } from "../../app/deviceReset";
 import { api } from "../../lib/api";
 import type { Settings } from "../../lib/apiTypes";
+import type { QueryChoice } from "../../lib/heldQuery";
 import { applyLanguage, automaticToSave } from "../../lib/language";
 import { setLocaleChoice } from "../../lib/locale";
 
 export const SETTINGS_KEY = ["settings"] as const;
 
 /** The signed-in user's settings with the instance's, every key filled. */
-export function useSettings() {
+export function useSettings(choice: QueryChoice = {}) {
 	return useQuery({
+		...choice,
 		queryKey: SETTINGS_KEY,
 		queryFn: ({ signal }) => api("get", "/api/settings", { signal }),
 	});

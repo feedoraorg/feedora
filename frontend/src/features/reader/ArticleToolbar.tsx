@@ -15,6 +15,7 @@ import { goBack, type ListRoute, navigate } from "../../app/router";
 import { viewName } from "../../app/title";
 import type { Item, StateChange } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";
+import { HELD } from "../../lib/heldQuery";
 import { t } from "../../lib/i18n";
 import { useMediaQuery } from "../../lib/media";
 import { useEscape, useShortcut } from "../../lib/shortcuts";
@@ -43,7 +44,7 @@ import { DeletePage } from "../pages/DeletePage";
 import { savedPageOf } from "../pages/saved";
 import { useSavedSearches } from "../search/savedSearches";
 import { useSources } from "../sources/useSources";
-import { useStatus } from "../status/useStatus";
+import { useStatusData } from "../status/useStatus";
 import { useTopics } from "../topics/topics";
 import { BackButton } from "./BackButton";
 import { BarMiddle, FocusButton, UnreadLeft } from "./BarMiddle";
@@ -158,14 +159,14 @@ function useNarrow(bar: RefObject<HTMLElement | null>): boolean {
 /** "12 left": the unread articles left in the view, in the bar's title
     area. It follows each change of state and the status poll. */
 function ViewLeft({ route }: { route: ListRoute }) {
-	const left = unreadLeft(route, useStatus().data);
+	const left = unreadLeft(route, useStatusData());
 	const view = viewName(
 		route,
-		useSources().data,
-		useSavedSearches().data,
-		useTopics().data,
+		useSources(HELD).data,
+		useSavedSearches(HELD).data,
+		useTopics(HELD).data,
 		undefined,
-		useCategories().data,
+		useCategories(HELD).data,
 	);
 	if (left === null || view === null) return null;
 	return <UnreadLeft left={left} view={view} />;
@@ -546,8 +547,8 @@ function EndButtons({
 	const changeState = useChangeState();
 	const pick = usePick();
 	const { change: changeText } = useTextChange();
-	const timeZone = useStatus().data?.time_zone ?? "UTC";
-	const savedPage = savedPageOf(item, useSources().data);
+	const timeZone = useStatusData()?.time_zone ?? "UTC";
+	const savedPage = savedPageOf(item, useSources(HELD).data);
 	const [isDeleting, setDeleting] = useState(false);
 	// An article whose address is its audio or video file has no page to read.
 	const changes = textChanges(

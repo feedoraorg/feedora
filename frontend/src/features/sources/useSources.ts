@@ -7,6 +7,7 @@ import {
 	useQuery,
 } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import type { QueryChoice } from "../../lib/heldQuery";
 import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
 import { STATUS_INTERVAL } from "../status/status";
@@ -20,9 +21,13 @@ const sourcesQuery = queryOptions({
 
 /** Every source, sorted by name. `isWatched`: fetched again with each
     status poll, while a source's state may change. */
-export function useSources({ isWatched = false } = {}) {
+export function useSources({
+	isWatched = false,
+	...choice
+}: QueryChoice & { isWatched?: boolean } = {}) {
 	return useQuery({
 		...sourcesQuery,
+		...choice,
 		refetchInterval: isWatched && STATUS_INTERVAL,
 	});
 }
