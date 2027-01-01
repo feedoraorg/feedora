@@ -40,7 +40,7 @@ If you use the [signed-in browser](signed-in-browser.md), don't add `feedora-bro
 
 ### On another machine
 
-Forward to port 7755 of the machine that runs Feedora. If the `ports` line of your `compose.yaml` starts with `127.0.0.1:`, as in version 1.0, remove that part and run `docker compose up -d`.
+Forward to port 7755 of the machine that runs Feedora. If the `ports` line of your `compose.yaml` starts with `127.0.0.1:`, as in version 1.0.0, remove that part and run `docker compose up -d`.
 
 Do this only on a network you trust: between the two machines, the connection is not encrypted.
 
@@ -140,7 +140,7 @@ Over plain HTTP, anyone on your network can read your password. Do this only on 
          FEEDORA_ALLOW_HTTP: 1
    ```
 
-2. If you set `FEEDORA_PUBLIC_URL`, remove it. If the `ports` line starts with `127.0.0.1:`, as in version 1.0, remove that part.
+2. If you set `FEEDORA_PUBLIC_URL`, remove it. If the `ports` line starts with `127.0.0.1:`, as in version 1.0.0, remove that part.
 3. Run `docker compose up -d`, then open `http://your-server:7755`.
 
 Copy, share, installing the app and the browser's own translation don't work over HTTP.
