@@ -11,7 +11,13 @@ import unicodedata
 from dataclasses import dataclass
 from functools import cache
 
-from feedora.items.search_index import UNSPACED, UNSPACED_TEXT, index_text
+from feedora.items.search_index import (
+    LEFT_OUT,
+    SIGNS,
+    UNSPACED,
+    UNSPACED_TEXT,
+    index_text,
+)
 
 
 @dataclass(frozen=True)
@@ -38,8 +44,9 @@ class Parsed:
 # excluded with a leading -.
 _PART = re.compile(r'(-?)(?:"([^"]*)"?|(\S+))')
 # A word: a character of a script without spaces, as in the index, else letters
-# and digits.
-_WORD = re.compile(rf"[{UNSPACED}]|[^\W_{UNSPACED}]+")
+# and digits, and the signs that go with them.
+_WORD = re.compile(rf"[{UNSPACED}]|(?:[^\W_{UNSPACED}]|[{SIGNS}])+")
+_LEFT_OUT = re.compile(LEFT_OUT)
 
 
 def parse(text: str) -> Parsed | None:
@@ -54,7 +61,7 @@ def parse(text: str) -> Parsed | None:
     text = unicodedata.normalize("NFC", text.replace("\0", " "))
     for minus, phrase, word in _PART.findall(text):
         part = word or phrase
-        words = tuple(_WORD.findall(fold(part)))
+        words = tuple(_WORD.findall(fold(_LEFT_OUT.sub("", part))))
         # A term without words would be an empty phrase, which matches nothing.
         if words:
             parts.append((minus == "-", not phrase, part, words))

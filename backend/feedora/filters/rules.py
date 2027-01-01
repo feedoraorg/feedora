@@ -24,6 +24,7 @@ import json
 import logging
 import re
 import sqlite3
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Annotated, Literal, Protocol, get_args
@@ -173,6 +174,7 @@ def term_pattern(term: str) -> Pattern:
     # A keyword is a whole word: `ai` doesn't match "said". Its edges that are
     # punctuation, as in `[hiring]`, or in a script without spaces need no word
     # boundary.
+    term = unicodedata.normalize("NFC", term)
     letter = rf"[^\W{UNSPACED}]"
     start = f"(?<!{letter})" if re.match(letter, term[0]) else ""
     end = f"(?!{letter})" if re.match(letter, term[-1]) else ""
@@ -204,6 +206,8 @@ class Filters:
     def _title_matches(
         self, rule_id: int, terms: list[str], patterns: tuple[Pattern, ...], title: str
     ) -> bool:
+        # An accent is stored as a mark of its own in some feeds' titles.
+        title = unicodedata.normalize("NFC", title)
         for term, pattern in zip(terms, patterns, strict=True):
             if (rule_id, term) in self.timed_out:
                 continue

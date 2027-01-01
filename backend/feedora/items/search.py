@@ -45,7 +45,7 @@ from feedora.items.listing import (
 )
 from feedora.items.markdown import plain_text
 from feedora.items.query import Parsed, Term, fold, parse
-from feedora.items.search_index import UNSPACED
+from feedora.items.search_index import JOINERS, SIGNS, UNSPACED, UNWRITTEN
 from feedora.items.storage import decompress
 
 router = APIRouter()
@@ -390,9 +390,13 @@ def readable(markdown: str) -> str:
 
 
 # A letter or a digit of a script with spaces between its words, and what may
-# stand between two words: something, between two such letters.
-_LETTER = rf"[^\W_{UNSPACED}]"
-_BETWEEN = rf"(?:(?<!{_LETTER})|(?!{_LETTER}))(?:[^\w{UNSPACED}]|_)*"
+# stand between two words: something, between two such letters. The marks on a
+# letter are part of its word.
+_MARKS = f"{SIGNS}{UNWRITTEN}"
+_LETTER = rf"(?:[^\W_{UNSPACED}]|[{_MARKS}])"
+_BETWEEN = rf"(?:(?<!{_LETTER})|(?!{_LETTER}))(?:[^\w{UNSPACED}{_MARKS}]|_)*"
+# A letter that can carry a mark the index leaves out: Hebrew to Sinhala.
+_MARKED = re.compile("([\u0590-\u0dff])")
 
 
 @cache
@@ -402,7 +406,10 @@ def _pattern(terms: tuple[Term, ...]) -> re.Pattern[str]:
     character of a script without spaces is a whole word wherever it is."""
     alternatives = []
     for term in terms:
-        body = rf"{_BETWEEN}".join(re.escape(word) for word in term.words)
+        body = rf"{_BETWEEN}".join(
+            _MARKED.sub(rf"\1[{UNWRITTEN}{JOINERS}]*", re.escape(word))
+            for word in term.words
+        )
         start = rf"(?<!{_LETTER})" if re.match(_LETTER, term.words[0]) else ""
         whole = not term.prefix and re.match(_LETTER, term.words[-1])
         end = rf"(?!{_LETTER})" if whole else ""

@@ -19,6 +19,7 @@ from feedora.items.search import (
     readable,
     snippet,
 )
+from feedora.items.search_index import VERSION
 from feedora.items.texts import update_search_index
 
 
@@ -416,6 +417,68 @@ def test_a_word_is_found_inside_a_sentence_without_spaces(
     run(scenario)
 
 
+def nfd(text: str) -> str:
+    return unicodedata.normalize("NFD", text)
+
+
+@pytest.mark.parametrize(
+    ("text", "found", "lost", "marked"),
+    [
+        # A letter and its mark stored apart, as in text copied from a Mac.
+        (nfd("東京が空"), ["東京が空", nfd("東京が空")], ["東京か空"], "東京が空"),
+        (nfd("한글 소식"), ["한글", nfd("한글")], ["한국"], "한글"),
+        # Vowel signs are part of a word, a dot below isn't.
+        ("तेल महंगा", ["तेल", '"तेल"'], ["ताल", '"ताल"', "तल"], "तेल"),
+        ("आज हिन्दी दिवस", ["हिन्दी", "हिन्"], ["हिन्दू", "दी"], "हिन्दी"),
+        ("यह सड़क बंद", ["सड़क", "सडक"], ["सुडक"], "सड़क"),
+        ("பழைய தமிழ் நூல்", ["தமிழ்"], ["தமழ"], "தமிழ்"),
+        ("क्\u200dष", ["क्\u200dष", "क्ष"], ["कष"], "क्\u200dष"),
+        # Vowels few write.
+        ("هذا بَيْت كبير", ["بيت", "بَيْت"], ["بنت", "يت"], "بَيْت"),
+        ("مهم جدًا اليوم", ["جدا", "جدًا"], ["اليومي"], "جدًا"),
+        ("שָׁלוֹם עולם", ["שלום"], ["לום"], "שָׁלוֹם"),
+    ],
+)
+def test_a_word_keeps_its_signs_and_matches_without_its_optional_marks(
+    run, app, asgi_get, text, found, lost, marked
+):
+    async def scenario(db, headers):
+        source_id = add_source(db)
+        title = add_item(db, source_id, "title", title=text)
+        body = add_item(db, source_id, "body", title="News")
+        set_text(db, body, f"Before. {text}. After.")
+        for words in found:
+            _, page = await get(app, asgi_get, headers, f"q={quote(words)}")
+            assert {row["id"] for row in page["items"]} == {title, body}, words
+            [row] = [row for row in page["items"] if row["id"] == body]
+            [match] = [part["text"] for part in row["snippet"] if part["match"]]
+            # A prefix highlights what was typed.
+            whole = unicodedata.normalize("NFC", marked)
+            assert match == (whole if words != "हिन्" else words)
+        for words in lost:
+            assert await ids(app, asgi_get, headers, f"q={quote(words)}") == [], words
+
+    run(scenario)
+
+
+def test_rows_stored_with_their_marks_apart_are_indexed_again(run, app, asgi_get):
+    async def scenario(db, headers):
+        source_id = add_source(db)
+        title = nfd("한글 소식")
+        item_id = add_item(db, source_id, "ko", title=title)
+        db.execute("UPDATE settings SET value_json = '1' WHERE key = 'search_index'")
+        db.execute(
+            "UPDATE items_fts SET title = ?, content = '' WHERE rowid = ?",
+            (title, item_id),
+        )
+        q = f"q={quote('한글')}"
+        assert await ids(app, asgi_get, headers, q) == []
+        update_search_index(db)
+        assert await ids(app, asgi_get, headers, q) == [item_id]
+
+    run(scenario)
+
+
 def test_two_words_side_by_side_are_no_phrase():
     query = parse('"open source"')
     assert not any(part.match for part in snippet("opensource", query))
@@ -466,6 +529,6 @@ def test_a_full_disk_puts_the_index_update_off(run, caplog):
         assert stored_json(db, "search_index") is None
         db.execute("PRAGMA max_page_count = 1000000")
         update_search_index(db)
-        assert stored_json(db, "search_index") == "1"
+        assert stored_json(db, "search_index") == str(VERSION)
 
     run(scenario)

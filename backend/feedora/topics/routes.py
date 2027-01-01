@@ -129,9 +129,10 @@ class TopicChange(BaseModel):
 
 def name_key(name: str) -> str:
     """The name as compared with others: case, accents and repeated spaces
-    aside."""
+    aside. Only accents: the marks of other scripts, such as the one that
+    makes ガ of カ, are part of a word."""
     decomposed = unicodedata.normalize("NFKD", name)
-    bare = "".join(c for c in decomposed if not unicodedata.combining(c))
+    bare = "".join(c for c in decomposed if not "\u0300" <= c <= "\u036f")
     return " ".join(bare.casefold().split())
 
 
