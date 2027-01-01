@@ -67,6 +67,15 @@ const SILENT = new Set(["BUTTON", "IMG", "SCRIPT", "STYLE", "SVG", "VIDEO"]);
     words. */
 const PART_LENGTH = 200;
 
+/** A Chinese, Japanese or Korean character: a syllable or more, which takes
+    a voice about as long as three letters. */
+const SYLLABLE = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/gu;
+
+/** How long `text` takes to say, in letters. */
+function spoken(text: string): number {
+	return text.length + 2 * (text.match(SYLLABLE)?.length ?? 0);
+}
+
 /** The paragraphs of `root`, in reading order. */
 export function paragraphs<N extends TextNode>(
 	root: N,
@@ -144,15 +153,15 @@ function inlineText(node: TextNode): string {
 /** `text` in parts of whole sentences up to PART_LENGTH, where the browser
     can find the sentences, and a longer sentence in parts of whole words. */
 export function split(text: string, lang?: string): string[] {
-	if (text.length <= PART_LENGTH) return [text];
+	if (spoken(text) <= PART_LENGTH) return [text];
 	const parts: string[] = [];
 	let part = "";
 	for (const sentence of sentences(text, lang)) {
-		if (part && part.length + sentence.length > PART_LENGTH) {
+		if (part && spoken(part) + spoken(sentence) > PART_LENGTH) {
 			parts.push(part.trim());
 			part = "";
 		}
-		if (sentence.length > PART_LENGTH) parts.push(...words(sentence));
+		if (spoken(sentence) > PART_LENGTH) parts.push(...words(sentence, lang));
 		else part += sentence;
 	}
 	if (part.trim()) parts.push(part.trim());
@@ -160,27 +169,54 @@ export function split(text: string, lang?: string): string[] {
 }
 
 function sentences(text: string, lang?: string): string[] {
-	if (typeof Intl.Segmenter !== "function") return [text];
-	let segmenter: Intl.Segmenter;
+	const found = segments(text, "sentence", lang);
+	return found ? Array.from(found, ({ segment }) => segment) : [text];
+}
+
+/** `text` cut by the browser; undefined where it can't. */
+function segments(
+	text: string,
+	granularity: "sentence" | "word",
+	lang?: string,
+): Intl.Segments | undefined {
+	if (typeof Intl.Segmenter !== "function") return undefined;
 	try {
-		segmenter = new Intl.Segmenter(lang, { granularity: "sentence" });
+		return new Intl.Segmenter(lang, { granularity }).segment(text);
 	} catch {
-		segmenter = new Intl.Segmenter(undefined, { granularity: "sentence" });
+		return new Intl.Segmenter(undefined, { granularity }).segment(text);
 	}
-	return Array.from(segmenter.segment(text), ({ segment }) => segment);
+}
+
+/** The words of a sentence, each with what separates it from the next. */
+function pieces(sentence: string, lang?: string): string[] {
+	const bySpaces = sentence.trim().match(/\S+\s*/g) ?? [];
+	// Chinese and Japanese have no spaces.
+	return bySpaces.flatMap((piece) => {
+		const found =
+			spoken(piece) > PART_LENGTH && piece.search(SYLLABLE) >= 0
+				? segments(piece, "word", lang)
+				: undefined;
+		if (!found) return [piece];
+		const words: string[] = [];
+		for (const { segment, isWordLike } of found) {
+			if (isWordLike || words.length === 0) words.push(segment);
+			else words.push((words.pop() ?? "") + segment);
+		}
+		return words;
+	});
 }
 
 /** A long sentence cut between words, each part up to PART_LENGTH unless a
     single word is longer. */
-function words(sentence: string): string[] {
+function words(sentence: string, lang?: string): string[] {
 	const parts: string[] = [];
 	let part = "";
-	for (const word of sentence.trim().split(" ")) {
-		if (part && part.length + 1 + word.length > PART_LENGTH) {
-			parts.push(part);
+	for (const word of pieces(sentence, lang)) {
+		if (part && spoken(part + word.trimEnd()) > PART_LENGTH) {
+			parts.push(part.trimEnd());
 			part = "";
 		}
-		part = part ? `${part} ${word}` : word;
+		part += word;
 	}
 	if (part) parts.push(part);
 	return parts;

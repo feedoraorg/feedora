@@ -113,15 +113,18 @@ let automaticSaved = false;
 
 /** The language Automatic chose on this device, to save once per start as
     the setting `automatic_language` the AI follows, since only a browser
-    resolves Automatic: the interface language `shown`, the one whose
-    catalog loaded. Null while the interface language is explicit, when the
-    saved one is already it, or once this start has saved it. */
+    resolves Automatic: the interface language `shown`. Null while the
+    interface language is explicit, when the saved one is already it, once
+    this start has saved it, or when English shows only because the catalog
+    of the one `chosen` at the start didn't load. */
 export function automaticToSave(
 	setting: string,
 	saved: string | null,
 	shown: string,
+	chosen: string = started,
 ): Language | null {
 	if (automaticSaved || setting !== "auto" || shown === saved) return null;
+	if (shown !== chosen) return null;
 	if (!(LANGUAGES as readonly string[]).includes(shown)) return null;
 	automaticSaved = true;
 	return shown as Language;

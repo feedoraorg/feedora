@@ -36,7 +36,7 @@ from feedora.core.http import (
 )
 from feedora.core.secrets import Secrets
 from feedora.core.threads import on_parsing_thread
-from feedora.items.storage import Entry, primary_subtag
+from feedora.items.storage import Entry, text_language
 from feedora.items.urls import MAIL_SCHEME
 from feedora.sources.imap import (
     FIRST,
@@ -132,7 +132,7 @@ def message_entry(message: Message, validity: int, mailbox: str) -> Entry | None
         author=author,
         published_at=_date(_header(parsed, "Date")) or message.received,
         content=_content(parsed),
-        lang=primary_subtag(_header(parsed, "Content-Language").split(",")[0]),
+        lang=text_language(_header(parsed, "Content-Language").split(",")[0]),
     )
 
 

@@ -43,7 +43,7 @@ from feedora.core.threads import on_parsing_thread
 from feedora.items.access import challenge_page
 from feedora.items.media import Media, duration, media
 from feedora.items.pictures import picture_address
-from feedora.items.storage import Entry, one_line, primary_subtag, whole_characters
+from feedora.items.storage import Entry, one_line, text_language, whole_characters
 from feedora.items.urls import url_key
 from feedora.sources import google_news
 from feedora.sources.kinds import (
@@ -357,7 +357,7 @@ def parse(fetched: Fetched, url: str) -> Feed | None:
         return None
     channel = parsed.feed
     base = link_base(fetched.url)
-    feed_lang = primary_subtag(channel.get("language"))
+    feed_lang = text_language(channel.get("language"))
     atom = parsed["version"].startswith("atom")
     entries = [e for raw in parsed.entries if (e := _entry(raw, base, feed_lang, atom))]
     if not entries and isinstance(parsed.get("bozo_exception"), SAXException):
@@ -440,7 +440,7 @@ def _json_feed(fetched: Fetched, url: str) -> Feed | None:
         # Required, even empty: a broken answer, not an empty feed.
         return None
     base = link_base(fetched.url)
-    lang = primary_subtag(_string(document, "language"))
+    lang = text_language(_string(document, "language"))
     entries = [
         e
         for raw in items
@@ -484,7 +484,7 @@ def _json_entry(raw: Mapping[str, Any], base: str, lang: str | None) -> Entry | 
         published_at=_rfc3339(_string(raw, "date_published"))
         or _rfc3339(_string(raw, "date_modified")),
         content=content or None,
-        lang=primary_subtag(_string(raw, "language")) or lang,
+        lang=text_language(_string(raw, "language")) or lang,
         media=file,
         picture=picture_address(_string(raw, "image"), base)
         or picture_address(_string(raw, "banner_image"), base),
@@ -588,7 +588,7 @@ def _content(raw: Mapping[str, Any], atom: bool) -> tuple[str | None, str | None
         and not (content is summary and raw.get("media_thumbnail"))
     ):
         value = _paragraphs(value)
-    return value, primary_subtag(content.get("language"))
+    return value, text_language(content.get("language"))
 
 
 def _entry(

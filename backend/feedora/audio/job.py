@@ -36,7 +36,7 @@ from starlette.datastructures import State
 
 from feedora.ai.calls import speak
 from feedora.ai.client import ProviderError, Target, paused_for
-from feedora.ai.language import output_language
+from feedora.ai.language import INTERFACE_LANGUAGES, output_language
 from feedora.ai.models import read_target, read_voice
 from feedora.ai.output_ratios import learn
 from feedora.ai.price_factors import learn_factor
@@ -205,7 +205,9 @@ class AudioLoop:
         language = output_language(db, asked.user_id)
         if language.tag != asked.lang:
             # The output language changed since the digest was written.
-            language = Language(asked.lang, asked.lang)
+            language = INTERFACE_LANGUAGES.get(
+                asked.lang, Language(asked.lang, asked.lang)
+            )
         planned = planned_script(
             db,
             asked.digest_id,

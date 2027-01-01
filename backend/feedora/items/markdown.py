@@ -29,7 +29,7 @@ from feedora.items.fences import code_fences
 from feedora.items.paragraphs import shown_paragraphs
 from feedora.items.pictures import page_picture
 from feedora.items.spaces import blank_lines, shown_spaces
-from feedora.items.storage import primary_subtag
+from feedora.items.storage import text_language
 from feedora.items.urls import MAIL_SCHEME, url_key
 
 # Without <article>, trafilatura drops images in <figure> or <div> and leading
@@ -129,7 +129,7 @@ def tree_text(tree: HtmlElement, url: str) -> Page:
     """`page_text` of a page already parsed. Extraction changes the tree, so
     nothing reads it afterwards."""
     # Read first: extraction changes the tree.
-    lang = primary_subtag(tree.get("lang"))
+    lang = text_language(tree.get("lang"))
     canonical = canonical_url(tree, url)
     if _is_huge(tree):
         return Page(None, lang, canonical)

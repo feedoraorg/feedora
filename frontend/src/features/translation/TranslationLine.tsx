@@ -19,7 +19,7 @@ type Translate = ReturnType<typeof useTranslate>;
 
 /** The translation's notice (product §6, Translation; §5, App cards): what
     is translated, and the way back to the original; a long translation's
-    question; a failure. What a model wrote or writes is an AI notice, with
+    question; that the article is in the language asked already; a failure. What a model wrote or writes is an AI notice, with
     the model and the day once written. While it works, a pulse, and that the
     model is slow when no part came for a while; the reader's status line
     announces the start and the end, so the notice has no live role. Each
@@ -70,6 +70,24 @@ export function TranslationLine({
 				}
 			>
 				{t("translation.big", { size: sizeLabel(asking, locale) })}
+			</Notice>
+		);
+	}
+	if (translate.own && !run) {
+		return (
+			<Notice
+				role="status"
+				icon={icon}
+				action={
+					<>
+						{button(t("translation.translate"), translate.confirm)}
+						{button(t("summary.notNow"), translate.cancel)}
+					</>
+				}
+			>
+				{t("translation.alreadyIn", {
+					language: languageName(translate.own.tag, language),
+				})}
 			</Notice>
 		);
 	}

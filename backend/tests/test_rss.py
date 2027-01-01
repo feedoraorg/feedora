@@ -11,7 +11,7 @@ import httpx2
 import pytest
 
 from feedora.core.http import Fetched, Fetcher, FetchError
-from feedora.items.storage import Entry, primary_subtag
+from feedora.items.storage import Entry, primary_subtag, text_language
 from feedora.sources import rss
 from feedora.sources.kinds import (
     Feed,
@@ -305,6 +305,23 @@ def test_a_body_is_never_read_as_a_file_name(tmp_path):
 )
 def test_languages_are_reduced_to_their_primary_subtag(tag, primary):
     assert primary_subtag(tag) == primary
+
+
+@pytest.mark.parametrize(
+    ("tag", "language"),
+    [
+        ("fr-FR", "fr"),
+        ("zh", "zh"),
+        ("zh-CN", "zh"),
+        ("zh-Hans-HK", "zh"),
+        ("zh-TW", "zh-Hant"),
+        ("zh_HK", "zh-Hant"),
+        ("zh-Hant", "zh-Hant"),
+        (None, None),
+    ],
+)
+def test_an_article_in_traditional_chinese_keeps_its_script(tag, language):
+    assert text_language(tag) == language
 
 
 def test_parsing_runs_on_the_parsing_thread(monkeypatch):

@@ -75,6 +75,9 @@ class ChatMessage(BaseModel):
     # The estimated size of this answer's request; null for questions and for
     # answers from before it was kept.
     request_tokens: int | None = None
+    # The language the answer was asked in; null for questions and for answers
+    # from before it was kept.
+    lang: str | None = None
 
 
 _MESSAGES = TypeAdapter(list[ChatMessage])
@@ -186,11 +189,12 @@ async def post_chat(
             raise _Changed
     question = body.question or last_question
     target, setting = read_target(db, state.secrets, CHAT.model)
+    language = output_language(db, session.user_id)
     prompt = CHAT.prompt(
         title=article.title,
         article=article.text,
         summary=summary_text(db, item_id),
-        **setting.prompt_options(output_language(db, session.user_id)),
+        **setting.prompt_options(language),
         story=_story(db, session.user_id, item_id, state.embeddings.vectors),
     )
     asked = ChatMessage(role="user", content=question, status="done", created_at=_now())
@@ -216,6 +220,7 @@ async def post_chat(
         kept=kept,
         trimmed=len(turns) < len(kept),
         request_tokens=size.tokens,
+        lang=language.tag,
         stored=stored,
     )
     sent = [
@@ -239,6 +244,7 @@ class _Conversation(BaseModel):
     kept: list[ChatMessage]
     trimmed: bool
     request_tokens: int
+    lang: str
     # The conversation as read when the question came, None when there was none.
     stored: str | None
 
@@ -312,6 +318,7 @@ def _answer(
         created_at=_now(),
         trimmed=conversation.trimmed,
         request_tokens=conversation.request_tokens,
+        lang=conversation.lang,
     )
 
 

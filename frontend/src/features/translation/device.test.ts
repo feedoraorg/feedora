@@ -29,6 +29,11 @@ function serve(runs = RUNS) {
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** The runs of a translation the device made. */
+function runsOf(made: Awaited<ReturnType<typeof translateOnDevice>>) {
+	return made && made !== "own" ? made.runs : undefined;
+}
+
 /** A browser whose translator answers `availability` for every pair and
     writes "fr:" before each input; `quota` caps an input's length. */
 function browser({
@@ -150,7 +155,7 @@ test("the runs already asked are used, not asked again", async () => {
 		browser: browser() as never,
 		asked: Promise.resolve(RUNS),
 	});
-	expect((await made)?.runs).toEqual([
+	expect(runsOf(await made)).toEqual([
 		"fr:Erster Absatz.\n\nfr:Zweiter Absatz.",
 		null,
 		"fr:Ende.",
@@ -185,6 +190,15 @@ test("without a language, the detected one is used when sure", async () => {
 	expect(unsure.asked).toEqual([]);
 });
 
+test("an article found to be in the target language is said to be", async () => {
+	serve();
+	const fake = browser({
+		detected: [{ detectedLanguage: "fr", confidence: 0.99 }],
+	});
+	expect(await translating(fake, null).made).toBe("own");
+	expect(fake.asked).toEqual([]);
+});
+
 test("the provider translates when the device can't", async () => {
 	const fetch = serve();
 	// An unavailable pair: not even the runs are asked for.
@@ -203,7 +217,7 @@ test("the provider translates when the device can't", async () => {
 test("a block over the translator's quota leaves its run to the provider", async () => {
 	serve();
 	const { made } = translating(browser({ quota: 14 }));
-	expect((await made)?.runs).toEqual([null, null, "fr:Ende."]);
+	expect(runsOf(await made)).toEqual([null, null, "fr:Ende."]);
 });
 
 test("Stop rejects", async () => {
@@ -257,7 +271,7 @@ test("each line is translated alone, its list, quote, heading and table marks ke
 		translate,
 	});
 	const { made } = translating(fake);
-	expect((await made)?.runs).toEqual([
+	expect(runsOf(await made)).toEqual([
 		"## fr:Kopf\n\n- fr:eins\n  - fr:zwei\n1. fr:drei\n\n> fr:Zitat\n> fr:weiter\n\n| fr:A | fr:B |\n|---|---|\n| fr:x | fr:y |",
 	]);
 	// No input holds a line break, which the browser's translator drops.
@@ -276,7 +290,7 @@ test("a line break in an answer joins its line", async () => {
 		...(await create(options)),
 		translate: async (input: string) => `fr:\n${input}\n`,
 	});
-	expect((await translating(fake).made)?.runs).toEqual([
+	expect(runsOf(await translating(fake).made)).toEqual([
 		"- fr: eins\n- fr: zwei",
 	]);
 });
