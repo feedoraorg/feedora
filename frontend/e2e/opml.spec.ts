@@ -67,13 +67,17 @@ async function serveImport(
 	return sent;
 }
 
-async function pickFile(page: Page, contents: string) {
+async function pickFile(
+	page: Page,
+	contents: string,
+	encoding: BufferEncoding = "utf8",
+) {
 	const chooser = page.waitForEvent("filechooser");
 	await page.getByRole("button", { name: "Import OPML" }).click();
 	await (await chooser).setFiles({
 		name: "subscriptions.opml",
 		mimeType: "text/x-opml",
-		buffer: Buffer.from(contents),
+		buffer: Buffer.from(contents, encoding),
 	});
 }
 
@@ -161,4 +165,24 @@ test("a file that isn't OPML is refused with a toast", async ({ page }) => {
 	await pickFile(page, "<html></html>");
 	await expect(page.getByText("This file isn't an OPML file.")).toBeVisible();
 	await expect(page.getByRole("dialog")).toBeHidden();
+});
+
+test("a file in an older encoding keeps its accents, or is refused", async ({
+	page,
+}) => {
+	const sent = await serveImport(page, { json: SUMMARY });
+	await page.goto("/settings#sources");
+	const latin = OPML.replace('"1.0"?', '"1.0" encoding="ISO-8859-1"?').replace(
+		"Le Monde",
+		"Télérama",
+	);
+	await pickFile(page, latin, "latin1");
+	const summary = page.getByRole("dialog", { name: "OPML imported" });
+	await expect(summary).toBeVisible();
+	expect(sent).toEqual([latin]);
+	await summary.getByRole("button", { name: "Close" }).click();
+
+	await pickFile(page, latin.replace("ISO-8859-1", "UTF-8"), "latin1");
+	await expect(page.getByText("Save it as UTF-8")).toBeVisible();
+	expect(sent).toHaveLength(1);
 });

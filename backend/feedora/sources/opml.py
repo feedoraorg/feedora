@@ -3,10 +3,10 @@
 """`/api/opml`: import sources from an OPML file, and export them all as one.
 
 Import takes each feed's `xmlUrl` as if it were pasted, so a page URL finds its
-feed and an HN URL its search; a feed's folder is its category. Export writes
-plain OPML 2.0, each category a folder, which Feedora and other readers import
-back. It keeps the full URLs, credentials included, so that the sources still
-work once imported.
+feed and an HN URL its search; a feed's folder is its category, and its name
+in the file is kept. Export writes plain OPML 2.0, each category a folder,
+which Feedora and other readers import back. It keeps the full URLs,
+credentials included, so that the sources still work once imported.
 """
 
 import asyncio
@@ -16,6 +16,8 @@ import re
 import sqlite3
 import sys
 import xml.etree.ElementTree as ET
+from collections import Counter
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import format_datetime
 from typing import NoReturn
@@ -30,12 +32,14 @@ from feedora.core.http import mask_url
 from feedora.core.limits import LARGE_BODY_BYTES
 from feedora.core.problems import Problem
 from feedora.core.settings import app_time_zone
+from feedora.items.storage import one_line
 from feedora.sources import categories
 from feedora.sources.categories import MAX_NAME_LENGTH
-from feedora.sources.kinds import Feed, FeedLink, SourceKind, key_of
+from feedora.sources.kinds import Feed, FeedLink, SourceKind, is_web, key_of
 from feedora.sources.mail import MAIL
 from feedora.sources.registry import BY_NAME
 from feedora.sources.routes import (
+    MAX_TITLE_LENGTH,
     MAX_URL_LENGTH,
     Source,
     discover,
@@ -53,6 +57,24 @@ MAX_FEEDS = 500
 MEDIA_TYPE = "text/x-opml"
 # The characters XML 1.0 can't hold, which a feed's title may carry.
 NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
+
+
+# The outline types of the pages FreshRSS reads with rules of its own, such as
+# `HTML+XPath` and `JSON+DotNotation`.
+PAGE_RULES = re.compile(r"\+(?:XPath|Dot)", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Outline:
+    """A feed of the file."""
+
+    url: str
+    # Its category's name, empty for none.
+    category: str = ""
+    # Its name in the other reader, empty when the file gives none.
+    name: str = ""
+    # Whether the other reader reads the page with rules of its own.
+    page_rules: bool = False
 
 
 class OpmlFile(BaseModel):
@@ -74,7 +96,7 @@ class ImportFailure(BaseModel):
 class ImportSummary(BaseModel):
     # The new sources, in the file's order.
     added: list[Source]
-    # The feeds that are sources already, or are twice in the file.
+    # The feeds that are sources already, or listed once more in the file.
     skipped: int
     failed: list[ImportFailure]
 
@@ -87,13 +109,18 @@ async def import_opml(
 ) -> ImportSummary:
     """Add each feed of the file as if its URL were pasted. Feeds are checked
     at once, each by the same fetch as Add, and stored together at the end."""
-    outlines = feed_outlines(body.opml)
-    urls = list(outlines)
-    if len(urls) > MAX_FEEDS:
+    listed = feed_outlines(body.opml)
+    # A feed in several folders goes in the first.
+    times = Counter(outline.url for outline in listed)
+    by_url: dict[str, Outline] = {}
+    for outline in listed:
+        by_url.setdefault(outline.url, outline)
+    outlines = list(by_url.values())
+    if len(outlines) > MAX_FEEDS:
         raise Problem(
             422, "too_many_feeds", f"An OPML file can hold {MAX_FEEDS} feeds at most."
         )
-    found = await asyncio.gather(*(_discover(request, url) for url in urls))
+    found = await asyncio.gather(*(_discover(request, outline) for outline in outlines))
     db = request.app.state.db.writer
     added: list[int] = []
     skipped = 0
@@ -102,26 +129,32 @@ async def import_opml(
     # another request may have added it meanwhile, so each is checked again.
     with transaction(db):
         keys = _source_keys(db)
-        for url, result in zip(urls, found, strict=True):
+        for outline, result in zip(outlines, found, strict=True):
             try:
                 kind, feed = _source_of(result)
                 key = (kind.name, kind.source_key(feed.url))
                 if key in keys:
-                    skipped += 1
+                    skipped += times[outline.url]
                     continue
                 keys.add(key)
                 source_id = store_source(db, request.app.state.secrets, kind, feed)
-                # A source already there keeps its own category.
-                if category := outlines[url]:
-                    categories.assign(db, source_id, category)
+                # A source already there keeps its own name and category.
+                if outline.name not in ("", feed.title):
+                    db.execute(
+                        "UPDATE sources SET custom_title = ? WHERE id = ?",
+                        (outline.name, source_id),
+                    )
+                if outline.category:
+                    categories.assign(db, source_id, outline.category)
                 added.append(source_id)
+                skipped += times[outline.url] - 1
             except Problem as problem:
                 if problem.code == "source_exists":
-                    skipped += 1
+                    skipped += times[outline.url]
                 else:
                     failed.append(
                         ImportFailure(
-                            url=mask_url(url),
+                            url=mask_url(outline.url),
                             code=problem.code,
                             detail=problem.detail,
                             site=problem.site,
@@ -235,33 +268,52 @@ def _well_formed(text: str) -> str:
     return _LESS_THAN.sub(less_than, text).lstrip("\ufeff \t\r\n")
 
 
-def feed_outlines(text: str) -> dict[str, str]:
-    """The `xmlUrl` of each outline, at any depth, once each and in order, with
-    its category: the name of its nearest enclosing outline without one, its
-    `text` else its `title`, trimmed and cut to a category's length ("" for
-    none). Raises the `not_opml` problem for a file that isn't OPML."""
-    urls: dict[str, str] = {}
+def feed_outlines(text: str) -> list[Outline]:
+    """Each outline with an `xmlUrl`, at any depth, in order. Its category is
+    the name of its nearest enclosing outline without one: its `text` else its
+    `title`, trimmed and cut to a category's length. What `isComment` marks is
+    left out, with all it holds, as OPML asks. Raises the `not_opml` problem
+    for a file that isn't OPML."""
+    feeds: list[Outline] = []
     root: list[str] = []
     # Each open outline's folder name, None for a feed's.
     folders: list[str | None] = []
+    # How many of the open outlines are in a commented one, itself included.
+    commented = 0
 
     def start(name: str, attributes: dict[str, str]) -> None:
+        nonlocal commented
         if not root:
             root.append(name)
         if name != "outline":
             return
-        url = attributes.get("xmlUrl", "").strip()
+        # Some readers write `xmlurl` or `xmlURL`.
+        given = {key.lower(): value.strip() for key, value in attributes.items()}
+        if commented or given.get("iscomment", "").lower() == "true":
+            commented += 1
+        url = given.get("xmlurl", "")
+        label = given.get("text") or given.get("title", "")
         if not url:
-            text, title = (attributes.get(key, "").strip() for key in ("text", "title"))
-            folders.append((text or title)[:MAX_NAME_LENGTH].strip())
+            folders.append(label[:MAX_NAME_LENGTH].strip())
             return
         folders.append(None)
-        if url not in urls:
-            urls[url] = next((f for f in reversed(folders) if f is not None), "")
+        if commented:
+            return
+        feeds.append(
+            Outline(
+                url,
+                next((f for f in reversed(folders) if f is not None), ""),
+                # An address stands for a name the other reader didn't have.
+                "" if is_web(label) else one_line(label)[:MAX_TITLE_LENGTH].strip(),
+                PAGE_RULES.search(given.get("type", "")) is not None,
+            )
+        )
 
     def end(name: str) -> None:
+        nonlocal commented
         if name == "outline":
             folders.pop()
+            commented = max(commented - 1, 0)
 
     def refuse_entities(*_: object) -> NoReturn:
         # Entities could make a small file expand into gigabytes.
@@ -279,7 +331,7 @@ def feed_outlines(text: str) -> dict[str, str]:
         raise _not_opml() from error
     if root != ["opml"]:
         raise _not_opml()
-    return urls
+    return feeds
 
 
 def _source_keys(db: sqlite3.Connection) -> set[tuple[str, str]]:
@@ -299,8 +351,14 @@ def _not_opml() -> Problem:
 
 
 async def _discover(
-    request: Request, url: str
+    request: Request, outline: Outline
 ) -> tuple[SourceKind, Feed] | list[FeedLink] | Problem:
+    url = outline.url
+    # Its feed, if the page links one, is another list than the rules gave.
+    if outline.page_rules:
+        return Problem(
+            422, "page_rules", "Another reader read this page with its own rules."
+        )
     if len(url) > MAX_URL_LENGTH:
         return Problem(422, "unsupported_url", "This address is too long.")
     # OPML has no mail folders: a file that names one is no reader's export.

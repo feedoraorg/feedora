@@ -789,6 +789,27 @@ def test_permanent_redirects_rewrite_the_url(world, chain, stored_url):
     ).fetchone() == (rss.RSS.source_key(stored_url) if moved else None,)
 
 
+@pytest.mark.parametrize(
+    ("to", "stored_url"),
+    [
+        ("https://example.org/feed", "https://me:p%40ss@example.org/feed"),
+        ("http://example.org/new", "http://me:p%40ss@example.org/new"),
+        # Another site never gets them.
+        ("https://new.example.com/feed", "https://new.example.com/feed"),
+    ],
+)
+def test_a_moved_feed_keeps_its_password_on_its_own_site(world, to, stored_url):
+    source_id = add_source(world.db, url="http://me:p%40ss@example.org/feed")
+    site = Site(
+        {
+            "http://me:p%40ss@example.org/feed": [redirect(301, to)],
+            to: [httpx2.Response(200, headers=XML, content=POSTS)],
+        }
+    )
+    world.run(site)
+    assert source(world.db, source_id)["url"] == stored_url
+
+
 def test_a_hacker_news_source_keeps_its_url_after_a_redirect(world):
     source_id = add_source(world.db, url="https://news.ycombinator.com/", kind="hn")
     api = "https://hn.algolia.com/api/v1/search"

@@ -12,6 +12,7 @@ URL for a source is checked by the same fetch, and keeps its articles and name.
 import hashlib
 import logging
 import sqlite3
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Literal, LiteralString, NamedTuple
 
@@ -578,6 +579,7 @@ async def discover(
         except NeedsBrowser as error:
             found = await _browsed(request.app.state, error)
         if isinstance(found, Feed):
+            found = _at_its_new_address(kind, found)
             _refuse_existing(db, kind, found.url, source_id)
             return kind, found
     except NoPost as error:
@@ -585,6 +587,15 @@ async def discover(
     except SourceError as error:
         raise _refusal(error, kind) from error
     return found
+
+
+def _at_its_new_address(kind: SourceKind, feed: Feed) -> Feed:
+    """The feed at the address it moved to for good, as its first fetch would
+    store it, so that an old address never adds a source twice."""
+    answer = feed.answer
+    if answer is None or not answer.moved_to or not key_of(kind, answer.moved_to):
+        return feed
+    return replace(feed, url=answer.moved_to, answer=replace(answer, moved_to=None))
 
 
 def _refusal(error: SourceError, kind: SourceKind | None) -> Problem:
