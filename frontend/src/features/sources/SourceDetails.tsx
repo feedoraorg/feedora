@@ -293,7 +293,7 @@ function SourceDetails({
 				<SourceIcon kind={source.kind} src={source.icon_url} />
 				<span>
 					{t(`kind.${source.kind}`)} ·{" "}
-					{lastNewLabel(source.last_new_at, Date.now())}
+					{lastNewLabel(source.last_new_at, Date.now(), timeZone)}
 				</span>
 			</p>
 			{isPaused && <p className={styles.meta}>{t("sourceDetails.paused")}</p>}

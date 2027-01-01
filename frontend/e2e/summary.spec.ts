@@ -350,6 +350,22 @@ test("both summary tabs and their buttons fit a phone's width", async ({
 	);
 });
 
+test.describe("in French", () => {
+	test.use({ locale: "fr-FR" });
+
+	test("the narrowest phone shows both tab names whole", async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 640 });
+		await serve(page, { ...ITEM, summary: SUMMARY, has_discussion: true }, []);
+		await page.goto("/item/1");
+		const tabs = page.getByRole("tablist").filter({ hasText: "Article" });
+		await expect(tabs.getByRole("tab")).toHaveCount(2);
+		await expect(tabs.getByRole("tab").last()).toBeInViewport({ ratio: 1 });
+		expect(
+			await tabs.evaluate((list) => list.scrollWidth - list.clientWidth),
+		).toBeLessThanOrEqual(0);
+	});
+});
+
 test("Shift+S summarizes the open article", async ({ page, isMobile }) => {
 	test.skip(isMobile, "Keyboard shortcuts run on the desktop");
 	await serve(page, ITEM, [{ body: stream() }]);

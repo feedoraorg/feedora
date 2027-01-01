@@ -79,6 +79,13 @@
 	}
 }
 
+/* The narrowest phones, and a page zoomed to 400%: the words need the room. */
+@media (width < 360px) {
+	.tab svg {
+		display: none;
+	}
+}
+
 /* A finger's reach. */
 @media (pointer: coarse) {
 	.tab {

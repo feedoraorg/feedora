@@ -2,6 +2,7 @@
 
 import type { DeletePreview, Source } from "../../lib/apiTypes";
 import { listOf, plural, sentences, t } from "../../lib/i18n";
+import { isoDate } from "../../lib/time";
 
 export const SOURCES_KEY = ["sources"] as const;
 
@@ -89,9 +90,17 @@ export function failingDays(
 }
 
 /** "Last new article: N days ago" at time `now`, for a quiet feed. */
-export function lastNewLabel(lastNewAt: string | null, now: number): string {
+export function lastNewLabel(
+	lastNewAt: string | null,
+	now: number,
+	timeZone: string,
+): string {
 	if (!lastNewAt) return t("sourceDetails.lastNew.none");
-	const days = Math.max(0, Math.floor((now - Date.parse(lastNewAt)) / DAY));
+	const dayOf = (at: string) => Date.parse(isoDate(at, timeZone)) / DAY;
+	const days = Math.max(
+		0,
+		dayOf(new Date(now).toISOString()) - dayOf(lastNewAt),
+	);
 	if (days === 0) return t("sourceDetails.lastNew.today");
 	return plural("sourceDetails.lastNew", days);
 }

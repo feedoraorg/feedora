@@ -13,6 +13,7 @@ import {
 	plural,
 	sentences,
 	setCatalog,
+	setNumberLocale,
 	t,
 } from "./i18n";
 
@@ -25,6 +26,20 @@ test("format fills every placeholder", () => {
 	expect(format("{a} and {b}, {a} again", { a: "x", b: "y" })).toBe(
 		"x and y, x again",
 	);
+});
+
+test("a number is written in the regional format's digits, a text as it is", () => {
+	try {
+		setNumberLocale("ar-EG");
+		expect(format("{n} · {percent}%", { n: 12345, percent: 27 })).toBe(
+			"١٢٬٣٤٥ · ٢٧%",
+		);
+		expect(format("{key}", { key: "1234" })).toBe("1234");
+		setNumberLocale("fr-FR");
+		expect(plural("reader.left", 1234)).toContain("1\u202f234");
+	} finally {
+		setNumberLocale("en-US");
+	}
 });
 
 test("format leaves a placeholder without a value visible", () => {

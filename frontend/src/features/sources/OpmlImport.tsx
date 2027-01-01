@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useLocale } from "react-aria-components";
 import { ApiError, api, problemMessage } from "../../lib/api";
 import type { ImportSummary } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
@@ -23,6 +24,8 @@ export function ImportOpmlButton({
 	onImported?: (summary: ImportSummary) => void;
 }) {
 	const queryClient = useQueryClient();
+	const { locale } = useLocale();
+	const count = (figure: number) => figure.toLocaleString(locale);
 	const [summary, setSummary] = useState<ImportSummary | null>(null);
 	const importing = useMutation({
 		mutationFn: async (file: File) => {
@@ -77,11 +80,11 @@ export function ImportOpmlButton({
 						<>
 							<dl className={styles.counts}>
 								<dt>{t("opml.added")}</dt>
-								<dd>{summary.added.length}</dd>
+								<dd>{count(summary.added.length)}</dd>
 								<dt>{t("opml.skipped")}</dt>
-								<dd>{summary.skipped}</dd>
+								<dd>{count(summary.skipped)}</dd>
 								<dt>{t("opml.failed")}</dt>
-								<dd>{summary.failed.length}</dd>
+								<dd>{count(summary.failed.length)}</dd>
 							</dl>
 							{summary.failed.length > 0 && (
 								<ul className={styles.failed}>
@@ -89,7 +92,9 @@ export function ImportOpmlButton({
 										// Two URLs can look the same once masked.
 										// biome-ignore lint/suspicious/noArrayIndexKey: the list never changes
 										<li key={index}>
-											<span className={styles.url}>{failure.url}</span>
+											<span className={styles.url} dir="ltr">
+												{failure.url}
+											</span>
 											<span>
 												{problemMessage(
 													failure.code,

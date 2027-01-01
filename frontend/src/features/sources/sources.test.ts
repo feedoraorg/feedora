@@ -149,14 +149,28 @@ test.each([
 	expect(hasMessage(`error.${code}`)).toBe(true);
 });
 
-test("a source says how many days ago it brought a new article", () => {
-	const day = 24 * 60 * 60 * 1000;
-	expect(lastNewLabel(null, now)).toBe("No articles yet");
-	expect(lastNewLabel(ago(day - 1000), now)).toBe("Last new article: today");
-	expect(lastNewLabel(ago(day), now)).toBe("Last new article: 1 day ago");
-	expect(lastNewLabel(ago(12 * day + 5000), now)).toBe(
-		"Last new article: 12 days ago",
+test("a source says how many calendar days ago it brought a new article", () => {
+	const label = (then: string | null, at: string, zone = "Europe/Paris") =>
+		lastNewLabel(then, Date.parse(at), zone).replace("Last new article: ", "");
+	expect(label(null, "2026-11-03T12:00:00Z")).toBe("No articles yet");
+	expect(label("2026-11-03T06:00:00Z", "2026-11-03T12:00:00Z")).toBe("today");
+	// 45 minutes before, but the day before there.
+	expect(label("2026-03-28T22:30:00Z", "2026-03-28T23:15:00Z")).toBe(
+		"1 day ago",
 	);
+	expect(label("2026-03-28T22:30:00Z", "2026-03-28T23:15:00Z", "UTC")).toBe(
+		"today",
+	);
+	// One day of 25 hours, then one of 23.
+	expect(label("2026-10-24T22:10:00Z", "2026-10-25T22:30:00Z")).toBe("today");
+	expect(label("2026-03-28T12:00:00Z", "2026-03-30T10:00:00Z")).toBe(
+		"2 days ago",
+	);
+	expect(label("2026-12-31T22:00:00Z", "2027-01-12T12:00:00Z")).toBe(
+		"12 days ago",
+	);
+	// A clock ahead of the server's.
+	expect(label("2026-11-04T12:00:00Z", "2026-11-03T12:00:00Z")).toBe("today");
 });
 
 test("the delete confirmation says what goes", () => {

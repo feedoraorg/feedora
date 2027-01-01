@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import type { QueryChoice } from "../../lib/heldQuery";
+import { byName } from "../../lib/names";
 
 export const TOPICS_KEY = ["topics"] as const;
 
@@ -12,5 +13,6 @@ export function useTopics(choice: QueryChoice = {}) {
 		...choice,
 		queryKey: TOPICS_KEY,
 		queryFn: ({ signal }) => api("get", "/api/topics", { signal }),
+		select: byName,
 	});
 }
