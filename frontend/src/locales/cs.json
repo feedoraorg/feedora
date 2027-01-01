@@ -1494,7 +1494,7 @@
 	"highlights.search": "Hledat ve zvýrazněních",
 	"highlights.none": "Zatím žádná zvýraznění. Vyberte v článku text a stiskněte Zvýraznit.",
 	"highlights.noMatch": "Žádné zvýraznění neobsahuje všechna tato slova.",
-	"demo.banner": "Ukázka Feedora {version} s vymyšleným obsahem. {install}.",
+	"demo.banner": "Ukázka Feedora {version} jen pro čtení, s vymyšleným obsahem. Některé funkce jsou záměrně vypnuté. {install}.",
 	"demo.install": "Nainstalovat Feedora",
 	"demo.invented": "Tento web je pro ukázku vymyšlený: není co otevřít.",
 	"demo.settings": "Zašedlá nastavení nelze v ukázce změnit."

@@ -124,7 +124,7 @@ The backend needs Python 3.13 and [uv](https://docs.astral.sh/uv/). From `backen
 
 ```sh
 uv sync
-uv run feedora dev                      # the API on 127.0.0.1:7755, with its data in ./data
+uv run feedora dev                      # the API on localhost:7755, with its data in ./data
 uv run pytest -n auto -m "not timing"   # the tests, on every core
 uv run pytest -m timing                 # the tests that time the app, on their own
 ```

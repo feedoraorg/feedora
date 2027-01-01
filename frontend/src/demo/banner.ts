@@ -6,8 +6,9 @@ import styles from "./banner.module.css";
 /** The install guide on the website. */
 const INSTALL = "https://feedora.org/docs/install/";
 
-/** The line above the app that says this is a demo with invented content
-    (architecture §4, Demo), in the interface language. */
+/** The line above the app that says this is a read-only demo with invented
+    content and some features off (architecture §4, Demo), in the interface
+    language. */
 export function showBanner() {
 	const banner = document.createElement("aside");
 	banner.className = styles.banner ?? "";

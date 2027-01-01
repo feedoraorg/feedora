@@ -284,9 +284,7 @@ test("the System page shows jobs, problems, the version and how long it has run"
 		"Feedora is free. If it is useful to you, you can support its development.",
 	);
 	await expect(about).toContainText("AGPL-3.0");
-	const code = about.getByRole("link", {
-		name: "github.com/feedoraorg/feedora",
-	});
+	const code = about.getByRole("link", { name: "GitHub", exact: true });
 	await expect(code).toHaveAttribute(
 		"href",
 		"https://github.com/feedoraorg/feedora",

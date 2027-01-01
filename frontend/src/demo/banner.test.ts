@@ -38,7 +38,7 @@ test("the banner names the version and links to the install guide", () => {
 	const text = banner.children[0] as Fake;
 	const [before, link, after] = text.children;
 	expect(before).toBe(
-		`Demo of Feedora ${import.meta.env.FEEDORA_VERSION} with invented content. `,
+		`Read-only demo of Feedora ${import.meta.env.FEEDORA_VERSION} with invented content. Some features are turned off on purpose. `,
 	);
 	expect(link).toMatchObject({
 		textContent: "Install Feedora",

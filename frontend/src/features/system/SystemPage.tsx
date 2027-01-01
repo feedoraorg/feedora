@@ -151,7 +151,7 @@ function VersionGroup({
 			<Row label={t("system.sourceCode")}>
 				{() => (
 					<Link href={SOURCE_URL} isExternal>
-						github.com/feedoraorg/feedora
+						GitHub
 					</Link>
 				)}
 			</Row>

@@ -1430,7 +1430,7 @@
 	"highlights.search": "Search highlights",
 	"highlights.none": "No highlights yet. Select text in an article and press Highlight.",
 	"highlights.noMatch": "No highlights have all these words.",
-	"demo.banner": "Demo of Feedora {version} with invented content. {install}.",
+	"demo.banner": "Read-only demo of Feedora {version} with invented content. Some features are turned off on purpose. {install}.",
 	"demo.install": "Install Feedora",
 	"demo.invented": "This site is invented for the demo: there is nothing to open.",
 	"demo.settings": "Greyed-out settings can't be changed in the demo."

@@ -1431,7 +1431,7 @@
 	"highlights.search": "Cerca nelle evidenziazioni",
 	"highlights.none": "Ancora nessuna evidenziazione. Seleziona del testo in un articolo e premi Evidenzia.",
 	"highlights.noMatch": "Nessuna evidenziazione contiene tutte queste parole.",
-	"demo.banner": "Demo di Feedora {version} con contenuti inventati. {install}.",
+	"demo.banner": "Demo in sola lettura di Feedora {version} con contenuti inventati. Alcune funzioni sono disattivate di proposito. {install}.",
 	"demo.install": "Installa Feedora",
 	"demo.invented": "Questo sito è inventato per la demo: non c’è nulla da aprire.",
 	"demo.settings": "Le impostazioni in grigio non si possono modificare nella demo."

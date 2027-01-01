@@ -1370,7 +1370,7 @@
 	"highlights.search": "Tìm trong đánh dấu",
 	"highlights.none": "Chưa có đánh dấu. Chọn văn bản trong một bài viết và nhấn Đánh dấu.",
 	"highlights.noMatch": "Không có đánh dấu nào chứa tất cả các từ này.",
-	"demo.banner": "Bản demo Feedora {version} với nội dung hư cấu. {install}.",
+	"demo.banner": "Bản demo Feedora {version} chỉ đọc với nội dung hư cấu. Một số tính năng được tắt có chủ ý. {install}.",
 	"demo.install": "Cài đặt Feedora",
 	"demo.invented": "Trang này được bịa ra cho bản demo: không có gì để mở.",
 	"demo.settings": "Không thể thay đổi các cài đặt bị làm mờ trong bản demo."

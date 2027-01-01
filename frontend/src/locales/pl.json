@@ -1550,7 +1550,7 @@
 	"highlights.search": "Szukaj w zaznaczeniach",
 	"highlights.none": "Brak zaznaczeń. Wybierz tekst w artykule i naciśnij Zaznacz.",
 	"highlights.noMatch": "Żadne zaznaczenie nie zawiera wszystkich tych słów.",
-	"demo.banner": "Wersja demonstracyjna Feedora {version} ze zmyśloną treścią. {install}.",
+	"demo.banner": "Wersja demonstracyjna Feedora {version} tylko do odczytu, ze zmyśloną treścią. Niektóre funkcje są celowo wyłączone. {install}.",
 	"demo.install": "Zainstaluj Feedora",
 	"demo.invented": "Ta strona jest zmyślona na potrzeby wersji demonstracyjnej: nie ma czego otwierać.",
 	"demo.settings": "W wersji demonstracyjnej nie można zmieniać wyszarzonych ustawień."

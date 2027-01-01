@@ -1370,7 +1370,7 @@
 	"highlights.search": "ハイライトを検索",
 	"highlights.none": "ハイライトはまだありません。記事のテキストを選択して「ハイライト」を押してください。",
 	"highlights.noMatch": "これらの語をすべて含むハイライトはありません。",
-	"demo.banner": "架空の内容による Feedora {version} のデモです。{install}。",
+	"demo.banner": "架空の内容による Feedora {version} の閲覧専用デモです。一部の機能は意図的に無効にしています。{install}。",
 	"demo.install": "Feedora をインストール",
 	"demo.invented": "このサイトはデモ用の架空のものです。開けるページはありません。",
 	"demo.settings": "グレー表示の設定は、デモでは変更できません。"
