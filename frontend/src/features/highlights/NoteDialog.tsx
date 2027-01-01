@@ -15,10 +15,15 @@ import styles from "./Highlights.module.css";
 // emoji counts once, where the browser's maxlength counts it twice or more.
 const MAX_NOTE = 2000;
 
+/** A note that couldn't be saved, and why. */
+export type Unsaved = { text: string; failure: string };
+
 export type NoteDialogProps = {
 	/** The highlighted text, shown above the note. */
 	quote: string;
 	note: string | null;
+	/** What was written when the box closed on a save that then failed. */
+	unsaved?: Unsaved;
 	/** Where the highlight shows: a popover beside it there, else (a touch
 	    screen) a dialog. */
 	anchor: DOMRect | null;
@@ -26,6 +31,9 @@ export type NoteDialogProps = {
 	/** Saves the note as written; an empty one removes it. Resolves to null
 	    once saved, else to why it wasn't. */
 	onSave: (note: string) => Promise<string | null>;
+	/** Opens the box again on a note whose save failed after it was closed
+	    without Cancel; false when it can't. */
+	onUnsaved: (unsaved: Unsaved) => boolean;
 };
 
 /** A highlight's note: a box with Save, which closes once the note is saved
@@ -33,16 +41,19 @@ export type NoteDialogProps = {
 export function NoteDialog({
 	quote,
 	note,
+	unsaved,
 	anchor,
 	onOpenChange,
 	onSave,
+	onUnsaved,
 }: NoteDialogProps) {
-	const [text, setText] = useState(note ?? "");
+	const [text, setText] = useState(unsaved?.text ?? note ?? "");
 	const [isSaving, setSaving] = useState(false);
-	const [failure, setFailure] = useState<string | null>(null);
+	const [failure, setFailure] = useState(unsaved?.failure ?? null);
 	const { locale } = useLocale();
 	const length = [...text].length;
 	const isOpen = useRef(true);
+	const isCancelled = useRef(false);
 	useEffect(() => {
 		isOpen.current = true;
 		return () => {
@@ -55,8 +66,15 @@ export function NoteDialog({
 		setSaving(true);
 		setFailure(null);
 		const failed = await onSave(text);
-		// Closed meanwhile: a toast says what the box no longer can.
+		// Closed meanwhile: it opens again, so that the text isn't lost. After
+		// Cancel, or once the article is left, a toast says it.
 		if (!isOpen.current) {
+			if (
+				failed &&
+				!isCancelled.current &&
+				onUnsaved({ text, failure: failed })
+			)
+				return;
 			// The reason only: the note as it is now can be long.
 			if (failed) showToast(failed.split("\n")[0] ?? failed);
 			return;
@@ -96,7 +114,13 @@ export function NoteDialog({
 				</p>
 			)}
 			<div className={styles.noteActions}>
-				<Button variant="secondary" onPress={close}>
+				<Button
+					variant="secondary"
+					onPress={() => {
+						isCancelled.current = true;
+						close();
+					}}
+				>
 					{t("dialog.cancel")}
 				</Button>
 				<Button type="submit" variant="primary" isPending={isSaving}>

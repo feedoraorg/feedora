@@ -112,7 +112,7 @@ export function Article({
 	// The toolbar is split in two.
 	const isPhone = useMediaQuery(PHONE);
 	const query = useItem(id, { untilExtracted: true });
-	const translate = useTranslate(id, query.data?.lang ?? null);
+	const translate = useTranslate(query.data, id);
 	const [isPickingLanguage, setPickingLanguage] = useState(false);
 	// The article as shown: its translation, or the one being written, in
 	// place of its title, text and language (product §6, Translation).
@@ -122,9 +122,9 @@ export function Article({
 	useArticleShortcuts(item);
 	useAnnounceStep(id, item, query.isError, announce);
 	useAnnounceTranslation(translate, query.data?.lang ?? null, announce);
-	const summarize = useSummarize(id);
+	const summarize = useSummarize(query.data, id);
 	const tab = useSummaryTab();
-	const discussionSummary = useSummarize(id, "discussion");
+	const discussionSummary = useSummarize(query.data, id, "discussion");
 	const reveal = useRevealCard(pane);
 	// Focused when the story section goes away under the focus.
 	const title = useRef<HTMLHeadingElement>(null);

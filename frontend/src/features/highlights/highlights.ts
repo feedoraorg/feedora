@@ -222,15 +222,17 @@ async function sendRemoval(
 
 /** Gives the highlight `note`; an empty one removes it. Shown at once; a
     failure is rolled back and thrown. Its `note` is what the page showed: one
-    changed since is a `note_changed`. */
+    changed since is a `note_changed`. The same note is sent only when
+    `isUnsure`, as the server may have another. */
 export async function changeNote(
 	queryClient: QueryClient,
 	highlight: Highlight,
 	note: string,
+	isUnsure = false,
 ): Promise<void> {
 	const { id, item_id: itemId } = highlight;
 	const kept = note.trim() ? note : null;
-	if (kept === highlight.note) return;
+	if (kept === highlight.note && !isUnsure) return;
 	void queryClient.cancelQueries({ queryKey: itemKey(itemId) });
 	const set = (value: string | null) =>
 		patch(queryClient, itemId, (highlights) =>
@@ -286,7 +288,8 @@ async function reread(
 /** What saves a note's text, as often as it takes: resolves to null once
     saved, else to why it wasn't. A highlight that could not be made, or was
     removed meanwhile, is made again first. A note changed meanwhile is given
-    with the reason, and the next save replaces it. */
+    with the reason, and the next save replaces it; one that an earlier save
+    of this box stored, its answer lost, is replaced at once. */
 export function noteSaver(
 	queryClient: QueryClient,
 	itemId: number,
@@ -296,11 +299,13 @@ export function noteSaver(
 ): (note: string) => Promise<string | null> {
 	const anchor = { quote, prefix, suffix, start };
 	let target: Highlight | null | Promise<Highlight | null> = highlight;
-	return async (note) => {
+	// The notes whose save failed: the server may have stored any of them.
+	const unsure = new Set<string>();
+	const save = async (note: string): Promise<string | null> => {
 		try {
 			target = await target;
 			target ??= await storeHighlight(queryClient, itemId, anchor, { merges });
-			await changeNote(queryClient, target, note);
+			await changeNote(queryClient, target, note, unsure.size > 0);
 			return null;
 		} catch (error) {
 			if (target && isGone(error)) {
@@ -318,11 +323,16 @@ export function noteSaver(
 				const current = shown && (await reread(queryClient, shown));
 				if (!current) return error.message;
 				target = current;
+				// Once each, so that two devices can't go on replacing it.
+				if (unsure.delete(current.note ?? "")) return save(note);
 				return [error.message, current.note].filter(Boolean).join("\n\n");
 			}
+			// As the server keeps it.
+			unsure.add(note.trim());
 			return error instanceof ApiError && isNetworkError(error)
 				? error.message
 				: t("highlights.noteFailed");
 		}
 	};
+	return save;
 }

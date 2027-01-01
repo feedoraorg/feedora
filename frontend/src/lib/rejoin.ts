@@ -10,7 +10,7 @@ export const REJOIN_WAITS = [0, 1000, 2000, 4000, 8000, 15000, 30000];
 
 /** Waits `ms`, then for the page to be in view; rejects once `signal`
     aborts. */
-function waited(ms: number, signal: AbortSignal): Promise<void> {
+export function waited(ms: number, signal: AbortSignal): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const done = () => {
 			clearTimeout(timer);

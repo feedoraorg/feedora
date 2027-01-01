@@ -670,3 +670,25 @@ test("while the model translates, a pulse shows, and a line says when it is slow
 	).toBeVisible();
 	await expect(article.locator("[data-pulse]")).toHaveCount(0);
 });
+
+test("a translation stored before its connection was lost shows, with no Retry", async ({
+	page,
+}) => {
+	const item = { ...ITEM };
+	await serve(page, item, stream());
+	let asked = 0;
+	await page.route("/api/items/1/translation", (route) => {
+		asked += 1;
+		item.translations = [TRANSLATION];
+		return route.abort();
+	});
+	await page.goto("/item/1");
+	const article = reader(page);
+	await menu(page, "Translate to French");
+	await expect(article.getByRole("heading", { level: 2 })).toHaveText(
+		TRANSLATION.title,
+	);
+	await expect(article.getByRole("alert")).toHaveCount(0);
+	await expect(article.getByRole("button", { name: "Retry" })).toHaveCount(0);
+	expect(asked).toBe(1);
+});

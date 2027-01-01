@@ -58,6 +58,9 @@ type Draft = {
 	editing: Turn | null;
 	/** The question a long conversation waits to send, with its size. */
 	asking: { body: Asked; text: string; size: SummarySize } | null;
+	/** The question whose answer failed, with the last answer's time before
+	    it: the server may have stored an answer all the same. */
+	failed: { text: string; before: string | undefined } | null;
 };
 
 const chatKey = (id: number) => ["chat", id] as const;
@@ -83,6 +86,7 @@ export function ChatDrawer({
 		question: "",
 		editing: null,
 		asking: null,
+		failed: null,
 	});
 	return (
 		<Drawer
@@ -105,7 +109,7 @@ export function ChatDrawer({
 function Conversation({
 	item,
 	lang,
-	draft: { question, editing, asking },
+	draft: { question, editing, asking, failed },
 	setDraft,
 	onClose,
 }: {
@@ -172,7 +176,8 @@ function Conversation({
 	const run = (body: Asked, text: string, confirmed = false) => {
 		const replaces = body.action !== "ask";
 		let isAsking = false;
-		change({ asking: null });
+		const before = messages[last]?.created_at;
+		change({ asking: null, failed: null });
 		setPending({ question: text, replaces });
 		// The button pressed goes while the answer is written.
 		box.current?.focus();
@@ -230,6 +235,7 @@ function Conversation({
 					giveBack(text);
 				}
 				if (status === "failed") {
+					change({ failed: { text, before } });
 					// The conversation may have changed meanwhile (another tab).
 					void queryClient.invalidateQueries({ queryKey: chatKey(item.id) });
 				}
@@ -239,6 +245,34 @@ function Conversation({
 			},
 		});
 	};
+
+	// The answer was stored, and only the connection lost: the question isn't
+	// left in the box, where Enter would pay for it again.
+	const answered = messages[last];
+	const isStored =
+		failed !== null &&
+		answered?.role === "assistant" &&
+		answered.status === "done" &&
+		answered.created_at !== failed.before &&
+		lastTurn.question === failed.text;
+	const { clear: clearFailure } = stream;
+	useEffect(() => {
+		if (!isStored) return;
+		clearFailure();
+		setDraft((draft) => {
+			const text = draft.failed?.text ?? "";
+			const isBack =
+				draft.question === text || draft.question.startsWith(`${text}\n\n`);
+			return {
+				...draft,
+				failed: null,
+				editing: null,
+				question: isBack
+					? draft.question.slice(text.length).trimStart()
+					: draft.question,
+			};
+		});
+	}, [isStored, clearFailure, setDraft]);
 
 	const dontSend = () => {
 		if (asking && asking.body.action !== "regenerate") giveBack(asking.text);

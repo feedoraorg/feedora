@@ -33,7 +33,7 @@ import { focusRow, HighlightList } from "./HighlightList";
 import styles from "./Highlights.module.css";
 import { makeHighlight, noteSaver, removeHighlight } from "./highlights";
 import { canHighlight, onGoToHighlight, onHighlightList } from "./listing";
-import { NoteDialog } from "./NoteDialog";
+import { NoteDialog, type Unsaved } from "./NoteDialog";
 
 // How long the selection bar stays after a press on it ends: the selection
 // that the press clears may change a moment after the finger or button lifts.
@@ -60,6 +60,7 @@ type Noting = {
 	/** Where it shows, for the popover; none on a touch screen. */
 	anchor: DOMRect | null;
 	note: string | null;
+	unsaved?: Unsaved;
 	save: (note: string) => Promise<string | null>;
 };
 
@@ -344,15 +345,33 @@ export function HighlightLayer({
 		if (highlight.note) setRemoving(highlight);
 		else void removeHighlight(queryClient, highlight);
 	};
+	const isMounted = useRef(true);
+	const nowNoting = useRef(noting);
+	useEffect(() => {
+		isMounted.current = true;
+		return () => {
+			isMounted.current = false;
+		};
+	}, []);
+	useEffect(() => {
+		nowNoting.current = noting;
+	}, [noting]);
 	const note = noting && (
 		<NoteDialog
 			quote={noting.quote}
 			note={noting.note}
+			unsaved={noting.unsaved}
 			anchor={noting.anchor}
 			onOpenChange={(isOpen) => {
 				if (!isOpen) setNoting(null);
 			}}
 			onSave={noting.save}
+			onUnsaved={(unsaved) => {
+				if (!isMounted.current || nowNoting.current) return false;
+				// A dialog: the text may have scrolled from under the popover.
+				setNoting({ ...noting, anchor: null, unsaved });
+				return true;
+			}}
 		/>
 	);
 	const question = removing && (

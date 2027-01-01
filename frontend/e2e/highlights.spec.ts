@@ -768,3 +768,48 @@ test("a note changed on another device is shown before it's replaced", async ({
 	await expect(dialog).toHaveCount(0);
 	expect(kept.note).toBe("Written on the computer");
 });
+
+test("a note whose box closed while it was saving opens again when it can't be saved", async ({
+	page,
+	isMobile,
+}) => {
+	const highlight = { ...SECOND, quote: "new driver", prefix: "", suffix: "" };
+	await serve(page, { ...ITEM, highlights: [highlight] });
+	let fail = () => {};
+	await page.route("/api/highlights/*", async (route) => {
+		await new Promise<void>((resolve) => {
+			fail = resolve;
+		});
+		return route.abort();
+	});
+	await page.goto("/item/1");
+	await expect.poll(() => painted(page)).toEqual(["new driver"]);
+	const dialog = page.getByRole("dialog", { name: "Note" });
+	const box = dialog.getByRole("textbox", { name: "Note" });
+	const open = async () => {
+		await clickOn(page, "driver", 0, isMobile ? "touch" : "mouse");
+		await page
+			.getByRole("toolbar", { name: "Highlight" })
+			.getByRole("button", { name: "Note" })
+			.click();
+	};
+	await open();
+	await box.fill("Written by hand");
+	const sent = page.waitForRequest("/api/highlights/*");
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await sent;
+	await page.keyboard.press("Escape");
+	await expect(dialog).toHaveCount(0);
+	fail();
+	await expect(box).toHaveValue("Written by hand");
+	await expect(dialog.getByRole("alert")).toContainText("can't be reached");
+
+	// Cancel drops it.
+	const again = page.waitForRequest("/api/highlights/*");
+	await dialog.getByRole("button", { name: "Save" }).click();
+	await again;
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+	fail();
+	await expect(page.getByText("Feedora can't be reached.")).toBeVisible();
+	await expect(dialog).toHaveCount(0);
+});

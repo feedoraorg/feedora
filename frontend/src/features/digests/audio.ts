@@ -5,11 +5,16 @@ import { navigate } from "../../app/router";
 import { ApiError, api } from "../../lib/api";
 import type { Digest } from "../../lib/apiTypes";
 import { plural, t } from "../../lib/i18n";
+import { waited } from "../../lib/rejoin";
 import { showToast } from "../../ui/toasts";
+import { retryDelay } from "../status/status";
 import { digestKey } from "./digests";
 
 /** How often a digest whose audio is being made is read again. */
 const AUDIO_POLL_MS = 2000;
+
+/** Resolves after `ms`, once the page is in view. */
+const inView = (ms: number) => waited(ms, new AbortController().signal);
 
 export function useAudioEstimate(id: number, number: number, enabled: boolean) {
 	return useQuery({
@@ -34,15 +39,17 @@ export function minutesLabel(seconds: number): string {
 const watches = new Map<number, number>();
 let generation = 0;
 
-/** Reads digest `id` again until none of its episodes is being made or
-    waits for it, also after its page is left, then says in a toast whether
-    the last one made is ready. A call
-    for a digest already watched starts over, so an answer read before a new
-    start can't end the new watch. */
+/** Reads digest `id` again, while the page is in view, until none of its
+    episodes is being made or waits for it, also after its page is left, then
+    says in a toast whether the last one made is ready. A call for a digest
+    already watched starts over, so an answer read before a new start can't
+    end the new watch. */
 export function watchAudio(queryClient: QueryClient, id: number): void {
 	const mine = ++generation;
 	watches.set(id, mine);
 	const isCurrent = () => watches.get(id) === mine;
+	// In a row: asked less and less often, as the status is.
+	let failures = 0;
 	const check = async () => {
 		if (!isCurrent()) return;
 		let digest: Digest;
@@ -62,16 +69,17 @@ export function watchAudio(queryClient: QueryClient, id: number): void {
 				watches.delete(id);
 				return;
 			}
-			setTimeout(check, AUDIO_POLL_MS);
+			void inView(retryDelay(failures++)).then(check);
 			return;
 		}
 		if (!isCurrent()) return;
+		failures = 0;
 		queryClient.setQueryData(digestKey(id), digest);
 		const pending = digest.episodes.some(
 			(episode) => episode.status === "making" || episode.status === "queued",
 		);
 		if (pending) {
-			setTimeout(check, AUDIO_POLL_MS);
+			void inView(AUDIO_POLL_MS).then(check);
 			return;
 		}
 		watches.delete(id);
@@ -88,7 +96,7 @@ export function watchAudio(queryClient: QueryClient, id: number): void {
 			},
 		);
 	};
-	setTimeout(check, AUDIO_POLL_MS);
+	void inView(AUDIO_POLL_MS).then(check);
 }
 
 /** Whether digest `id` is being watched. */
