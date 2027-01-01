@@ -21,6 +21,9 @@ type BodyOf<P extends keyof paths, M> =
 	Operation<P, M> extends { body: infer B } ? B : never;
 type Options<P extends keyof paths, M> = {
 	signal?: AbortSignal;
+	/** Gives up after QUICK_MS, as a lost connection: for a small request
+	    that others wait for. */
+	isQuick?: boolean;
 	query?: QueryOf<P, M>;
 	path?: PathOf<P, M>;
 	body?: BodyOf<P, M>;
@@ -54,6 +57,19 @@ export function failedChange(error: unknown, fallback: string): string {
 		: fallback;
 }
 
+// A phone that changes network can leave a request hanging for minutes.
+const QUICK_MS = 30_000;
+
+/** Aborts after QUICK_MS, or with `signal`. */
+function quickSignal(signal: AbortSignal | undefined): AbortSignal {
+	const controller = new AbortController();
+	const abort = () => controller.abort();
+	setTimeout(abort, QUICK_MS);
+	if (signal?.aborted) abort();
+	signal?.addEventListener("abort", abort, { once: true });
+	return controller.signal;
+}
+
 const GATEWAY_ERRORS = new Set([502, 503, 504]);
 
 export async function api<
@@ -62,7 +78,7 @@ export async function api<
 >(
 	method: M,
 	route: P,
-	{ signal, query, path, body }: Options<P, M> = {},
+	{ signal, isQuick, query, path, body }: Options<P, M> = {},
 ): Promise<Result<P, M>> {
 	const params: Record<string, unknown> = path ?? {};
 	const url = apiUrl(
@@ -72,22 +88,28 @@ export async function api<
 		}),
 		query,
 	);
-	const init: RequestInit = { method: method.toUpperCase(), signal };
+	const init: RequestInit = {
+		method: method.toUpperCase(),
+		signal: isQuick ? quickSignal(signal) : signal,
+	};
 	if (body !== undefined) {
 		init.headers = { "Content-Type": "application/json" };
 		init.body = JSON.stringify(body);
 	}
 	// A request app/boot.ts started for the first screen, if it is this one.
 	const early = method === "get" ? takeEarly(url) : undefined;
-	const response = await (early ?? fetch(url, init)).catch((error) => {
+	const lost = (error: unknown) => {
 		throw signal?.aborted
 			? error
 			: new ApiError(0, "network_error", t("error.network_error"));
-	});
+	};
+	const response = await (early ?? fetch(url, init)).catch(lost);
 	if (response.ok) {
 		// The generated types give a route without content a `null` response.
 		if (response.status === 204) return null as never;
-		return response.json().catch(() => {
+		return response.json().catch((error) => {
+			// Cut short on its way, unless it came whole and isn't JSON.
+			if (!(error instanceof SyntaxError)) return lost(error);
 			throw new ApiError(response.status, "unknown", t("error.unknown"));
 		});
 	}

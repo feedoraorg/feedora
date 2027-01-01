@@ -49,12 +49,12 @@ export async function makeHighlight(
 	try {
 		return await storeHighlight(queryClient, itemId, anchor, making);
 	} catch (error) {
-		if (!isNetworkError(error))
-			showToast(
-				error instanceof ApiError && error.code === "notes_too_long"
-					? error.message
-					: t("highlights.failed"),
-			);
+		void toastFailure(
+			error,
+			error instanceof ApiError && error.code === "notes_too_long"
+				? error.message
+				: t("highlights.failed"),
+		);
 		return null;
 	}
 }
@@ -91,6 +91,7 @@ async function storeHighlight(
 			api("post", "/api/items/{item_id}/highlights", {
 				path: { item_id: itemId },
 				body: { ...anchor, note, merges: merges.filter((id) => id > 0) },
+				isQuick: true,
 			}),
 		);
 		patch(queryClient, itemId, (highlights) =>
@@ -198,6 +199,7 @@ async function sendRemoval(
 			api("delete", "/api/highlights/{highlight_id}", {
 				path: { highlight_id: id },
 				body: { was: note },
+				isQuick: true,
 			}),
 		);
 		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
@@ -242,6 +244,7 @@ export async function changeNote(
 			api("patch", "/api/highlights/{highlight_id}", {
 				path: { highlight_id: id },
 				body: { note: kept, was: highlight.note },
+				isQuick: true,
 			}),
 		);
 		set(stored.note);

@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { pollStatus } from "../../app/queryClient";
 import { failedChange } from "../../lib/api";
+import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
 import { isNetworkError } from "./status";
 
 /** Says what failed. When Feedora can't be reached, the connection banner
-    says it instead. */
-export function toastFailure(error: unknown, message: string): void {
+    says it instead; when only this request was lost, that the change may not
+    have been made, as its answer may be all that was lost. */
+export async function toastFailure(
+	error: unknown,
+	message: string,
+): Promise<void> {
 	if (!isNetworkError(error)) showToast(failedChange(error, message));
+	else if (await pollStatus()) showToast(t("toast.lost"));
 }

@@ -81,6 +81,7 @@ export function useMarkAllRead({
 		patchItems(queryClient, ids, { read });
 		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 	};
+	const refresh = { label: t("list.refresh"), onAction: onRefresh };
 	const undo = useMutation({
 		mutationFn: (marked: MarkedRead) =>
 			api("post", "/api/items/mark-unread", { body: marked }),
@@ -88,7 +89,12 @@ export function useMarkAllRead({
 			done(ids, false);
 			if (last?.marking === marked) setLast(null);
 		},
-		onError: (error) => toastFailure(error, t("list.markAll.undoFailed")),
+		onError: async (error) => {
+			if (!isNetworkError(error))
+				return toastFailure(error, t("list.markAll.undoFailed"));
+			await pollStatus();
+			showToast(t("toast.lost"), { action: refresh });
+		},
 	});
 	const markAll = useMutation({
 		mutationFn: ({ newest, definition }: Loaded) =>

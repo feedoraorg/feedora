@@ -21,15 +21,46 @@ import { ApiError } from "../lib/api";
 // setup. Also for requests made outside queries, such as streams.
 export function onRequestError(error: unknown) {
 	toSignIn(error);
-	if (isNetworkError(error)) void pollStatus();
+	if (isNetworkError(error)) void refreshOnceReached();
 }
 
-/** Resolves once the status answers. */
-export const pollStatus = () =>
-	queryClient.refetchQueries(
+/** Resolves once the status answers: to whether it did at the first try, so
+    that no connection banner showed. */
+export async function pollStatus(): Promise<boolean> {
+	const cache = queryClient.getQueryCache();
+	const isFailing = () =>
+		Boolean(cache.find({ queryKey: STATUS_KEY })?.state.fetchFailureCount);
+	let hasFailed = isFailing();
+	const stop = cache.subscribe(() => {
+		hasFailed ||= isFailing();
+	});
+	await queryClient.refetchQueries(
 		{ queryKey: STATUS_KEY },
 		{ cancelRefetch: false },
 	);
+	stop();
+	return !hasFailed;
+}
+
+/** Reads again what the page shows, except loaded lists, whose rows would
+    move: their failed next page waits for Try again. */
+export const refreshShown = () =>
+	queryClient.invalidateQueries({
+		predicate: (query) =>
+			query.queryKey[0] !== STATUS_KEY[0] && !isLoadedList(query),
+	});
+
+let isRefreshing = false;
+
+// What was lost may be the answer alone, to a change that was made. After a
+// banner, StatusBanners does it. Once for several failures.
+async function refreshOnceReached() {
+	if (isRefreshing) return;
+	isRefreshing = true;
+	const hadNoBanner = await pollStatus();
+	isRefreshing = false;
+	if (hadNoBanner) void refreshShown();
+}
 
 // How many times in a row each query couldn't reach Feedora.
 const unreached = new WeakMap<Query<unknown, unknown, unknown>, number>();
@@ -68,6 +99,11 @@ export const queryClient = new QueryClient({
 	mutationCache: new MutationCache({ onError: onRequestError }),
 	defaultOptions: {
 		queries: {
+			// Sent even when the browser says it's offline: Feedora may be on
+			// this machine, and a request that fails shows the banner, where one
+			// that waits leaves the page blank without a word.
+			networkMode: "always",
+			refetchOnReconnect: true,
 			// The status poll retries for them: a query fails at once when
 			// Feedora can't be reached. What doesn't exist, such as a list whose
 			// trend is gone, is said at once too; other failures retry as usual.

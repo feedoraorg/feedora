@@ -21,11 +21,10 @@ import {
 	HeadphonesIcon,
 } from "../../ui/icons/icons";
 import { ProgressBar } from "../../ui/ProgressBar";
-import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
 import { PlayIcon } from "../player/icons";
 import { type Episodic, play } from "../player/player";
-import { isNetworkError } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { SetupLinks } from "../summary/SummaryCard";
 import { isWatched, minutesLabel, useAudioEstimate, watchAudio } from "./audio";
 import styles from "./Digests.module.css";
@@ -177,8 +176,8 @@ function CreateAll({ digest }: { digest: Digest }) {
 }
 
 function startFailed(error: Error) {
-	if (isNetworkError(error)) return;
-	showToast(
+	void toastFailure(
+		error,
 		error instanceof ApiError ? error.message : t("digests.audio.startFailed"),
 	);
 }
