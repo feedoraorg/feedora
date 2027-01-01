@@ -88,6 +88,15 @@ def test_a_name_finds_or_makes_the_category(run, call):
     assert listed == [{"id": blogs, "name": "Blogs"}, {"id": news, "name": "Nouvelles"}]
 
 
+def test_words_a_mark_tells_apart_are_two_categories(run, call):
+    async def body(db, headers):
+        one = await put_in(call, headers, add_source(db, "https://a.com/1"), "カキ")
+        two = await put_in(call, headers, add_source(db, "https://a.com/2"), "カギ")
+        assert one != two
+
+    run(body)
+
+
 def test_a_category_no_source_has_is_deleted(run, call):
     async def body(db, headers):
         one, two = add_source(db, "S1"), add_source(db, "S2")

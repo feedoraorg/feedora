@@ -143,6 +143,15 @@ def test_a_title_keyword_is_found_inside_a_sentence_without_spaces(db, title, hi
     assert store(db, source_id, title=title) == (rule if hides else None)
 
 
+@pytest.mark.parametrize("term", ["Café", "Cafe\u0301", "/^Café/"])
+@pytest.mark.parametrize("title", ["Café du matin", "Cafe\u0301 du matin"])
+def test_a_title_term_matches_an_accent_however_it_is_stored(db, term, title):
+    source_id = add_source(db)
+    rule = add_rule(db, "title_pattern", {"terms": [term]})
+
+    assert store(db, source_id, title=title) == rule
+
+
 @pytest.mark.parametrize(
     ("url", "hides"),
     [

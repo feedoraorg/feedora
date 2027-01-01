@@ -15,7 +15,7 @@ from feedora.core.stored import store, stored_json
 from feedora.items.access import Blocked
 from feedora.items.markdown import plain_text
 from feedora.items.pictures import text_picture
-from feedora.items.search_index import UNSPACED_TEXT, VERSION, index_text
+from feedora.items.search_index import VERSION, index_text
 from feedora.items.storage import (
     LOWER_LISTED,
     compress,
@@ -193,8 +193,8 @@ SEARCH_INDEX_KEY = "search_index"
 
 def update_search_index(db: sqlite3.Connection) -> None:
     """Startup: writes again the search rows written under older rules, those of
-    the articles with a script without spaces. A failure is tried again at the
-    next start: only words inside a sentence aren't found meanwhile."""
+    the articles the index doesn't hold as written. A failure is tried again at
+    the next start: only some words of their scripts aren't found meanwhile."""
     if stored_json(db, SEARCH_INDEX_KEY) == str(VERSION):
         return
     count = 0
@@ -206,10 +206,11 @@ def update_search_index(db: sqlite3.Connection) -> None:
             )
             for item_id, title, text_z in rows:
                 plain = plain_text(decompress(text_z)) if text_z else ""
-                if UNSPACED_TEXT.search(title) or UNSPACED_TEXT.search(plain):
+                written = index_text(title), index_text(plain)
+                if written != (title, plain):
                     count += db.execute(
                         "UPDATE items_fts SET title = ?, content = ? WHERE rowid = ?",
-                        (index_text(title), index_text(plain), item_id),
+                        (*written, item_id),
                     ).rowcount
             store(db, SEARCH_INDEX_KEY, VERSION)
     except sqlite3.Error as error:  # such as a full disk

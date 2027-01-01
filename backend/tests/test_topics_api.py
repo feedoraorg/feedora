@@ -109,6 +109,11 @@ def prototypes(db) -> dict[str, bytes | None]:
         ("Open  source", " open source ", True),
         ("ÉCOLE", "école", True),
         ("Security", "Securities", False),
+        # Another word with another mark, however it is stored.
+        ("カキ", "カギ", False),
+        ("カギ", "カキ\u3099", True),
+        ("क्या", "कया", False),
+        ("أمل", "امل", False),
     ],
 )
 def test_name_keys(one, other, same):
