@@ -8,7 +8,7 @@ Thank you for helping. Feedora takes **bug reports and ideas**, as [issues](http
 
 - Search the [open issues](https://github.com/feedoraorg/feedora/issues) first, and update to the latest release.
 - Say what you did, what you expected and what happened, with your version.
-- Add the lines of `docker logs feedora` from that moment. Read them first, and remove anything private.
+- Add the lines of `docker logs feedora` from that moment. Read them first, and remove anything private: setup codes, passwords, API keys, private addresses.
 - If a site or feed doesn't work, give its address when it is public.
 
 ## Suggest an idea

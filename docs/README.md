@@ -4,7 +4,7 @@ title: Documentation
 
 # Feedora documentation
 
-Feedora is a personal, self-hosted news reader. It collects your feeds, sites, newsletters and podcasts, keeps the full text of every article, and uses AI to sort, summarize, translate and read them aloud. These pages explain how to install it, run it on your own server, and what it can read.
+Feedora is a personal, self-hosted news reader. It collects your RSS feeds, sites, newsletters and podcasts, keeps the full text of your articles, and uses AI to sort, summarize, translate and read them aloud. These pages explain how to install it, run it on your own server, and what it can read.
 
 ## Pages
 

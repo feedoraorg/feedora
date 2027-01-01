@@ -13,7 +13,7 @@
   <a href="https://github.com/feedoraorg/feedora/releases">Releases</a>
 </p>
 
-Feedora collects your feeds, sites, newsletters and podcasts, keeps the full text of every article, and uses AI to sort, summarize, translate and read them aloud. It is a web app for your computer and your phone, with one account, and runs as a single Docker container on your own server.
+Feedora collects your RSS feeds, sites, newsletters and podcasts, keeps the full text of your articles, and uses AI to sort, summarize, translate and read them aloud. It is a web app for your computer and your phone, with one account, and runs as a single Docker container on your own server.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/reader-dark.webp">
@@ -93,6 +93,8 @@ You need a 64-bit server (amd64 or arm64) with 2 cores, 2 GB of RAM and 2 GB of 
      data:
      # browser_data:
    ```
+
+   On a server reachable from the internet, such as a VPS, [close the port](docs/reverse-proxy.md#close-the-port-on-a-public-server) before you start it.
 
 2. Start it:
 
