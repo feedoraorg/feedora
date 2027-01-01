@@ -7,6 +7,7 @@ import type { Item, ItemTopic } from "../../lib/apiTypes";
 import { IS_DEMO } from "../../lib/demo";
 import { HELD } from "../../lib/heldQuery";
 import { t } from "../../lib/i18n";
+import { byName } from "../../lib/names";
 import { PlainButton } from "../../ui/Button";
 import { PlusIcon, XIcon } from "../../ui/icons/icons";
 import { CheckMenuItem, Menu, MenuTrigger } from "../../ui/Menu";
@@ -100,10 +101,7 @@ function useChooseTopic(id: number) {
 	const toggle = (topic: ItemTopic, belongs: boolean) =>
 		setTopics((topics) =>
 			belongs
-				? [...topics.filter((other) => other.id !== topic.id), topic].sort(
-						(a, b) =>
-							a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
-					)
+				? byName([...topics.filter((other) => other.id !== topic.id), topic])
 				: topics.filter((other) => other.id !== topic.id),
 		);
 	const { mutate } = useMutation({

@@ -87,11 +87,24 @@ export function setCatalog(language: string, catalog: Record<string, string>) {
 
 type Values = Record<string, string | number>;
 
-/** Fills the `{name}` placeholders of a message; unknown ones stay visible. */
+// How a message's numbers are written; plain digits until the app says.
+let numbers: Intl.NumberFormat | undefined;
+
+/** Writes the numbers of messages as `locale` does from now on. */
+export function setNumberLocale(locale: string) {
+	numbers = new Intl.NumberFormat(locale);
+}
+
+/** Fills the `{name}` placeholders of a message, a number in the regional
+    format's digits; unknown ones stay visible. */
 export function format(message: string, values: Values): string {
-	return message.replace(/\{(\w+)\}/g, (placeholder, name: string) =>
-		Object.hasOwn(values, name) ? String(values[name]) : placeholder,
-	);
+	return message.replace(/\{(\w+)\}/g, (placeholder, name: string) => {
+		if (!Object.hasOwn(values, name)) return placeholder;
+		const value = values[name];
+		return typeof value === "number" && numbers
+			? numbers.format(value)
+			: String(value);
+	});
 }
 
 export function hasMessage(key: string): key is MessageKey {

@@ -2,7 +2,7 @@
 
 import { type ReactNode, useMemo } from "react";
 import { I18nProvider, RouterProvider } from "react-aria-components";
-import { formatLocale } from "../lib/i18n";
+import { formatLocale, setNumberLocale } from "../lib/i18n";
 import { useLocaleChoice } from "../lib/locale";
 
 declare module "react-aria-components" {
@@ -32,11 +32,16 @@ export type UiProviderProps = {
     format renders them again. Also gives the app's router for links. */
 export function UiProvider({ navigate, children }: UiProviderProps) {
 	const choice = useLocaleChoice();
-	const locale = useMemo(
-		() =>
-			formatLocale(document.documentElement.lang, choice, navigator.language),
-		[choice],
-	);
+	const locale = useMemo(() => {
+		const locale = formatLocale(
+			document.documentElement.lang,
+			choice,
+			navigator.language,
+		);
+		// Before what is below renders: `t()` isn't a hook.
+		setNumberLocale(locale);
+		return locale;
+	}, [choice]);
 	const ui = <I18nProvider locale={locale}>{children}</I18nProvider>;
 	return navigate ? (
 		<RouterProvider navigate={navigate}>{ui}</RouterProvider>

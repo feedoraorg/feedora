@@ -14,6 +14,7 @@ import { type ReaderPhase, useKept } from "../../app/readerPhase";
 import { openView, routeUrl } from "../../app/router";
 import type { Category, Source } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { matchKey } from "../../lib/names";
 import { ShortcutsOff } from "../../lib/shortcuts";
 import { timeSince } from "../../lib/time";
 import { DownloadButton } from "../../ui/Button";
@@ -139,8 +140,8 @@ function SourceList({
 			return {
 				source,
 				state: sourceState(source, now),
-				name: sourceName(source).toLocaleLowerCase(locale),
-				url: source.url.toLocaleLowerCase(locale),
+				name: matchKey(sourceName(source)),
+				url: matchKey(source.url),
 				asBrowser: fetch?.as_browser ?? false,
 				// Saved pages is never fetched.
 				fetched:
@@ -154,7 +155,7 @@ function SourceList({
 		entries.filter((entry) => isShown(entry, kind)).length;
 	// The rows follow the typing once the browser has time for them, so a
 	// letter shows at once however many there are.
-	const words = useDeferredValue(query).trim().toLocaleLowerCase(locale);
+	const words = matchKey(useDeferredValue(query).trim());
 	const grouped = useMemo(
 		() =>
 			groups(
@@ -238,9 +239,7 @@ function groups(
 	entries: Entry[],
 	categories: Category[] | undefined,
 ): [string, Entry[]][] {
-	const named = [...(categories ?? [])].sort((a, b) =>
-		a.name.localeCompare(b.name),
-	);
+	const named = categories ?? [];
 	const result: [string, Entry[]][] = named.map((category) => [
 		category.name,
 		entries.filter(

@@ -8,6 +8,7 @@ import {
 	ListBoxItem,
 	Popover,
 } from "react-aria-components";
+import { matchKey } from "../lib/names";
 import field from "./Field.module.css";
 import type { Option } from "./Option";
 import overlay from "./Popover.module.css";
@@ -36,9 +37,9 @@ export function Picker<K extends string>({
 	const [input, setInput] = useState("");
 	// A pick starts a fresh box, closed and empty, with the focus kept.
 	const [picks, setPicks] = useState(0);
-	const query = input.trim().toLocaleLowerCase();
+	const query = matchKey(input.trim());
 	const shown = options.filter((option) =>
-		option.label.toLocaleLowerCase().includes(query),
+		matchKey(option.label).includes(query),
 	);
 	return (
 		<AriaComboBox

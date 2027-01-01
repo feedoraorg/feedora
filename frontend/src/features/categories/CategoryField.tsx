@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../lib/i18n";
+import { matchKey } from "../../lib/names";
 import { ComboBox } from "../../ui/ComboBox";
 import { useCategories } from "./categories";
 
@@ -36,9 +37,9 @@ export function CategoryField({
 		sent.current = current;
 	}
 	// Every category until the text is changed, then those it matches.
-	const typed = value === current ? "" : value.trim().toLocaleLowerCase();
+	const typed = value === current ? "" : matchKey(value.trim());
 	const options = categories
-		.filter(({ name }) => !typed || name.toLocaleLowerCase().includes(typed))
+		.filter(({ name }) => !typed || matchKey(name).includes(typed))
 		.map(({ name }) => ({ id: name, label: name }));
 	const commit = (name: string) => {
 		const trimmed = name.trim();

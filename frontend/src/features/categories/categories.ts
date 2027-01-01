@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import type { QueryChoice } from "../../lib/heldQuery";
+import { byName } from "../../lib/names";
 
 export const CATEGORIES_KEY = ["categories"] as const;
 
@@ -12,6 +13,7 @@ export function useCategories(choice: QueryChoice = {}) {
 		...choice,
 		queryKey: CATEGORIES_KEY,
 		queryFn: ({ signal }) => api("get", "/api/categories", { signal }),
+		select: byName,
 	});
 }
 

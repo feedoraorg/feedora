@@ -186,7 +186,7 @@ test("the filters and Newest narrow and order the results", async ({
 	await expect.poll(last).toBe("q=linux&order=latest&source=2&starred=true");
 
 	await page.getByRole("button", { name: /Any time/ }).click();
-	await page.getByRole("option", { name: "Past week" }).click();
+	await page.getByRole("option", { name: "Past 7 days" }).click();
 	await expect.poll(() => requests.at(-1)?.get("since")).toBeTruthy();
 	const since = Date.parse(requests.at(-1)?.get("since") ?? "");
 	expect(Math.abs(Date.now() - 7 * 86_400_000 - since)).toBeLessThan(60_000);

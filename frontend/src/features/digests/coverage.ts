@@ -53,8 +53,9 @@ export function coverage(
 				count: number.format(found.left_out),
 			},
 		);
-	// Sentences end with a full stop in every interface language.
-	return leftOut ? [`${first}.`, `${leftOut}.`] : [`${first}.`];
+	return (leftOut ? [first, leftOut] : [first]).map((text) =>
+		t("sentences.end", { text }),
+	);
 }
 
 /** When a digest was written and how many articles it covers. */

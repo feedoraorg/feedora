@@ -2,6 +2,7 @@
 
 import type { SupportedSiteRow } from "../../lib/apiTypes";
 import { hasMessage, t } from "../../lib/i18n";
+import { matchKey } from "../../lib/names";
 
 export type SupportedSite = SupportedSiteRow;
 
@@ -25,10 +26,10 @@ export function matchingSites(
 	sites: readonly SupportedSite[],
 	typed: string,
 ): SupportedSite[] {
-	const wanted = typed.trim().toLowerCase();
+	const wanted = matchKey(typed.trim());
 	return sites.filter((site) =>
 		[siteName(site), site.example, t(`site.${site.id}.add`)].some((text) =>
-			text.toLowerCase().includes(wanted),
+			matchKey(text).includes(wanted),
 		),
 	);
 }
