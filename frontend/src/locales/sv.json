@@ -1430,7 +1430,7 @@
 	"highlights.search": "Sök i markeringar",
 	"highlights.none": "Inga markeringar än. Markera text i en artikel och tryck på Markera.",
 	"highlights.noMatch": "Ingen markering innehåller alla dessa ord.",
-	"demo.banner": "Demo av Feedora {version} med påhittat innehåll. {install}.",
+	"demo.banner": "Skrivskyddad demo av Feedora {version} med påhittat innehåll. Vissa funktioner är avstängda med flit. {install}.",
 	"demo.install": "Installera Feedora",
 	"demo.invented": "Webbplatsen är påhittad för demon: det finns inget att öppna.",
 	"demo.settings": "Nedtonade inställningar kan inte ändras i demon."

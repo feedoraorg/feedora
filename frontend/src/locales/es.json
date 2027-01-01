@@ -1431,7 +1431,7 @@
 	"highlights.search": "Buscar en los resaltados",
 	"highlights.none": "Aún no hay resaltados. Selecciona texto en un artículo y pulsa Resaltar.",
 	"highlights.noMatch": "Ningún resaltado tiene todas estas palabras.",
-	"demo.banner": "Demo de Feedora {version} con contenido inventado. {install}.",
+	"demo.banner": "Demo de solo lectura de Feedora {version} con contenido inventado. Algunas funciones están desactivadas a propósito. {install}.",
 	"demo.install": "Instalar Feedora",
 	"demo.invented": "Este sitio es inventado para la demo: no hay nada que abrir.",
 	"demo.settings": "Los ajustes atenuados no se pueden cambiar en la demo."

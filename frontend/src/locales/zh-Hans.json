@@ -1371,7 +1371,7 @@
 	"highlights.search": "搜索标注",
 	"highlights.none": "还没有标注。在文章中选择文字，然后按“标注”。",
 	"highlights.noMatch": "没有标注包含所有这些词。",
-	"demo.banner": "Feedora {version} 演示版，内容均为虚构。{install}。",
+	"demo.banner": "Feedora {version} 只读演示版，内容均为虚构，部分功能已特意停用。{install}。",
 	"demo.install": "安装 Feedora",
 	"demo.invented": "此网站是为演示虚构的，没有可打开的页面。",
 	"demo.settings": "灰显的设置在演示版中无法更改。"

@@ -1431,7 +1431,7 @@
 	"highlights.search": "Pesquisar destaques",
 	"highlights.none": "Ainda não há destaques. Selecione texto num artigo e toque em Destacar.",
 	"highlights.noMatch": "Nenhum destaque tem todas estas palavras.",
-	"demo.banner": "Demonstração do Feedora {version} com conteúdo inventado. {install}.",
+	"demo.banner": "Demonstração somente leitura do Feedora {version} com conteúdo inventado. Alguns recursos estão desativados de propósito. {install}.",
 	"demo.install": "Instalar o Feedora",
 	"demo.invented": "Este site foi inventado para a demonstração: não há nada para abrir.",
 	"demo.settings": "As configurações esmaecidas não podem ser alteradas na demonstração."

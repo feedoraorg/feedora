@@ -119,6 +119,6 @@ Keep your old reader until the articles have arrived and you have checked what c
 
 ## Move to another app
 
-- **Your sources:** export an OPML file in Settings › Fetching & filters. It leaves out mail folders, pages without a feed and Saved pages. Hacker News, X and Facebook sources are in it as page addresses, which most readers can't follow. The file holds any password or token your addresses contain.
+- **Your sources:** export an OPML file in Settings › Fetching & filters. It leaves out mail folders, pages without a feed and Saved pages. Some sources, such as those of Hacker News, are in it as page addresses, which most readers can't follow. The file holds any password or token your addresses contain.
 - **Your lists:** in the ⋯ menu of Starred, a category, a topic or a saved search, choose **Feed address…**. Another reader can follow it while Feedora runs. It holds the list's 50 newest articles, so it can't move all your stars. Anyone with that address can read the list.
 - **Your stars, highlights, notes and saved pages:** no other reader imports them. Download the database in Settings › Data and keep the file. Once unpacked, it is a standard SQLite database, which many free tools open.

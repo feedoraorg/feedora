@@ -9,7 +9,7 @@ Some pages load their articles with JavaScript, and some show them only once you
 
 ## Terms of the sites
 
-Many sites forbid reading them with a program, even with your own account, and may block your address, or limit or close the account. X, Facebook and Reddit do unless they gave permission, and Feedora has none from them.
+Many sites, large social networks and forums above all, forbid reading them with a program without their permission, even with your own account, and may block your address, or limit or close the account. Feedora has no such permission from any site: read a site's terms before you add it.
 
 You choose what Feedora reads, and you use it at your own risk: the Feedora project is not responsible if a site blocks you or closes your account. The [license](https://github.com/feedoraorg/feedora/blob/main/LICENSE) says the same: Feedora comes without warranty or liability. Feedora is not affiliated with any site named in this documentation.
 
