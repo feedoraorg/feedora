@@ -7,7 +7,11 @@ import type {
 	DiscussionSummary,
 	Item,
 } from "../../lib/apiTypes";
-import { type StreamRun, useChatStream } from "../../lib/useChatStream";
+import {
+	type StreamRun,
+	useChatStream,
+	useLostAnswer,
+} from "../../lib/useChatStream";
 import { itemKey } from "../list/items";
 
 export type SummaryRun = StreamRun;
@@ -25,13 +29,24 @@ export type SummaryKind = "article" | "discussion";
     article stops it, and the server keeps nothing. `hasStarted` once it ran
     here: the card then keeps the room a summary takes. A call big enough
     asks first: `asking` holds its size until `confirm` runs it or
-    `cancel` drops it. */
-export function useSummarize(id: number, kind: SummaryKind = "article") {
+    `cancel` drops it. `item` is the article as loaded. */
+export function useSummarize(
+	item: Item | undefined,
+	id: number,
+	kind: SummaryKind = "article",
+) {
 	const queryClient = useQueryClient();
 	const stream = useChatStream();
 	const [hasStarted, setStarted] = useState(false);
 	const [asking, setAsking] = useState<SummarySize | null>(null);
 	const { start: startStream } = stream;
+	const stored = kind === "article" ? item?.summary : item?.discussion_summary;
+	useLostAnswer(
+		stream.run,
+		stored?.created_at,
+		() => void queryClient.invalidateQueries({ queryKey: itemKey(id) }),
+		stream.clear,
+	);
 
 	const run = useCallback(
 		(confirmed: boolean) => {

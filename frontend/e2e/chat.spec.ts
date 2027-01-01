@@ -737,3 +737,35 @@ test("Clear says at once that Feedora can't be reached, and isn't sent later", a
 	await expect(drawer.getByText("Quoi de neuf ?")).toBeVisible();
 	expect(clears()).toBe(0);
 });
+
+test("a question answered before its connection was lost leaves the box", async ({
+	page,
+}) => {
+	const chat: Chat = { messages: [], text_changed: false };
+	await serve(page, chat);
+	let isAnswered = false;
+	await page.route("/api/items/1/chat", (route) => {
+		if (route.request().method() === "GET") return route.fallback();
+		if (isAnswered)
+			chat.messages = [
+				message("user", "Quoi de neuf ?"),
+				message("assistant", "Un pilote."),
+			];
+		return route.abort();
+	});
+	await page.goto("/item/1");
+	await chatButton(page).click();
+	const drawer = page.getByRole("dialog", { name: "Chat" });
+	const box = drawer.getByRole("textbox", { name: "Question" });
+	await box.fill("Quoi de neuf ?");
+	await box.press("Enter");
+	// Nothing was stored: it can be sent again.
+	await expect(drawer.getByRole("alert")).toContainText("can't be reached");
+	await expect(box).toHaveValue("Quoi de neuf ?");
+
+	isAnswered = true;
+	await box.press("Enter");
+	await expect(drawer.getByText("Un pilote.")).toBeVisible();
+	await expect(box).toHaveValue("");
+	await expect(drawer.getByRole("alert")).toHaveCount(0);
+});

@@ -9,7 +9,7 @@ import type {
 	Item,
 	OutputLanguage,
 } from "../../lib/apiTypes";
-import { useChatStream } from "../../lib/useChatStream";
+import { useChatStream, useLostAnswer } from "../../lib/useChatStream";
 import { itemKey } from "../list/items";
 import { useStatusData } from "../status/useStatus";
 import type { SummarySize } from "../summary/useSummarize";
@@ -41,10 +41,12 @@ export type Target = { language: OutputLanguage | null; tag: string };
     the provider translates when it can't. `run` streams meanwhile, so the
     reader shows the runs as they come, and `sources` holds each run of the
     original, once asked, so that the ones not written yet still show.
-    `lang` is the article's language. When it has none and the browser finds
-    that it is in the language asked for, nothing is sent: `own` holds that
-    target until `confirm` translates it all the same or `cancel` drops it. */
-export function useTranslate(id: number, lang: string | null) {
+    `item` is the article as loaded. When it has no language and the browser
+    finds that it is in the language asked for, nothing is sent: `own` holds
+    that target until `confirm` translates it all the same or `cancel` drops
+    it. */
+export function useTranslate(item: Item | undefined, id: number) {
+	const lang = item?.lang ?? null;
 	const queryClient = useQueryClient();
 	const stream = useChatStream();
 	const [parts, setParts] = useState<Part[]>([]);
@@ -64,6 +66,15 @@ export function useTranslate(id: number, lang: string | null) {
 	// The status counts topic suggestions only once a text model is set up.
 	const isOnDevice = useStatusData()?.topic_suggestions === null || isChosen;
 	const { start: startStream, clear, isStreaming } = stream;
+	useLostAnswer(
+		stream.run,
+		item?.translations.find((each) => each.lang === target?.tag)?.created_at,
+		() => void queryClient.invalidateQueries({ queryKey: itemKey(id) }),
+		() => {
+			clear();
+			if (target) setChosen(target.tag);
+		},
+	);
 	// Leaving the article ends a translation on the device too.
 	useEffect(() => () => onDevice.current?.abort(), []);
 

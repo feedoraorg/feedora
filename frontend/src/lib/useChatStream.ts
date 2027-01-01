@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { onRequestError } from "../app/queryClient";
 import { ApiError } from "./api";
 import { t } from "./i18n";
@@ -200,6 +200,31 @@ export function useChatStream() {
 	const [stream] = useState(createChatStream);
 	useEffect(() => stream.abort, [stream]);
 	return useStream(stream);
+}
+
+/** When the connection to an answer was lost, it may be stored all the same:
+    `read` then reads again what holds it, and once its `stamp` is another
+    than before, `onStored` shows it in place of the failure, so that nobody
+    asks, and pays, for it twice. */
+export function useLostAnswer(
+	run: StreamRun | null,
+	stamp: string | undefined,
+	read: () => void,
+	onStored: () => void,
+) {
+	const isLost = run?.status === "failed" && run.error.code === "network_error";
+	const before = useRef(stamp);
+	const calls = useRef({ read, onStored });
+	useEffect(() => {
+		calls.current = { read, onStored };
+	});
+	useEffect(() => {
+		if (isLost) calls.current.read();
+	}, [isLost]);
+	useEffect(() => {
+		if (!isLost) before.current = stamp;
+		else if (stamp && stamp !== before.current) calls.current.onStored();
+	}, [isLost, stamp]);
 }
 
 /** A stream's state for a component, with its controls. */

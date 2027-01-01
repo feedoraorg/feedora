@@ -611,3 +611,28 @@ test("a big article asks first, with its size, then runs or is left", async ({
 	await expect(card.getByRole("listitem")).toHaveText(SUMMARY.points);
 	expect(asked()).toBe(3);
 });
+
+test("a summary stored before its connection was lost shows, with no Retry", async ({
+	page,
+}) => {
+	const item = { ...ITEM };
+	await serve(page, item, [{ body: stream() }]);
+	let asked = 0;
+	// Cut before its end: nothing is stored, then only the end was lost.
+	await page.route("/api/items/1/summary", (route) => {
+		asked += 1;
+		if (asked === 2) item.summary = SUMMARY;
+		return route.abort();
+	});
+	await page.goto("/item/1");
+	const article = page.getByRole("region", { name: "Article", exact: true });
+	await article.getByRole("button", { name: "Summarize" }).first().click();
+	const failure = article.getByRole("alert");
+	await expect(failure).toContainText("Feedora can't be reached.");
+	await page.waitForTimeout(300);
+	await article.getByRole("button", { name: "Retry" }).click();
+	await expect(article.getByText(SUMMARY.tldr)).toBeVisible();
+	await expect(failure).toHaveCount(0);
+	await expect(article.getByRole("button", { name: "Retry" })).toHaveCount(0);
+	expect(asked).toBe(2);
+});

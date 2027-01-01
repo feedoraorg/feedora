@@ -384,4 +384,23 @@ describe("noteSaver", () => {
 		expect(api.mock.calls[0]?.[2].body.merges).toEqual([1]);
 		expect(shown()).toEqual([stored(2, 10, "new")]);
 	});
+
+	it("asks the server again after a failed save, even for the first text", async () => {
+		const { queryClient, shown } = setup([stored(1, 10)]);
+		const save = noteSaver(queryClient, ITEM, anchor(10), stored(1, 10));
+		// Stored, but its answer lost; then the box is emptied.
+		api.mockRejectedValueOnce(offline);
+		await save("new ");
+		api
+			.mockRejectedValueOnce(new ApiError(409, "note_changed", "changed"))
+			.mockResolvedValueOnce({ highlights: [stored(1, 10, "new")] })
+			.mockResolvedValueOnce(stored(1, 10));
+		expect(await save("")).toBeNull();
+		expect(api).toHaveBeenLastCalledWith(
+			"patch",
+			"/api/highlights/{highlight_id}",
+			expect.objectContaining({ body: { note: null, was: "new" } }),
+		);
+		expect(shown()).toEqual([stored(1, 10)]);
+	});
 });
