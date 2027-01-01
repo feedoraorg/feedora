@@ -511,6 +511,42 @@ for (const hasModel of [false, true]) {
 	});
 }
 
+test("an article the browser finds in the language asked for is translated only on a second word", async ({
+	page,
+}) => {
+	await fakeTranslator(page);
+	await page.addInitScript(() =>
+		Object.assign(window, {
+			LanguageDetector: {
+				availability: async () => "available",
+				create: async () => ({
+					detect: async () => [{ detectedLanguage: "fr", confidence: 0.99 }],
+					destroy: () => {},
+				}),
+			},
+		}),
+	);
+	const bodies = await serve(page, { ...ITEM, lang: null }, stream());
+	await serveRuns(page);
+	await page.goto("/item/1");
+	const article = reader(page);
+	await expect(article.getByText(/weniger Energie/)).toBeVisible();
+	await menu(page, "Translate to French");
+	const notice = article.getByText(
+		"This article seems to be in French already. Translate it anyway?",
+	);
+	await expect(notice).toBeVisible();
+	await expectAccessibleInBothSchemes(page, { screenshot: "translation-own" });
+	await article.getByRole("button", { name: "Not now" }).click();
+	await expect(notice).toHaveCount(0);
+	expect(bodies).toEqual([]);
+
+	await menu(page, "Translate to French");
+	await article.getByRole("button", { name: "Translate", exact: true }).click();
+	await expect.poll(() => bodies).toEqual([{}]);
+	await expect(notice).toHaveCount(0);
+});
+
 test("a long rest asks first, and what the device wrote is sent again", async ({
 	page,
 }) => {

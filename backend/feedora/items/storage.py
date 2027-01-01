@@ -379,6 +379,19 @@ def primary_subtag(tag: str | None) -> str | None:
     return primary if re.fullmatch(r"[a-z]{2,3}", primary) else None
 
 
+def text_language(tag: str | None) -> str | None:
+    """The language of a text, as an article keeps it: a declared tag's primary
+    subtag, and its script for Traditional Chinese, which has characters, a
+    font and a translation of its own."""
+    primary = primary_subtag(tag)
+    if primary != "zh":
+        return primary
+    subtags = set(re.split(r"[-_]", (tag or "").strip().lower()))
+    if "hant" in subtags or ("hans" not in subtags and subtags & {"tw", "hk", "mo"}):
+        return "zh-Hant"
+    return primary
+
+
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 """Unicode's control characters (`Cc`), line breaks and tabs among them."""
 _INVISIBLE = re.compile("[\u200b\ufeff\u202a-\u202e\u2066-\u2069]+")

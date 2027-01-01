@@ -37,7 +37,7 @@ from feedora.core.http import (
 )
 from feedora.core.site_switches import TURNED_OFF
 from feedora.core.threads import on_parsing_thread
-from feedora.items.storage import Entry, primary_subtag
+from feedora.items.storage import Entry, text_language
 from feedora.items.urls import url_key
 from feedora.sources.kinds import (
     Feed,
@@ -448,7 +448,7 @@ def _entry(post: dict[str, Any]) -> Entry:
         author=author.name,
         published_at=time_at(post, *_CREATED, per_second=1000),
         content=content,
-        lang=primary_subtag(lang),
+        lang=text_language(lang),
     )
 
 

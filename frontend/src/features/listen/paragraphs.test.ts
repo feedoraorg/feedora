@@ -141,6 +141,21 @@ test("cuts a long paragraph between sentences, and a long sentence between words
 	for (const part of cut) expect(part.length).toBeLessThanOrEqual(200);
 });
 
+test("cuts Chinese and Japanese, slower to say and without spaces, sooner", () => {
+	const sentence = "新聞によると、東京の会社は来年から新しい電車を走らせます。";
+	const parts = split(sentence.repeat(6), "ja");
+	expect(parts.join("")).toBe(sentence.repeat(6));
+	for (const part of parts) {
+		expect(part.length).toBeLessThanOrEqual(66);
+		expect(part.endsWith("。")).toBe(true);
+	}
+	// One sentence, cut between its words.
+	const long = "東京の会社と".repeat(40);
+	const cut = split(long, "ja");
+	expect(cut.join("")).toBe(long);
+	for (const part of cut) expect(part.length).toBeLessThanOrEqual(66);
+});
+
 test("keeps the words on either side of a line break apart", () => {
 	const root = el("p", ["line one", el("br"), "line two"]);
 	expect(read(el("div", [root]))).toEqual([["p", "line one line two"]]);

@@ -91,7 +91,8 @@ export function translatorTag(tag: string): string {
     translator, run by run (`onPart`), and gives what `POST …/translation`
     takes as `device`; null when the browser can't (no translator, an
     unknown language, a pair or device it doesn't support, any failure), so
-    the provider translates instead. Must start within a press: a model the
+    the provider translates instead; "own" when the browser finds that an
+    article without a language is in `target` already. Must start within a press: a model the
     browser hasn't downloaded yet downloads only then (`onStep`). `asked`, when
     given, is the article's runs already asked for. An abort through `signal`
     rejects. */
@@ -113,7 +114,7 @@ export async function translateOnDevice({
 	onPart: (part: Part) => void;
 	asked?: Promise<TranslationRuns>;
 	browser?: Browser;
-}): Promise<DeviceTranslation | null> {
+}): Promise<DeviceTranslation | "own" | null> {
 	const translators = browser.Translator;
 	if (!translators) return null;
 	let translator: Translator | undefined;
@@ -136,6 +137,7 @@ export async function translateOnDevice({
 				.map((run) => run.text)
 				.join("\n\n");
 			const found = await detected(browser, `${given.title}\n\n${text}`);
+			if (found === translatorTag(target)) return "own";
 			translator = found
 				? await created(translators, found, target, signal, onStep)
 				: undefined;

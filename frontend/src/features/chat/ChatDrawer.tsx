@@ -74,7 +74,7 @@ export function ChatDrawer({
 	onOpenChange,
 }: {
 	item: Item;
-	/** The output language answers are written in. */
+	/** The output language new answers are written in. */
 	lang: string | undefined;
 	isOpen: boolean;
 	onOpenChange: (isOpen: boolean) => void;
@@ -220,6 +220,7 @@ function Conversation({
 								content: partial,
 								status: "stopped",
 								created_at: "",
+								lang,
 							},
 						],
 					);
@@ -402,7 +403,11 @@ function Conversation({
 						key={index}
 						className={message.role === "user" ? styles.asked : undefined}
 					>
-						<Message message={message} url={item.url} lang={lang} />
+						<Message
+							message={message}
+							url={item.url}
+							lang={message.lang ?? lang}
+						/>
 						{canAct && (
 							<div className={styles.actions}>
 								<IconButton

@@ -103,6 +103,7 @@ export type ChatMessage = {
 	created_at: string;
 	trimmed?: boolean;
 	request_tokens?: number | null;
+	lang?: string | null;
 };
 
 export type ChatRequest = {

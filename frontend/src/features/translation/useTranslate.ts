@@ -41,13 +41,16 @@ export type Target = { language: OutputLanguage | null; tag: string };
     the provider translates when it can't. `run` streams meanwhile, so the
     reader shows the runs as they come, and `sources` holds each run of the
     original, once asked, so that the ones not written yet still show.
-    `lang` is the article's language. */
+    `lang` is the article's language. When it has none and the browser finds
+    that it is in the language asked for, nothing is sent: `own` holds that
+    target until `confirm` translates it all the same or `cancel` drops it. */
 export function useTranslate(id: number, lang: string | null) {
 	const queryClient = useQueryClient();
 	const stream = useChatStream();
 	const [parts, setParts] = useState<Part[]>([]);
 	const [target, setTarget] = useState<Target | null>(null);
 	const [asking, setAsking] = useState<SummarySize | null>(null);
+	const [own, setOwn] = useState<Target | null>(null);
 	const [chosen, setChosen] = useState<string | null | undefined>();
 	const [device, setDevice] = useState<DeviceStep | null>(null);
 	const [sources, setSources] = useState<string[] | null>(null);
@@ -65,10 +68,11 @@ export function useTranslate(id: number, lang: string | null) {
 	useEffect(() => () => onDevice.current?.abort(), []);
 
 	const run = useCallback(
-		(next: Target, confirmed: boolean) => {
+		(next: Target, confirmed: boolean, isOwn = false) => {
 			if (isStreaming || onDevice.current) return;
 			setTarget(next);
 			setAsking(null);
+			setOwn(null);
 			setParts([]);
 			setSources(null);
 			const runs = api("get", "/api/items/{item_id}/translation/runs", {
@@ -118,7 +122,7 @@ export function useTranslate(id: number, lang: string | null) {
 				send(made.current);
 				return;
 			}
-			if (!isOnDevice || !hasDeviceTranslator()) {
+			if (isOwn || !isOnDevice || !hasDeviceTranslator()) {
 				send(null);
 				return;
 			}
@@ -147,6 +151,11 @@ export function useTranslate(id: number, lang: string | null) {
 					live((device) => {
 						onDevice.current = null;
 						setDevice(null);
+						if (device === "own") {
+							setSources(null);
+							setOwn(next);
+							return;
+						}
 						// The provider translates it all: what the device wrote goes.
 						if (!device) setParts([]);
 						send(device);
@@ -158,11 +167,12 @@ export function useTranslate(id: number, lang: string | null) {
 	);
 	const start = useCallback((next: Target) => run(next, false), [run]);
 	const confirm = useCallback(() => {
-		if (target) run(target, true);
-	}, [run, target]);
+		if (target) run(target, !own, !!own);
+	}, [run, target, own]);
 	const cancel = useCallback(() => {
 		made.current = null;
 		setAsking(null);
+		setOwn(null);
 	}, []);
 	// Stop, or leaving the article: what the device wrote goes away.
 	const stopDevice = useCallback(() => {
@@ -195,6 +205,7 @@ export function useTranslate(id: number, lang: string | null) {
 		sources,
 		target,
 		asking,
+		own,
 		chosen,
 		choose,
 		start,

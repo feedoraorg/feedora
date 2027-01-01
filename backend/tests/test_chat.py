@@ -157,6 +157,8 @@ def test_three_turns_are_stored_and_sent(app, run, asgi_get):
     assert done["message"]["content"] == "Oui."
     assert done["message"]["status"] == "done"
     assert done["message"]["model"] == "text-model"
+    # Each answer keeps the language it was asked in.
+    assert [m["lang"] for m in chat["messages"]] == [None, "en"] * 3
     assert turns(chat) == [
         ("user", "Quand ?"),
         ("assistant", "Mardi."),

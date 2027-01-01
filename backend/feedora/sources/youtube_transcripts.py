@@ -29,7 +29,7 @@ from feedora.core.http import (
     retry_after,
 )
 from feedora.core.threads import on_parsing_thread
-from feedora.items.storage import primary_subtag
+from feedora.items.storage import primary_subtag, text_language
 from feedora.sources.sites import json_at, string
 from feedora.sources.youtube import linked_video
 
@@ -165,7 +165,7 @@ async def transcript(fetcher: Fetcher, url: str) -> Transcript:
         heading += f"*{_escaped(name)}*\n\n"
     said = " ".join(cue for _, cue in cues)
     long_enough = len(said.split()) + len(_CJK.findall(said)) >= LANG_WORDS
-    return Transcript(heading + text, primary_subtag(lang) if long_enough else None)
+    return Transcript(heading + text, text_language(lang) if long_enough else None)
 
 
 def transcript_word(tag: str) -> str:
