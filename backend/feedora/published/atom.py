@@ -199,10 +199,12 @@ def document(feed: Feed, base: str, host: str, self_url: str) -> bytes:
         in_app = f"{base}{feed.path}/item/{item.id}"
         # Its address, which no other article has: an item id can be given
         # again once its article is deleted. An email's holds its Message-ID,
-        # which opens nothing in a feed reader: its hash stands in for it.
+        # which opens nothing in a feed reader: its hash stands in for it,
+        # under the project's own domain, so that Feedora can change address
+        # without its emails coming back as new.
         if item.url.startswith(MAIL_SCHEME):
             digest = hashlib.sha256(item.url.encode()).hexdigest()[:32]
-            _text(element, "id", f"tag:{host},{TAG_YEAR}:email/{digest}")
+            _text(element, "id", f"tag:feedora.org,{TAG_YEAR}:email/{digest}")
             _text(element, "title", item.title)
             ET.SubElement(
                 element, "link", rel="alternate", type="text/html", href=in_app
