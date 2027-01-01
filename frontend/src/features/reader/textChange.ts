@@ -9,9 +9,8 @@ import { useCallback } from "react";
 import { api } from "../../lib/api";
 import type { Item, ItemPage } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
-import { showToast } from "../../ui/toasts";
 import { ITEMS_KEY, itemKey } from "../list/items";
-import { isNetworkError } from "../status/status";
+import { toastFailure } from "../status/toastFailure";
 import { summarySizeKey } from "../summary/summary";
 
 export type TextChange = "refetch" | "useFeedText";
@@ -92,8 +91,8 @@ export function useTextChange({
 			onChanged?.();
 		},
 		onError: (error, { change }) => {
-			if (isNetworkError(error)) return;
-			showToast(
+			void toastFailure(
+				error,
 				t(change === "refetch" ? refetchFailed : "reader.feedTextFailed"),
 			);
 		},

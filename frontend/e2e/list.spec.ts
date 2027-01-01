@@ -848,6 +848,42 @@ test("the ⋯ menu undoes the last Mark all as read once its toast is gone", asy
 	await expect(page.getByRole("menuitem")).toHaveText(["Mark all as read"]);
 });
 
+test("an Undo of Mark all as read whose answer is lost offers Refresh", async ({
+	page,
+}) => {
+	const unread = new Set([1, 2]);
+	await serveList(page, () =>
+		itemPage([1, 2].map((id) => row(id, { read: !unread.has(id) }))),
+	);
+	await page.route(isStatus, (route) =>
+		route.fulfill({
+			json: status({ unread: { ...status().unread, stream: unread.size } }),
+		}),
+	);
+	await page.route(/\/api\/items\/mark-read$/, (route) => {
+		unread.clear();
+		return route.fulfill({
+			json: { ids: [1, 2], read_at: "2026-11-03T10:00:00Z" },
+		});
+	});
+	// Undone, but the page isn't told.
+	await page.route(/\/api\/items\/mark-unread$/, (route) => {
+		unread.add(1).add(2);
+		return route.abort();
+	});
+	await page.goto("/");
+	const unreadRows = list(page).getByRole("link", { name: /^Unread / });
+	await expect(unreadRows).toHaveCount(2);
+	await listAction(page, "Mark all as read");
+	await page.getByRole("button", { name: "Mark as read" }).click();
+	await expect(unreadRows).toHaveCount(0);
+	await page.getByRole("button", { name: "Undo" }).click();
+	const toast = page.getByRole("alertdialog");
+	await expect(toast).toContainText("The connection was lost");
+	await toast.getByRole("button", { name: "Refresh" }).click();
+	await expect(unreadRows).toHaveCount(2);
+});
+
 test("Mark all as read refuses an edited search, and says when its answer is lost", async ({
 	page,
 }) => {

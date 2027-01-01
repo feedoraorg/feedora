@@ -246,7 +246,12 @@ export function Rows({
 	mark,
 	note,
 }: RowsProps) {
-	const { data, hasNextPage, isFetching, fetchNextPage } = query;
+	const { hasNextPage, isFetching, fetchNextPage } = query;
+	// A search that failed doesn't keep the earlier one's results.
+	const data =
+		query.isPlaceholderData && query.errorUpdateCount > 0
+			? undefined
+			: query.data;
 	const open = route.itemId;
 	// Starred shows no unstarred row, the open article's neither; Previous
 	// and Next still step from its place until the reader moves on. Picked
@@ -285,10 +290,16 @@ export function Rows({
 	useLoadAhead(end, canLoadMore, fetchNextPage, scrollRoot);
 
 	if (!pages) {
-		// A lost connection shows its banner and reloads the list once back.
-		return query.isError && !isNetworkError(query.error) ? (
+		// A lost connection shows its banner and reloads the list once back: it
+		// is said here only if that failed too, and while it is tried again.
+		const message =
+			query.errorUpdateCount > 1 &&
+			(!query.error || isNetworkError(query.error))
+				? t("error.network_error")
+				: query.isError && !isNetworkError(query.error) && query.error.message;
+		return message ? (
 			<p role="alert" className={styles.empty}>
-				{query.error.message}
+				{message}
 			</p>
 		) : null;
 	}

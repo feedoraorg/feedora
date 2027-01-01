@@ -285,8 +285,8 @@ export function HighlightLayer({
 			if (!anchor) return false;
 			getSelection()?.removeAllRanges();
 			setBar(null);
-			announce(t("highlights.done"));
 			const made = makeHighlight(queryClient, item.id, anchor, { merges });
+			void made.then((stored) => stored && announce(t("highlights.done")));
 			if (withNote) {
 				const notes = item.highlights
 					.filter((each) => merges.includes(each.id) && each.note)

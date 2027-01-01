@@ -17,6 +17,7 @@ import type {
 	StateChange,
 } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
+import { showToast } from "../../ui/toasts";
 import { isNetworkError, retryDelay, STATUS_KEY } from "../status/status";
 import { toastFailure } from "../status/toastFailure";
 import {
@@ -93,6 +94,12 @@ export function revertOf(
 	return revert as ItemPatch;
 }
 
+const isMade = (patch: ItemPatch, now: KnownState) =>
+	(Object.keys(patch) as (keyof ItemPatch)[]).every(
+		// A list's row doesn't know its feedback.
+		(key) => now[key] === undefined || now[key] === patch[key],
+	);
+
 type Change = {
 	id: number;
 	change: StateChange;
@@ -104,10 +111,11 @@ type Change = {
 
 /** Changes an article's state: shown at once everywhere it is loaded, and
     rolled back with a toast if the server refuses it. A lost connection
-    rolls it back too, and shows its banner instead of a toast: there is no
-    offline queue. Changes reach the server one at a time, in order; the
-    counts are read once the last one is answered, which none waits for. After
-    any failure the article's state is read again (readStateAgain). */
+    rolls it back too, and shows its banner instead of a toast, unless only
+    this request was lost: there is no offline queue. Changes reach the
+    server one at a time, in order; the counts are read once the last one is
+    answered, which none waits for. After any failure the article's state is
+    read again (readStateAgain). */
 export function useChangeState() {
 	const queryClient = useQueryClient();
 	const { mutate } = useMutation({
@@ -115,6 +123,8 @@ export function useChangeState() {
 			api("put", "/api/items/{item_id}/state", {
 				path: { item_id: id },
 				body: change,
+				// The next changes wait for it.
+				isQuick: true,
 			}),
 		scope: { id: CHANGES },
 		onMutate: ({ id, change }) => {
@@ -133,8 +143,16 @@ export function useChangeState() {
 					revertOf(context.patch, context.before, now),
 				);
 			}
-			toastFailure(error, failed ?? t("item.changeFailed"));
-			void readStateAgain(queryClient, id);
+			const message = failed ?? t("item.changeFailed");
+			const reading = readStateAgain(queryClient, id);
+			if (!isNetworkError(error) || !context)
+				return void toastFailure(error, message);
+			// Said once the state is read again: the change may have been made.
+			void Promise.all([pollStatus(), reading]).then(([hadNoBanner]) => {
+				const now = knownState(queryClient, id);
+				if (hadNoBanner && now && !isMade(context.patch, now))
+					showToast(message);
+			});
 		},
 		onSuccess: (state, variables) => {
 			const { id, onSaved } = variables;
@@ -216,49 +234,51 @@ export function changesSent(queryClient: QueryClient): Promise<void> {
 	});
 }
 
-const reading = new Set<number>();
+const readings = new Map<number, Promise<void>>();
 
 /** After a failed change, whose answer may be all that was lost: once Feedora
     answers and no change is on its way, sets the article's state, and its
     story's, as the server has them wherever they are loaded. No list is
     loaded again, so no row moves, and the change isn't sent again. */
-export async function readStateAgain(
+export function readStateAgain(
 	queryClient: QueryClient,
 	id: number,
 ): Promise<void> {
-	if (reading.has(id)) return;
-	reading.add(id);
-	try {
-		for (let failures = 0; ; ) {
-			await pollStatus();
-			await changesSent(queryClient);
-			const before = made;
-			try {
-				const item = await api("get", "/api/items/{item_id}", {
-					path: { item_id: id },
+	const reading =
+		readings.get(id) ??
+		readState(queryClient, id).finally(() => readings.delete(id));
+	readings.set(id, reading);
+	return reading;
+}
+
+async function readState(queryClient: QueryClient, id: number) {
+	for (let failures = 0; ; ) {
+		await pollStatus();
+		await changesSent(queryClient);
+		const before = made;
+		try {
+			const item = await api("get", "/api/items/{item_id}", {
+				path: { item_id: id },
+			});
+			if (made !== before) continue;
+			const { read, starred, picked, feedback, story } = item;
+			patchItem(queryClient, id, { read, starred, picked, feedback });
+			for (const isRead of [true, false]) {
+				const members = story.filter((member) => member.read === isRead);
+				const story_changed = members.map((member) => member.id);
+				showStoryChange(queryClient, id, {
+					...item,
+					read: isRead,
+					story_changed,
 				});
-				if (made !== before) continue;
-				const { read, starred, picked, feedback, story } = item;
-				patchItem(queryClient, id, { read, starred, picked, feedback });
-				for (const isRead of [true, false]) {
-					const members = story.filter((member) => member.read === isRead);
-					const story_changed = members.map((member) => member.id);
-					showStoryChange(queryClient, id, {
-						...item,
-						read: isRead,
-						story_changed,
-					});
-				}
-				return;
-			} catch (error) {
-				// Gone, or refused: the next load says so.
-				if (!isNetworkError(error)) return;
-				const wait = retryDelay(failures++);
-				await new Promise((resolve) => setTimeout(resolve, wait));
 			}
+			return;
+		} catch (error) {
+			// Gone, or refused: the next load says so.
+			if (!isNetworkError(error)) return;
+			const wait = retryDelay(failures++);
+			await new Promise((resolve) => setTimeout(resolve, wait));
 		}
-	} finally {
-		reading.delete(id);
 	}
 }
 

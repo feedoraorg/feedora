@@ -23,7 +23,6 @@ import { brokenRules } from "../auth/passwordPolicy";
 import { formatWait } from "../auth/signIn";
 import { SignedInBrowser } from "../browser/SignedInBrowser";
 import { PublishedFeeds } from "../published/PublishedFeeds";
-import { isNetworkError } from "../status/status";
 import { toastFailure } from "../status/toastFailure";
 import { Group, Row } from "./Rows";
 import styles from "./Settings.module.css";
@@ -133,9 +132,8 @@ function AccountRows({
 	);
 }
 
-/** The message of a failed request, unless the connection banner shows it. */
-export function messageOf(error: unknown, locale: string): string | null {
-	if (isNetworkError(error)) return null;
+/** The message of a failed request. */
+export function messageOf(error: unknown, locale: string): string {
 	if (!(error instanceof ApiError)) return t("error.unknown");
 	if (error.code === "login_throttled") {
 		return t("login.throttled", {

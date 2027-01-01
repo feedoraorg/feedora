@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Item, ItemRow, Source } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
+import { goOffline, goOnline } from "./offline";
 import { settled } from "./settled";
 import { DEFAULT_SETTINGS, isStatus, serveStatus, status } from "./status";
 import { doubleTap, drag, pinch } from "./touch";
@@ -1145,16 +1146,17 @@ test("without a connection, a change is rolled back without a toast", async ({
 	page,
 }) => {
 	const changes = await serveItems(page, [item(1, { read: true })]);
-	await page.route(/\/api\/items\/1\/state$/, (route) => {
-		changes.push("aborted");
-		return route.abort();
-	});
 	await page.goto("/item/1");
 	const star = toolbar(page).getByRole("button", { name: "Star" });
+	await expect(star).toBeVisible();
+	await goOffline(page);
 	await star.click();
-	await expect.poll(() => changes).toEqual(["aborted"]);
+	// The banner says why.
+	await expect(page.getByText("Can't reach Feedora")).toBeVisible();
 	await expect(star).toHaveAttribute("aria-pressed", "false");
+	await goOnline(page);
 	await expect(page.getByRole("alertdialog")).toHaveCount(0);
+	expect(changes).toEqual([]);
 });
 
 test("Share copies the original's link without a share sheet", async ({

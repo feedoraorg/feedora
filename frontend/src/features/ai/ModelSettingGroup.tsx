@@ -412,7 +412,7 @@ function SpeechPreview({
 	const problem =
 		preview.isError &&
 		(preview.error instanceof ApiError
-			? (messageOf(preview.error, locale) ?? t("error.network_error"))
+			? messageOf(preview.error, locale)
 			: preview.error.message);
 	return (
 		<div className={styles.preview}>

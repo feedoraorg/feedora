@@ -21,7 +21,9 @@ vi.mock("../../lib/api", async (actual) => ({
 }));
 vi.mock("../../ui/toasts", () => ({ showToast }));
 const onRequestError = vi.hoisted(() => vi.fn());
-vi.mock("../../app/queryClient", () => ({ onRequestError }));
+// Whether the status answered at its first try, with no connection banner.
+const pollStatus = vi.hoisted(() => vi.fn(async () => false));
+vi.mock("../../app/queryClient", () => ({ onRequestError, pollStatus }));
 
 const { ApiError } = await import("../../lib/api");
 
@@ -122,6 +124,16 @@ describe("makeHighlight", () => {
 		expect(shown()).toEqual([]);
 		expect(showToast).not.toHaveBeenCalled();
 	});
+
+	it("says it when only its request was lost", async () => {
+		const { queryClient } = setup();
+		api.mockRejectedValue(new ApiError(0, "network_error", "offline"));
+		pollStatus.mockResolvedValueOnce(true);
+
+		await makeHighlight(queryClient, ITEM, anchor(10));
+		await vi.waitFor(() => expect(showToast).toHaveBeenCalledOnce());
+		expect(showToast.mock.lastCall?.[0]).toContain("connection was lost");
+	});
 });
 
 describe("removeHighlight", () => {
@@ -137,6 +149,7 @@ describe("removeHighlight", () => {
 			{
 				path: { highlight_id: 1 },
 				body: { was: "note" },
+				isQuick: true,
 			},
 		);
 
@@ -259,6 +272,7 @@ describe("changeNote", () => {
 			{
 				path: { highlight_id: 1 },
 				body: { note: "Saved ", was: null },
+				isQuick: true,
 			},
 		);
 		expect(shown()[0]?.note).toBe("Saved");

@@ -9,12 +9,12 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useRef } from "react";
-import { ApiError, api, failedChange } from "../../lib/api";
+import { ApiError, api } from "../../lib/api";
 import type { HiddenPage, Rule, RuleChange } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
 import { ITEMS_KEY } from "../list/items";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
 import { toastFailure } from "../status/toastFailure";
 import {
 	HIDDEN_KEY,
@@ -127,10 +127,7 @@ export function useChangeRule(id: number, onSaved: () => void) {
 		},
 		onError: (error, { change, previous }) => {
 			if (previous) patch(previous);
-			// The connection banner reports a server that can't be reached.
-			if (!change.params && !isNetworkError(error)) {
-				showToast(failedChange(error, t("settings.saveFailed")));
-			}
+			if (!change.params) void toastFailure(error, t("settings.saveFailed"));
 		},
 	});
 	// A change can be a function of the rule as it stands: a press made before

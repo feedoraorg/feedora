@@ -15,7 +15,7 @@ import { Checkbox } from "../../ui/Checkbox";
 import { DialogActions } from "../../ui/Dialog";
 import { showToast } from "../../ui/toasts";
 import { formatUsd } from "../ai/usage";
-import { isNetworkError, STATUS_KEY } from "../status/status";
+import { STATUS_KEY } from "../status/status";
 import { toastFailure } from "../status/toastFailure";
 import { SetupLinks } from "../summary/SummaryCard";
 import styles from "./Suggestions.module.css";
@@ -221,11 +221,8 @@ function Card({ suggestion }: { suggestion: TopicSuggestion }) {
 		// Gone already is as good.
 		onSettled: refresh,
 		onError: (error) => {
-			if (
-				!isNetworkError(error) &&
-				!(error instanceof ApiError && error.code === "not_found")
-			)
-				showToast(t("suggestion.dismissFailed"));
+			if (!(error instanceof ApiError && error.code === "not_found"))
+				void toastFailure(error, t("suggestion.dismissFailed"));
 		},
 	});
 	const toggle = (id: number, isTicked: boolean) => {
