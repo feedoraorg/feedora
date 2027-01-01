@@ -19,3 +19,19 @@ test("the app opens with no accessibility violations", async ({ page }) => {
 	await expectAccessibleInBothSchemes(page);
 	expect(errors).toEqual([]);
 });
+
+test("the licenses of what the app includes come with it", async ({
+	request,
+}) => {
+	const text = await (await request.get("/licenses.txt")).text();
+	for (const name of [
+		"react - ", // a library
+		"@novnc/novnc - ", // one that loads on demand
+		"## @fontsource-variable/noto-sans\n", // a font
+		"## @fontsource-variable/noto-sans-jp\n",
+		"## Lucide icons",
+	]) {
+		expect(text).toContain(name);
+	}
+	expect(text).toContain("SIL OPEN FONT LICENSE");
+});

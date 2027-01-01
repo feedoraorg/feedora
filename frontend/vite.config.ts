@@ -6,6 +6,7 @@ import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { entryModules } from "./scripts/chunks";
+import { LICENSES_FILE, licenses } from "./scripts/licenses";
 import { buildVersion } from "./scripts/version";
 
 // The backend's version, which the status poll reports: the app offers a
@@ -99,7 +100,13 @@ const BOOT = fileURLToPath(new URL("src/app/boot.ts", import.meta.url));
 const MAIN = fileURLToPath(new URL("src/main.tsx", import.meta.url));
 
 export default defineConfig({
-	plugins: [react(), bootEntry(), demoEntry(), novncWithoutTopLevelAwait()],
+	plugins: [
+		react(),
+		bootEntry(),
+		demoEntry(),
+		novncWithoutTopLevelAwait(),
+		licenses(),
+	],
 	define: { "import.meta.env.FEEDORA_VERSION": JSON.stringify(version) },
 	server: {
 		// The backend's default listen port (FEEDORA_PORT).
@@ -109,6 +116,8 @@ export default defineConfig({
 	build: {
 		// scripts/budgets.ts reads the manifest to find the initial files.
 		manifest: true,
+		// The licenses of what the build includes, which ask to travel with it.
+		license: { fileName: LICENSES_FILE },
 		// The CSP's font-src 'self' blocks data: URLs, so small font slices stay
 		// files instead of being inlined into the CSS.
 		assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
