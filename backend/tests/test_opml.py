@@ -13,7 +13,7 @@ import pytest
 from feedora.core.db import db_time
 from feedora.core.http import Fetcher
 from feedora.core.problems import Problem
-from feedora.sources.opml import MAX_FEEDS, feed_outlines
+from feedora.sources.opml import MAX_FEEDS, Outline, feed_outlines
 
 ORIGIN = "https://feedora.example.com"
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -97,16 +97,58 @@ def sources(db):
     return db.execute("SELECT kind, url, title FROM sources ORDER BY id").fetchall()
 
 
+def folders(text: str) -> dict[str, str]:
+    return {outline.url: outline.category for outline in feed_outlines(text)}
+
+
+def moved(to: str, status: int = 301) -> httpx2.Response:
+    return httpx2.Response(status, headers={"Location": to})
+
+
 # Reading the file
 
 
-def test_each_feed_once_with_its_nearest_folder():
-    assert feed_outlines(SAMPLE) == {
-        "https://blog.example.com/feed/": "Tech",
-        "https://news.example.com/": "Deeper",
-        "https://news.ycombinator.com/": "",
-        "https://gone.example.com/feed": "",
-    }
+def test_each_feed_with_its_nearest_folder_and_its_name():
+    assert feed_outlines(SAMPLE) == [
+        Outline("https://blog.example.com/feed/", "Tech", "Blog"),
+        Outline("https://news.example.com/", "Deeper", "News site"),
+        Outline("https://news.ycombinator.com/", "", "HN"),
+        Outline("https://blog.example.com/feed/", "", "Blog again"),
+        Outline("https://gone.example.com/feed", "", "Gone"),
+    ]
+
+
+def test_a_feed_s_name_is_its_text_else_its_title_but_no_address():
+    url = "https://a.example.com/"
+    text = (
+        '<opml version="2.0"><body>'
+        f'<outline text=" My\n blog " title="Blog" xmlUrl="{url}"/>'
+        f'<outline text=" " title="Blog" xmlUrl="{url}"/>'
+        f'<outline text="{url}" xmlUrl="{url}"/>'
+        f'<outline text="{"x" * 400}" xmlUrl="{url}"/>'
+        "</body></opml>"
+    )
+    names = [outline.name for outline in feed_outlines(text)]
+    assert names == ["My blog", "Blog", "", "x" * 300]
+
+
+def test_commented_outlines_are_left_out_with_all_they_hold():
+    text = (
+        '<opml version="2.0"><body>'
+        '<outline text="On hold" isComment="true">'
+        '<outline text="Deeper"><outline xmlUrl="https://a.example.com/"/></outline>'
+        '<outline xmlUrl="https://b.example.com/"/></outline>'
+        '<outline isComment="true" xmlUrl="https://c.example.com/"/>'
+        '<outline isComment="false" xmlUrl="https://d.example.com/"/>'
+        "</body></opml>"
+    )
+    assert folders(text) == {"https://d.example.com/": ""}
+
+
+@pytest.mark.parametrize("name", ["xmlUrl", "xmlURL", "xmlurl"])
+def test_a_feed_s_address_is_read_however_it_is_spelled(name):
+    text = f'<opml><body><outline {name}="https://a.example.com/"/></body></opml>'
+    assert folders(text) == {"https://a.example.com/": ""}
 
 
 def test_a_folder_s_name_is_its_text_else_its_title_trimmed_and_cut():
@@ -119,7 +161,7 @@ def test_a_folder_s_name_is_its_text_else_its_title_trimmed_and_cut():
         '<outline text=" " title="Tech"><outline xmlUrl="https://d.example.com/"/>'
         "</outline></body></opml>"
     )
-    assert feed_outlines(text) == {
+    assert folders(text) == {
         "https://a.example.com/": "Blogs",
         "https://b.example.com/": "x" * 100,
         "https://c.example.com/": "",
@@ -178,7 +220,7 @@ def test_a_malformed_value_is_read_as_meant(written, read):
         '<outline xmlUrl="https://example.com/feed?a=1&b=2&copy=3"/>'
         "</outline></body></opml>"
     )
-    assert feed_outlines(text) == {"https://example.com/feed?a=1&b=2&copy=3": read}
+    assert folders(text) == {"https://example.com/feed?a=1&b=2&copy=3": read}
 
 
 def test_a_bare_less_than_is_read_only_where_it_is_a_character():
@@ -189,7 +231,7 @@ def test_a_bare_less_than_is_read_only_where_it_is_a_character():
         '<outline title=\'<"A">\'\n text = ""><outline type="rss"'
         f' xmlUrl="{url}" text="x < y"/></outline></body></opml>'
     )
-    assert feed_outlines(text) == {url: '<"A">'}
+    assert folders(text) == {url: '<"A">'}
 
 
 def test_a_large_malformed_file_is_read_at_once():
@@ -205,7 +247,7 @@ def test_a_declared_encoding_doesnt_apply_to_the_decoded_text():
         '<?xml version="1.0" encoding="ISO-8859-1"?><opml version="2.0"><body>'
         '<outline text="Café" xmlUrl="https://café.example.com/feed"/></body></opml>'
     )
-    assert list(feed_outlines(text)) == ["https://café.example.com/feed"]
+    assert list(folders(text)) == ["https://café.example.com/feed"]
 
 
 # Import
@@ -221,16 +263,16 @@ def test_import_adds_each_feed_as_if_pasted(run, call):
     assert status == 200, summary
     # The page's feed and the HN search; the blog is a source already.
     assert [(s["kind"], s["title"]) for s in summary["added"]] == [
-        ("rss", "News"),
-        ("hn", "Hacker News"),
+        ("rss", "News site"),
+        ("hn", "HN"),
     ]
     assert all(s["unread"] == 0 for s in summary["added"])
     assert stored[1:] == [
         ("rss", "https://news.example.com/rss.xml", "News"),
         ("hn", "https://news.ycombinator.com/", "Hacker News"),
     ]
-    # The blog, once a source and once more in the file.
-    assert summary["skipped"] == 1
+    # The blog, a source already, is twice in the file.
+    assert summary["skipped"] == 2
     assert summary["failed"] == [
         {
             "url": "https://gone.example.com/feed",
@@ -263,6 +305,9 @@ def test_two_urls_of_the_same_feed_add_it_once(run, call):
         '<opml version="2.0"><body>'
         '<outline xmlUrl="https://news.example.com/"/>'
         '<outline xmlUrl="https://news.example.com/rss.xml"/>'
+        '<outline xmlUrl="https://news.example.com/"/>'
+        '<outline xmlUrl="https://gone.example.com/"/>'
+        '<outline xmlUrl="https://gone.example.com/"/>'
         "</body></opml>"
     )
 
@@ -272,7 +317,7 @@ def test_two_urls_of_the_same_feed_add_it_once(run, call):
 
     (summary, stored), _ = run(body)
     assert [s["url"] for s in summary["added"]] == ["https://news.example.com/rss.xml"]
-    assert summary["skipped"] == 1
+    assert (summary["skipped"], len(summary["failed"])) == (2, 1)
     assert len(stored) == 1
 
 
@@ -371,6 +416,82 @@ def test_import_needs_feedoras_own_origin(run, call):
     (status, stored), asked = run(body)
     assert status == 403
     assert (stored, asked) == ([], [])
+
+
+def test_import_keeps_the_names_the_feeds_have_in_the_file(run, call):
+    opml = (
+        '<opml version="2.0"><body>'
+        '<outline text="My news" xmlUrl="https://news.example.com/rss.xml"/>'
+        '<outline text="Hacker News" xmlUrl="https://news.ycombinator.com/"/>'
+        '<outline text="Renamed" xmlUrl="https://www.blog.example.com/feed"/>'
+        "</body></opml>"
+    )
+
+    async def body(db, headers):
+        add_source(db, "rss", "https://blog.example.com/feed/", "Blog", "Mine")
+        reply = await call(headers, "POST", "/api/opml", {"opml": opml})
+        assert reply.status == 200
+        return db.execute(
+            "SELECT title, custom_title FROM sources ORDER BY id"
+        ).fetchall()
+
+    stored, _ = run(body)
+    # A source already there keeps its own name; the feed's own isn't a name
+    # the user chose.
+    assert stored == [("Blog", "Mine"), ("News", "My news"), ("Hacker News", None)]
+
+
+@pytest.mark.parametrize(
+    "type", ["HTML+XPath", "XML+XPath", "JSON+DotNotation", "HTML+XPath+JSON+DotPath"]
+)
+def test_a_page_another_reader_reads_with_rules_fails_unfetched(run, call, type):
+    opml = (
+        f'<opml><body><outline type="{type}" xmlUrl="https://news.example.com/"/>'
+        "</body></opml>"
+    )
+
+    async def body(db, headers):
+        reply = await call(headers, "POST", "/api/opml", {"opml": opml})
+        return json.loads(reply.body)
+
+    summary, asked = run(body)
+    # Its page links the site's general feed, which isn't what was followed.
+    assert [f["code"] for f in summary["failed"]] == ["page_rules"]
+    assert (summary["added"], asked) == ([], [])
+
+
+@pytest.mark.parametrize("order", [("old", "rss.xml"), ("rss.xml", "old")])
+def test_a_feed_moved_for_good_is_one_source(run, call, order):
+    site = "https://news.example.com"
+    answers = {**ANSWERS, f"{site}/old": moved(f"{site}/rss.xml", 308)}
+    outlines = "".join(f'<outline xmlUrl="{site}/{path}"/>' for path in order)
+    both = f"<opml><body>{outlines}</body></opml>"
+    old = f'<opml><body><outline xmlUrl="{site}/old"/></body></opml>'
+
+    async def body(db, headers):
+        counts = []
+        for opml in (both, old):
+            reply = await call(headers, "POST", "/api/opml", {"opml": opml})
+            summary = json.loads(reply.body)
+            counts.append((len(summary["added"]), summary["skipped"]))
+        return counts, sources(db)
+
+    (counts, stored), _ = run(body, answers)
+    assert counts == [(1, 1), (0, 1)]
+    assert stored == [("rss", f"{site}/rss.xml", "News")]
+
+
+def test_a_feed_moved_for_now_keeps_its_address(run, call):
+    site = "https://news.example.com"
+    answers = {**ANSWERS, f"{site}/old": moved(f"{site}/rss.xml", 302)}
+    opml = f'<opml><body><outline xmlUrl="{site}/old"/></body></opml>'
+
+    async def body(db, headers):
+        await call(headers, "POST", "/api/opml", {"opml": opml})
+        return sources(db)
+
+    stored, _ = run(body, answers)
+    assert stored == [("rss", f"{site}/old", "News")]
 
 
 # Export
@@ -476,6 +597,7 @@ def test_an_export_imports_back(run, call):
         ("hn", "https://news.ycombinator.com/", "Hacker News"),
         ("rss", "https://blog.example.com/feed/", "Le Journal d'exemple"),
     ]
+    assert [source["title"] for source in summary["added"]] == ["Hacker News", "Blog"]
 
 
 def test_opml_needs_a_session(app, asgi_get):

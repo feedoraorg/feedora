@@ -106,7 +106,19 @@ In `compose.yaml`, replace `data:/data` with `./data:/data`. Then create the fol
 mkdir data && sudo chown 1000:1000 data
 ```
 
+## Move from another reader
+
+Export an OPML file from your reader, then choose **Import OPML** in Settings › Fetching & filters.
+
+- Each feed keeps its name. Its folder becomes its category: the innermost one, or the first when the feed is in several.
+- Feedora asks each feed once before it adds it. The summary lists those it couldn't add. You can import the same file again later: the feeds already there are skipped.
+- A file holds 500 feeds at most. Split a larger one into several OPML files.
+- An OPML file lists feeds and nothing else. Stars, read articles and filters stay in your reader, and a feed paused there is active here.
+
+Keep your old reader until the articles have arrived and you have checked what couldn't be added.
+
 ## Move to another app
 
-- **Your sources:** export an OPML file in Settings › Fetching & filters. It leaves out mail folders and pages without a feed.
-- **Your lists:** in the ⋯ menu of Starred, a category, a topic or a saved search, choose **Feed address…**. Another reader can follow it. Anyone with that address can read the list.
+- **Your sources:** export an OPML file in Settings › Fetching & filters. It leaves out mail folders, pages without a feed and Saved pages. Hacker News, X and Facebook sources are in it as page addresses, which most readers can't follow. The file holds any password or token your addresses contain.
+- **Your lists:** in the ⋯ menu of Starred, a category, a topic or a saved search, choose **Feed address…**. Another reader can follow it while Feedora runs. It holds the list's 50 newest articles, so it can't move all your stars. Anyone with that address can read the list.
+- **Your stars, highlights, notes and saved pages:** no other reader imports them. Download the database in Settings › Data and keep the file. Once unpacked, it is a standard SQLite database, which many free tools open.

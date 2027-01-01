@@ -12,6 +12,7 @@ import { showToast } from "../../ui/toasts";
 import { CATEGORIES_KEY } from "../categories/categories";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import styles from "./OpmlImport.module.css";
+import { opmlText } from "./opmlText";
 import { SOURCES_KEY } from "./sources";
 
 /** Import OPML: picks a file, adds its feeds as if each was pasted, then shows
@@ -25,9 +26,12 @@ export function ImportOpmlButton({
 	const [summary, setSummary] = useState<ImportSummary | null>(null);
 	const importing = useMutation({
 		mutationFn: async (file: File) => {
-			const opml = await file.text().catch(() => {
-				throw new ApiError(0, "unreadable", t("opml.unreadable"));
-			});
+			const opml = await file
+				.arrayBuffer()
+				.then((bytes) => opmlText(new Uint8Array(bytes)))
+				.catch(() => {
+					throw new ApiError(0, "unreadable", t("opml.unreadable"));
+				});
 			return api("post", "/api/opml", { body: { opml } });
 		},
 		onSuccess: (summary) => {

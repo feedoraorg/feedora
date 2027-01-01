@@ -123,6 +123,26 @@ def rows(db):
 
 
 @pytest.mark.parametrize("path", ["/api/sources/preview", "/api/sources"])
+def test_the_old_address_of_a_source_moved_for_good_is_already_a_source(
+    run, call, path
+):
+    old, new = "https://old.example.com/feed", "https://example.com/feed"
+    site = Site(
+        {
+            old: httpx2.Response(301, headers={"Location": new}),
+            new: httpx2.Response(200, headers=XML, content=RSS_FEED),
+        }
+    )
+
+    async def body(db, headers):
+        add_source(db)
+        status, problem = await call(headers, "POST", path, {"url": old})
+        return status, problem["code"], len(rows(db))
+
+    assert run(site, body) == (409, "source_exists", 1)
+
+
+@pytest.mark.parametrize("path", ["/api/sources/preview", "/api/sources"])
 @pytest.mark.parametrize("url", ["http://[::1", "https://[a.example/feed"])
 def test_an_address_no_url_can_have_is_refused(run, call, path, url):
     async def body(db, headers):

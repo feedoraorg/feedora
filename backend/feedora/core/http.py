@@ -525,6 +525,10 @@ class Fetcher:
                 permanent = permanent and response.status_code in (301, 308)
                 if permanent:
                     moved_to = str(request.url)
+                    if "Authorization" in request.headers:
+                        # The same host, over https for one: it still asks for
+                        # the address's user and password.
+                        moved_to = _with_login_of(url, moved_to)
                     for validator in ("If-None-Match", "If-Modified-Since"):
                         request.headers.pop(validator, None)
             finally:
@@ -959,6 +963,15 @@ def link_base(url: str) -> str:
     if "@" not in parts.netloc:
         return url
     return urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+
+
+def _with_login_of(url: str, to: str) -> str:
+    """`to` with the user and password of `url`, unless it has its own."""
+    login, at, _ = urlsplit(url).netloc.rpartition("@")
+    parts = urlsplit(to)
+    if not at or "@" in parts.netloc:
+        return to
+    return urlunsplit(parts._replace(netloc=f"{login}@{parts.netloc}"))
 
 
 def mask_url(url: str) -> str:
