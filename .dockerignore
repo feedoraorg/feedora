@@ -8,9 +8,8 @@
 !frontend/index.html
 !frontend/tsconfig.json
 !frontend/vite.config.ts
-# vite.config.ts imports them.
-!frontend/scripts/version.ts
-!frontend/scripts/chunks.ts
+# vite.config.ts imports some of them.
+!frontend/scripts/
 !frontend/public/
 !frontend/src/
 **/__pycache__/
