@@ -252,8 +252,22 @@ export function dropEarly() {
 	early.clear();
 }
 
-function start(url: string) {
-	const response = fetch(url);
+// A phone that changes network can leave a request hanging for minutes.
+const QUICK_MS = 30_000;
+
+/** Aborts after QUICK_MS, or with `signal`: for a small request that others
+    wait for. */
+export function quickSignal(signal?: AbortSignal): AbortSignal {
+	const controller = new AbortController();
+	const abort = () => controller.abort();
+	setTimeout(abort, QUICK_MS);
+	if (signal?.aborted) abort();
+	signal?.addEventListener("abort", abort, { once: true });
+	return controller.signal;
+}
+
+function start(url: string, signal?: AbortSignal) {
+	const response = fetch(url, { signal });
 	// Handled when taken over; a request nothing takes over isn't an error.
 	response.catch(() => {});
 	early.set(url, { response, at: performance.now() });
@@ -271,7 +285,8 @@ if (
 	typeof location !== "undefined" &&
 	!/^\/(login|setup)\/?$/.test(location.pathname)
 ) {
-	start("/api/status");
+	// Its limit is its own: whoever takes it over can't stop it.
+	start("/api/status", quickSignal());
 	start("/api/settings");
 	const view = listViewAt(location.pathname);
 	if (view) {

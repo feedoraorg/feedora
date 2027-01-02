@@ -6,12 +6,12 @@ import { t } from "../../lib/i18n";
 import { Banner } from "../../ui/Banner";
 import styles from "./StatusBanners.module.css";
 import { isNewVersion } from "./status";
-import { useStatus } from "./useStatus";
+import { useStatusPoll } from "./useStatus";
 
 /** The connection and new-version banners, top center over the content. Runs
     the status poll. */
 export function StatusBanners() {
-	const { data, isUnreachable } = useStatus();
+	const { data, isUnreachable } = useStatusPoll();
 	useRefreshOnReconnect(isUnreachable);
 
 	let banner = null;
