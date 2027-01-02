@@ -256,7 +256,7 @@ def test_a_change_that_changes_nothing_writes_no_row(run, app, asgi_get):
         {"starred": 1},
         {"feedback": 0},
         {"feedback": "1"},
-        {"read_via": "bulk", "read": True},
+        {"read_via": "cluster", "read": True},
         {"read_via": "open"},
         {"read_via": "open", "read": False},
         {"starred": True, "extra": 1},

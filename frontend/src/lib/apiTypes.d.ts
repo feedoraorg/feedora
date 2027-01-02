@@ -20,6 +20,10 @@ export type AiUsage = {
 	months: MonthUsage[];
 };
 
+export type AppliedChanges = {
+	states: (ItemState | null)[];
+};
+
 export type ArticleSummary = {
 	tldr: string;
 	points: string[];
@@ -624,6 +628,52 @@ export type NoteChange = {
 	was: string | null;
 };
 
+export type OfflineArticles = {
+	items: Item[];
+};
+
+export type OfflineChange = {
+	id: string;
+	item_id: number;
+	first_seen_at: string;
+	seconds_ago: number;
+	state?: StateChange | null;
+	reading_seconds?: number | null;
+};
+
+export type OfflineChanges = {
+	changes: OfflineChange[];
+};
+
+export type OfflineList = {
+	items: OfflineRow[];
+	newest: string | null;
+};
+
+export type OfflineRow = {
+	id: number;
+	title: string;
+	url: string;
+	sources: RowSource[];
+	published_at: string | null;
+	first_seen_at: string;
+	listed_at: string;
+	read: boolean;
+	starred: boolean;
+	picked: boolean;
+	label: "title_only" | "pdf" | null;
+	story_others: number;
+	picture: string | null;
+	lang?: string | null;
+	story: number | null;
+	score: number | null;
+	topics: number[];
+	feedback: -1 | 1 | null;
+	starred_at: string | null;
+	picked_at: string | null;
+	version: string;
+};
+
 export type OpenSignIn = {
 	sign_in: SigningIn | null;
 };
@@ -989,7 +1039,7 @@ export type SourceStats = {
 
 export type StateChange = {
 	read?: boolean | null;
-	read_via?: "open" | "manual";
+	read_via?: "open" | "manual" | "bulk";
 	starred?: boolean | null;
 	picked?: boolean | null;
 	feedback?: -1 | 1 | null;
@@ -1462,6 +1512,32 @@ export interface paths {
 			query: never;
 			body: ReadingTime;
 			response: null;
+		};
+	};
+	"/api/offline": {
+		get: {
+			path: never;
+			query: never;
+			body: never;
+			response: OfflineList;
+		};
+	};
+	"/api/offline/articles": {
+		get: {
+			path: never;
+			query: {
+				ids: string;
+			};
+			body: never;
+			response: OfflineArticles;
+		};
+	};
+	"/api/offline/changes": {
+		post: {
+			path: never;
+			query: never;
+			body: OfflineChanges;
+			response: AppliedChanges;
 		};
 	};
 	"/api/items/{item_id}/highlights": {

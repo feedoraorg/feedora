@@ -6,7 +6,8 @@ no longer needs and tidy the database.
 Each run purges the articles hidden more than 30 days ago, removes the text of
 old read articles when Keep article text says so (items/retention.py), the
 audio digests' old MP3s as Keep audio files says (audio/retention.py) and
-deletes the expired sessions, then runs `PRAGMA optimize` (fresher statistics
+deletes the expired sessions and the ids of the offline changes applied long ago
+(offline/changes.py), then runs `PRAGMA optimize` (fresher statistics
 for the query planner) and `PRAGMA incremental_vacuum` (free pages handed back
 to the file system, some at a time, so that Feedora answers meanwhile).
 Sunday's run also merges the search index's segments, which every write adds to.
@@ -37,6 +38,7 @@ from feedora.core.settings import app_time_zone, audio_keep_days, keep_text_days
 from feedora.core.stored import store, stored_json
 from feedora.filters.hidden import purge_hidden
 from feedora.items.retention import remove_old_texts
+from feedora.offline.changes import forget_applied
 from feedora.sources.discovery_routes import purge_proposals
 
 # The local time of the daily run, when nobody reads.
@@ -99,6 +101,7 @@ async def housekeep(
     audio = remove_old_audio(db, audio_dir, now, audio_keep_days(db))
     sessions = delete_expired_sessions(db, now)
     proposals = purge_proposals(db, now)
+    forget_applied(db, now)
     if merge_index:
         db.execute("INSERT INTO items_fts (items_fts) VALUES ('optimize')")
     db.execute("PRAGMA optimize")

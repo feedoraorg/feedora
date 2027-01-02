@@ -67,8 +67,9 @@ class StateChange(BaseModel):
 
     # Strict: "yes" or 1 is no answer to a yes-or-no field.
     read: StrictBool | None = None
-    # How it was read, with `read: true`. `open` is for the reader opening it.
-    read_via: Literal["open", "manual"] = "manual"
+    # How it was read, with `read: true`. `open` is for the reader opening it,
+    # `bulk` for Mark all as read done offline, which reads this article alone.
+    read_via: Literal["open", "manual", "bulk"] = "manual"
     starred: StrictBool | None = None
     # Picked for the next digest: no ranking signal.
     picked: StrictBool | None = None
@@ -177,13 +178,9 @@ async def change_state(
     """Mark read or unread, star or unstar, pick or unpick, give or take back
     👍/👎. Returns the
     state after the change."""
-    state = apply_change(
-        request.app.state.db.writer,
-        session.user_id,
-        item_id,
-        body,
-        datetime.now(UTC),
-    )
+    db = request.app.state.db.writer
+    with transaction(db):
+        state = apply_change(db, session.user_id, item_id, body, datetime.now(UTC))
     if "feedback" in body.model_fields_set:
         request.app.state.retrain.soon(session.user_id)
     return state
@@ -195,56 +192,66 @@ def apply_change(
     item_id: int,
     change: StateChange,
     now: datetime,
+    keep_since: str | None = None,
 ) -> ItemState:
-    """Times record when a state began: reading an article again or starring it
-    twice keeps the first time."""
+    """Applies the change in the caller's transaction. Times record when a state
+    began: reading an article again or starring it twice keeps the first time.
+    `keep_since`: a mark made after this stored time stays, for a change made
+    offline that arrives after it."""
     given = change.model_fields_set
     at = db_time(now)
-    with transaction(db):
-        check_item(db, item_id)
-        row = db.execute(
-            "SELECT read_at, read_via, starred_at, feedback, feedback_at, picked_at"
-            " FROM item_state WHERE user_id = ? AND item_id = ?",
-            (user_id, item_id),
-        ).fetchone()
-        before = row or (None,) * 6
-        read_at, read_via, starred_at, feedback, feedback_at, picked_at = before
-        if "feedback" in given and change.feedback != feedback:
-            feedback = change.feedback
-            feedback_at = at if feedback is not None else None
-            if feedback == -1 and read_at is None and "read" not in given:
-                read_at, read_via = at, "manual"
-        if change.read is True:
-            if read_at is None:
-                read_at, read_via = at, change.read_via
-            elif read_via is None or (
-                _READ_VIA_STRENGTH[change.read_via] > _READ_VIA_STRENGTH[read_via]
-            ):
-                read_via = change.read_via
-        elif change.read is False:
-            read_at = read_via = None
-        if change.starred is True:
-            starred_at = starred_at or at
-        elif change.starred is False:
-            starred_at = None
-        if change.picked is True:
-            picked_at = picked_at or at
-        elif change.picked is False:
-            picked_at = None
-        after = (read_at, read_via, starred_at, feedback, feedback_at, picked_at)
-        if after != before:
-            _write_state(db, user_id, item_id, after)
-        # A row stands for its story: opening, marking read or 👎 reads it
-        # all. Opened again, it leaves its story as the user left it.
-        story_changed: list[int] = []
-        if change.read is True and change.read_via == "open":
-            if before[1] != "open":
-                story_changed = _read_story(db, user_id, item_id, at)
-        elif read_via == "manual" and (change.read is True or before[0] is None):
+
+    def kept(time: str | None) -> bool:
+        return keep_since is not None and time is not None and time > keep_since
+
+    check_item(db, item_id)
+    row = db.execute(
+        "SELECT read_at, read_via, starred_at, feedback, feedback_at, picked_at"
+        " FROM item_state WHERE user_id = ? AND item_id = ?",
+        (user_id, item_id),
+    ).fetchone()
+    before = row or (None,) * 6
+    read_at, read_via, starred_at, feedback, feedback_at, picked_at = before
+    if "feedback" in given and change.feedback != feedback and not kept(feedback_at):
+        feedback = change.feedback
+        feedback_at = at if feedback is not None else None
+        if feedback == -1 and read_at is None and "read" not in given:
+            read_at, read_via = at, "manual"
+    if change.read is True:
+        if read_at is None:
+            read_at, read_via = at, change.read_via
+        elif read_via is None or (
+            _READ_VIA_STRENGTH[change.read_via] > _READ_VIA_STRENGTH[read_via]
+        ):
+            read_via = change.read_via
+    elif change.read is False and not kept(read_at):
+        read_at = read_via = None
+    if change.starred is True:
+        starred_at = starred_at or at
+    elif change.starred is False and not kept(starred_at):
+        starred_at = None
+    if change.picked is True:
+        picked_at = picked_at or at
+    elif change.picked is False and not kept(picked_at):
+        picked_at = None
+    after = (read_at, read_via, starred_at, feedback, feedback_at, picked_at)
+    if after != before:
+        _write_state(db, user_id, item_id, after)
+    # A row stands for its story: opening, marking read or 👎 reads it
+    # all. Opened again, it leaves its story as the user left it.
+    story_changed: list[int] = []
+    if change.read is True and change.read_via == "open":
+        if before[1] != "open":
             story_changed = _read_story(db, user_id, item_id, at)
-        # Marked unread, an article read in its own right gives its story back.
-        elif change.read is False and before[1] in ("open", "manual"):
-            story_changed = _unread_story(db, user_id, item_id)
+    elif (
+        read_via == "manual"
+        and change.read_via != "bulk"
+        and (change.read is True or before[0] is None)
+    ):
+        story_changed = _read_story(db, user_id, item_id, at)
+    # Marked unread, an article read in its own right gives its story back.
+    elif read_at is None and before[1] in ("open", "manual"):
+        story_changed = _unread_story(db, user_id, item_id)
     return ItemState(
         read=read_at is not None,
         starred=starred_at is not None,
@@ -500,25 +507,32 @@ async def add_reading_time(
     activity on, they also count as `learned_seconds`, which teach the ranking."""
     db = request.app.state.db.writer
     with transaction(db):
-        check_item(db, item_id)
-        teaches = read_settings(db, session.user_id).use_reading_activity
-        db.execute(
-            "INSERT INTO item_state"
-            " (user_id, item_id, read_seconds, learned_seconds, read_seconds_at)"
-            " VALUES (?, ?, ?, ?, ?)"
-            " ON CONFLICT (user_id, item_id) DO UPDATE"
-            " SET read_seconds = coalesce(read_seconds, 0) + excluded.read_seconds,"
-            " learned_seconds = CASE WHEN excluded.learned_seconds IS NULL"
-            "  THEN learned_seconds"
-            "  ELSE coalesce(learned_seconds, 0) + excluded.learned_seconds END,"
-            " read_seconds_at = excluded.read_seconds_at",
-            (
-                session.user_id,
-                item_id,
-                body.seconds,
-                body.seconds if teaches else None,
-                db_time(datetime.now(UTC)),
-            ),
+        teaches = add_seconds(
+            db, session.user_id, item_id, body.seconds, datetime.now(UTC)
         )
     if teaches:
         request.app.state.retrain.soon(session.user_id)
+
+
+def add_seconds(
+    db: sqlite3.Connection, user_id: int, item_id: int, seconds: int, now: datetime
+) -> bool:
+    """Adds reading seconds in the caller's transaction. Returns whether they
+    teach the ranking."""
+    check_item(db, item_id)
+    teaches = read_settings(db, user_id).use_reading_activity
+    db.execute(
+        "INSERT INTO item_state"
+        " (user_id, item_id, read_seconds, learned_seconds, read_seconds_at)"
+        " VALUES (?, ?, ?, ?, ?)"
+        " ON CONFLICT (user_id, item_id) DO UPDATE"
+        " SET read_seconds = coalesce(read_seconds, 0) + excluded.read_seconds,"
+        " learned_seconds = CASE WHEN excluded.learned_seconds IS NULL"
+        "  THEN learned_seconds"
+        "  ELSE coalesce(learned_seconds, 0) + excluded.learned_seconds END,"
+        # Seconds read offline may arrive after later ones.
+        " read_seconds_at = max("
+        "  coalesce(read_seconds_at, ''), excluded.read_seconds_at)",
+        (user_id, item_id, seconds, seconds if teaches else None, db_time(now)),
+    )
+    return teaches
