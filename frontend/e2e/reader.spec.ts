@@ -1906,9 +1906,10 @@ test("Back to the top shows in a long article scrolled back up, above the phone'
 				}),
 			heights,
 		);
-	expect(
-		await pane.evaluate((e) => e.scrollHeight / e.clientHeight),
-	).toBeGreaterThan(3.5);
+	// Once its text shows: the title comes first, from the list.
+	await expect
+		.poll(() => pane.evaluate((e) => e.scrollHeight / e.clientHeight))
+		.toBeGreaterThan(3.5);
 	// Exact: the bar's title is "A long title, back to the top".
 	const toTop = pane.getByRole("button", {
 		name: "Back to the top",
@@ -2403,6 +2404,10 @@ test.describe("on the phone", () => {
 		const star = toolbar(page).getByRole("button", { name: "Star" });
 		await expect(star).toBeInViewport();
 		const pane = reader(page);
+		// Once its text shows: there is nothing to scroll before.
+		await expect
+			.poll(() => pane.evaluate((e) => e.scrollHeight - e.clientHeight))
+			.toBeGreaterThan(800);
 		await pane.evaluate((element) => element.scrollBy(0, 400));
 		await expect(star).not.toBeInViewport();
 		// Out of reach of the keyboard and screen readers while hidden.
