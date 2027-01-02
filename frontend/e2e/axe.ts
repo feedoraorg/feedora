@@ -5,7 +5,13 @@ import { expect, type Page, test } from "@playwright/test";
 import { settled } from "./settled";
 
 // The app targets WCAG 2.2 AA.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+export const WCAG_TAGS = [
+	"wcag2a",
+	"wcag2aa",
+	"wcag21a",
+	"wcag21aa",
+	"wcag22aa",
+];
 
 /** Checks that no heading skips a level, which axe has outside WCAG. */
 export async function expectHeadingsInOrder(page: Page): Promise<void> {

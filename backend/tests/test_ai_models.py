@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from json_requests import send
 
 from feedora.ai.auto_summaries import text_setting
 from feedora.ai.models import (
@@ -28,17 +29,6 @@ UNSET = {
     "voice": None,
     "routing": "balanced",
 }
-
-
-async def send(app, asgi_get, headers, method, path, body=None):
-    reply = await asgi_get(
-        app,
-        path,
-        {**headers, "content-type": "application/json"},
-        method=method,
-        content=json.dumps(body).encode() if body is not None else b"",
-    )
-    return reply.status, json.loads(reply.body) if reply.body else None
 
 
 def provider(db, models=None, base_url="https://openrouter.ai/api/v1") -> int:

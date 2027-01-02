@@ -3,14 +3,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Item, ItemRow, Source } from "../src/lib/apiTypes";
-import { expectAccessibleInBothSchemes } from "./axe";
+import { expectAccessibleInBothSchemes, WCAG_TAGS } from "./axe";
 import { goOffline, goOnline } from "./offline";
 import { settled } from "./settled";
 import { DEFAULT_SETTINGS, isStatus, serveStatus, status } from "./status";
 import { doubleTap, drag, pinch } from "./touch";
-
-// The app targets WCAG 2.2 AA.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const SOURCES: Source[] = [
 	{

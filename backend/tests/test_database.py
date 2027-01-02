@@ -27,18 +27,6 @@ def app(tmp_path):
     return create_app(load_config(env))
 
 
-@pytest.fixture
-def run(app, sign_in):
-    def run(body):
-        async def started():
-            async with app.router.lifespan_context(app):
-                return await body(app.state.db.writer, sign_in(app))
-
-        return asyncio.run(started())
-
-    return run
-
-
 def test_download_is_the_whole_database_gzipped(run, asgi_get, app, tmp_path):
     async def body(db, headers):
         source_id = add_source(db, title="Kept")

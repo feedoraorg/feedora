@@ -7,11 +7,10 @@ import asyncio
 import contextlib
 from datetime import timedelta
 
-import httpx2
 import pytest
 import uvicorn
 from starlette.requests import HTTPConnection
-from test_browser import FakeDriver
+from test_browser import FakeDriver, drive
 from wsproto import ConnectionType, WSConnection
 from wsproto.events import (
     AcceptConnection,
@@ -23,17 +22,11 @@ from wsproto.events import (
 
 from feedora.auth.origin import same_origin_websocket
 from feedora.browser import view
-from feedora.browser.sign_in import SignIns
-from feedora.browser.webdriver import Availability, Browser
 from feedora.core.db import transaction
 
 SITE = "https://www.reddit.com/"
 PATH = "/api/browser/view"
 GREETING = b"RFB 003.008\n"
-
-
-async def public(url: str) -> str:
-    return url
 
 
 class FakeVnc:
@@ -109,24 +102,14 @@ def relay(app, sign_in, monkeypatch):
     async def run(body, limit=timedelta(minutes=15), start=True):
         vnc = FakeVnc()
         monkeypatch.setattr(view, "VNC_PORT", await vnc.start())
-        async with app.router.lifespan_context(app):
-            await app.state.browser.aclose()
-            browser = Browser(
-                "http://127.0.0.1:4444",
-                transport=httpx2.MockTransport(FakeDriver().handler),
-            )
-            browser.availability = Availability.READY
-            app.state.browser = browser
-            app.state.sign_ins = SignIns(
-                browser, app.state.db.writer, check=public, limit=limit
-            )
-            if start:
-                await app.state.sign_ins.start(SITE)
-            try:
+        drive(monkeypatch, FakeDriver(), "http://127.0.0.1:4444", limit=limit)
+        try:
+            async with app.router.lifespan_context(app):
+                if start:
+                    await app.state.sign_ins.start(SITE)
                 return await body(sign_in(app), vnc)
-            finally:
-                await app.state.sign_ins.close()
-                await vnc.stop()
+        finally:
+            await vnc.stop()
 
     return lambda body, **options: asyncio.run(run(body, **options))
 

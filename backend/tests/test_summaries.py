@@ -111,8 +111,10 @@ async def summarize(
 
     async def send(message):
         sent.append(message)
-        body = [m for m in sent if m.get("body")]
-        if leave_after is not None and len(body) >= leave_after:
+        if leave_after is None:
+            return
+        # Counted only here: a long answer comes in thousands of chunks.
+        if sum(1 for m in sent if m.get("body")) >= leave_after:
             left.set()
             if stall:
                 await asyncio.Future()

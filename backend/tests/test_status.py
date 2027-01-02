@@ -39,21 +39,6 @@ def app(tmp_path):
     return create_app(load_config(env))
 
 
-@pytest.fixture
-def run(app, sign_in):
-    """Runs a test body in the started app, with the writer connection and the
-    headers of a signed-in browser."""
-
-    def run(body):
-        async def started():
-            async with app.router.lifespan_context(app):
-                return await body(app.state.db.writer, sign_in(app))
-
-        return asyncio.run(started())
-
-    return run
-
-
 async def get(app, asgi_get, headers, query=""):
     reply = await asgi_get(app, f"/api/status?{query}", headers)
     assert reply.status == 200, reply.body

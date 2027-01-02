@@ -4,6 +4,7 @@ import json
 
 from articles import NOW, add_item, add_source, set_state, set_texts
 
+from feedora.core.db import db_time
 from feedora.items.reader import expected_seconds
 from feedora.items.storage import Entry, compress, store_entry
 
@@ -110,7 +111,7 @@ def test_an_email_is_its_whole_text_and_names_its_sender(run, app, asgi_get):
             "INSERT INTO sources (kind, url, title, created_at) VALUES"
             " ('mail', 'imaps://me:pw@imap.example.com/News', 'News', ?)"
             " RETURNING id",
-            (NOW,),
+            (db_time(NOW),),
         ).fetchone()
         blog = add_source(db, title="Blog")
         entry = Entry(

@@ -25,9 +25,9 @@ from feedora.sources.routes import load_sources
 from tests.test_fetching import INTERVAL, NOW, Site, add_source, items, source, world
 from tests.test_imap import FOLDER, HOST, URL, Server, raw
 from tests.test_sources_api import Site as Web
-from tests.test_sources_api import app, call, run
+from tests.test_sources_api import call, run
 
-__all__ = ["app", "call", "run", "world"]
+__all__ = ["call", "run", "world"]
 
 
 def public(monkeypatch, *ips: str):

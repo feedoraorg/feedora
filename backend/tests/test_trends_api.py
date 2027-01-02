@@ -3,7 +3,6 @@
 """The trends API (architecture §10.6): the list of trends, a trend's name,
 its articles as a list view, and the status poll's count."""
 
-import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 
@@ -32,18 +31,6 @@ def app(tmp_path, monkeypatch):
         "FEEDORA_DATA_DIR": str(tmp_path),
     }
     return create_app(load_config(env))
-
-
-@pytest.fixture
-def run(app, sign_in):
-    def run(body):
-        async def started():
-            async with app.router.lifespan_context(app):
-                return await body(app.state.db.writer, sign_in(app))
-
-        return asyncio.run(started())
-
-    return run
 
 
 def add_trend(db, items, lead=None, seen=None, ended=None, score=1.0) -> int:

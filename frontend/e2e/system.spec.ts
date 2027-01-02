@@ -9,12 +9,9 @@ import type {
 	Status,
 	SystemOverview,
 } from "../src/lib/apiTypes";
-import { expectAccessibleInBothSchemes } from "./axe";
+import { expectAccessibleInBothSchemes, WCAG_TAGS } from "./axe";
 import { settled } from "./settled";
 import { DEFAULT_SETTINGS, serveStatus, VERSION } from "./status";
-
-// The app targets WCAG 2.2 AA.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const DAY = 24 * 60 * 60 * 1000;
 

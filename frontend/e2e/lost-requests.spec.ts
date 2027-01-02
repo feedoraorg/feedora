@@ -3,6 +3,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { Highlight, Item, ItemRow } from "../src/lib/apiTypes";
 import { goOffline, goOnline } from "./offline";
+import { settled } from "./settled";
 import { DEFAULT_SETTINGS, serveStatus } from "./status";
 
 // What the page does when a request, or only its answer, is lost while
@@ -102,11 +103,12 @@ test("a change that alone was lost is said, unless it was made", async ({
 	// Only the answer is lost: the star shows as Feedora has it, and the
 	// change is not sent again.
 	await page.reload();
+	await expect(star(page)).toHaveAttribute("aria-pressed", "false");
 	isMade = true;
+	const readAgain = page.waitForResponse("/api/items/1");
 	await star(page).click();
-	await expect.poll(() => puts).toBe(2);
-	await expect(star(page)).toHaveAttribute("aria-pressed", "true");
-	await page.waitForTimeout(300);
+	await (await readAgain).finished();
+	await settled(page);
 	await expect(star(page)).toHaveAttribute("aria-pressed", "true");
 	await expect(page.getByText("Couldn't save the change.")).toHaveCount(0);
 	expect(puts).toBe(2);

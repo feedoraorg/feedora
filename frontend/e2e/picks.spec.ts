@@ -10,6 +10,7 @@ import type {
 	Source,
 } from "../src/lib/apiTypes";
 import { expectAccessibleInBothSchemes } from "./axe";
+import { item } from "./items";
 import { DEFAULT_SETTINGS, isStatus, serveStatus, status } from "./status";
 
 const SOURCE: Source = {
@@ -35,41 +36,6 @@ const SOURCE: Source = {
 	turned_off: false,
 	login_refused: false,
 };
-
-function item(id: number): Item {
-	return {
-		id,
-		title: `Article ${id}`,
-		url: `https://feedora.example.com/${id}`,
-		author: null,
-		published_at: "2026-11-03T09:30:00Z",
-		first_seen_at: "2026-11-03T09:45:00Z",
-		listed_at: "2026-11-03T09:30:00Z",
-		sources: [
-			{ id: 1, title: "Le Monde", comments_url: null, comments_site: null },
-		],
-		text: `The text of article ${id}.`,
-		content_from: "page",
-		text_removed: false,
-		page_blocked: null,
-		has_feed_text: false,
-		own_text: false,
-		media: null,
-		lang: "en",
-		expected_seconds: 2,
-		read: false,
-		starred: false,
-		picked: false,
-		feedback: null,
-		summary: null,
-		has_discussion: false,
-		discussion_summary: null,
-		translations: [],
-		story: [],
-		topics: [],
-		highlights: [],
-	};
-}
 
 function row({ id, title, url, read, starred, picked }: Item): ItemRow {
 	return {

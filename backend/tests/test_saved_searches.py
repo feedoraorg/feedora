@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
-import asyncio
-import json
 
 import pytest
 from articles import (
@@ -14,43 +12,10 @@ from articles import (
     request_p95,
     set_state,
 )
+from json_requests import send
 
-from feedora.app import create_app
-from feedora.core.config import load_config
 from feedora.core.db import transaction
 from feedora.items.listing import encode_key
-
-
-@pytest.fixture
-def app(tmp_path):
-    env = {
-        "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
-        "FEEDORA_DATA_DIR": str(tmp_path),
-    }
-    return create_app(load_config(env))
-
-
-@pytest.fixture
-def run(app, sign_in):
-    def run(body):
-        async def started():
-            async with app.router.lifespan_context(app):
-                return await body(app.state.db.writer, sign_in(app))
-
-        return asyncio.run(started())
-
-    return run
-
-
-async def send(app, asgi_get, headers, method, path, body=None):
-    reply = await asgi_get(
-        app,
-        path,
-        {**headers, "content-type": "application/json"},
-        method=method,
-        content=json.dumps(body).encode() if body is not None else b"",
-    )
-    return reply.status, json.loads(reply.body) if reply.body else None
 
 
 async def save(app, asgi_get, headers, **body):

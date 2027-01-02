@@ -3,13 +3,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, type Request, test } from "@playwright/test";
 import type { ItemPage, ItemRow, Source } from "../src/lib/apiTypes";
-import { expectAccessibleInBothSchemes } from "./axe";
+import { expectAccessibleInBothSchemes, WCAG_TAGS } from "./axe";
 import { listAction } from "./listActions";
 import { settled } from "./settled";
 import { DEFAULT_SETTINGS, isStatus, serveStatus, status } from "./status";
-
-// The app targets WCAG 2.2 AA.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const MINUTE = 60_000;
 

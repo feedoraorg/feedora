@@ -4,7 +4,6 @@
 rows show (items/listing.py), in its list, Mark all as read, the status and
 digests."""
 
-import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 
@@ -25,18 +24,6 @@ def app(tmp_path):
         "TZ": "Europe/Paris",
     }
     return create_app(load_config(env))
-
-
-@pytest.fixture
-def run(app, sign_in):
-    def run(body):
-        async def started():
-            async with app.router.lifespan_context(app):
-                return await body(app.state.db.writer, sign_in(app))
-
-        return asyncio.run(started())
-
-    return run
 
 
 def day(db):
