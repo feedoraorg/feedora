@@ -448,37 +448,39 @@ class _Writing:
         self, task: LlmTask, prompt: str, seen: Callable[[str], None]
     ) -> str:
         """One call's answer, stopped once it loops, sent once more after a
-        rate limit or a cut answer; `seen` gets it as it comes."""
+        rate limit or a cut answer; `seen` gets it as it comes. For a caller
+        that has a place at the gate."""
 
         def shown(text: str) -> None:
             seen(text)
             self._seen()
 
-        async with self.gate:
-            answered = await answer_call(
-                self.client, self.db, task, self.target, prompt, self.usages, seen=shown
-            )
-            self.whole = self.whole and answered.whole
-            return answered.text
+        answered = await answer_call(
+            self.client, self.db, task, self.target, prompt, self.usages, seen=shown
+        )
+        self.whole = self.whole and answered.whole
+        return answered.text
 
     async def _opening(self, answer: _Answer) -> str:
         """The opening, written once the naming call, if any, has named the
-        themes it is told."""
+        themes it is told. It heads the text, so nothing shows before it: both
+        calls keep one place at the gate, ahead of the batches."""
 
         def seen(text: str) -> None:
             answer.output = text
 
-        prompt = self.plan.opening
-        if self.plan.naming is not None:
-            asked = [
-                n for n, t in enumerate(self.plan.grouping.themes, 1) if not t.name
-            ]
-            named = await self._ask(DIGEST_THEMES, self.plan.naming.text, _unseen)
-            self.names = DIGEST_THEMES.answers(named, asked)
-            if len(self.names) < len(asked):
-                self.whole = False
-            prompt = self.plan.opening_prompt(self.names)
-        return await self._ask(DIGEST_OPENING, prompt.text, seen)
+        async with self.gate:
+            prompt = self.plan.opening
+            if self.plan.naming is not None:
+                asked = [
+                    n for n, t in enumerate(self.plan.grouping.themes, 1) if not t.name
+                ]
+                named = await self._ask(DIGEST_THEMES, self.plan.naming.text, _unseen)
+                self.names = DIGEST_THEMES.answers(named, asked)
+                if len(self.names) < len(asked):
+                    self.whole = False
+                prompt = self.plan.opening_prompt(self.names)
+            return await self._ask(DIGEST_OPENING, prompt.text, seen)
 
     async def _batch(
         self, batch: Batch, answer: _Answer
@@ -501,13 +503,18 @@ class _Writing:
             asked = [entry.number for entry in stories]
             self._fix(batch.kind, answer, asked, final=True)
 
-        text = await self._ask(_task(batch), batch.prompt.text, asking(batch.stories))
+        async with self.gate:
+            text = await self._ask(
+                _task(batch), batch.prompt.text, asking(batch.stories)
+            )
         ended(batch.stories, text)
         missing = [e for e in batch.stories if e.number not in answer.found]
         if missing:
             self.whole = False
             retry = _prompt(batch.kind, missing, self.plan.detail, self.plan.options)
-            ended(missing, await self._ask(_task(batch), retry.text, asking(missing)))
+            async with self.gate:
+                text = await self._ask(_task(batch), retry.text, asking(missing))
+            ended(missing, text)
         return answer.found
 
     def _fix(self, kind: str, answer: _Answer, asked: list[int], final: bool) -> None:

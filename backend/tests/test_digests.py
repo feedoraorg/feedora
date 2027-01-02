@@ -1362,6 +1362,13 @@ def test_themes_of_the_rest_are_named_before_the_opening_is_told_them(
     app, run, asgi_get
 ):
     seen = []
+    answered = writer(seen)
+
+    async def slowly(request):
+        answer = answered(request)
+        # As a model takes its time: the calls wait for their turn.
+        await asyncio.sleep(0.01)
+        return answer
 
     async def body(db, headers):
         ids, _ = themed_news(db)
@@ -1377,7 +1384,7 @@ def test_themes_of_the_rest_are_named_before_the_opening_is_told_them(
             # others each on their own.
             vector[min(n // 3, 2) if n < 6 else n] = 1.0
             vectors.add(item, vector)
-        set_up_model(app, writer(seen))
+        set_up_model(app, slowly)
         _, written = await post(app, asgi_get, headers)
         rows = db.execute("SELECT task FROM llm_usage ORDER BY id").fetchall()
         return ids, written[-1][1]["digest"], [task for (task,) in rows]
@@ -1390,6 +1397,8 @@ def test_themes_of_the_rest_are_named_before_the_opening_is_told_them(
     naming = next(content for content in seen if "You name the themes" in content)
     opening = next(content for content in seen if "<headlines>" in content)
     assert seen.index(naming) < seen.index(opening)
+    # It heads the text, so it doesn't wait behind every batch.
+    assert seen.index(opening) < len(seen) - 1
     names = "; ".join(t["name"] for t in digest["themes"])
     assert f"in this order: {names}." in opening
     assert "digest_themes" in tasks
