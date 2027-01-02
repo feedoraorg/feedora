@@ -12,8 +12,9 @@ import { focusInvalid } from "../../ui/focusInvalid";
 import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { useStatus } from "../status/useStatus";
-import { CurrentPassword, FormError, messageOf } from "./AccountSection";
+import { CurrentPassword } from "./AccountSection";
 import { ConfirmForm, DangerRow } from "./ConfirmForm";
+import { FormError, messageOf } from "./FormError";
 import styles from "./Settings.module.css";
 import { isResetConfirmed } from "./sections";
 

@@ -248,7 +248,8 @@ test("fills the path parameters and sends the body as JSON", async () => {
 
 test("a missing path parameter is an error, not a request", async () => {
 	const fetch = reply(Response.json({}));
-	await expect(api("get", "/api/items/{item_id}", {} as never)).rejects.toThrow(
+	// @ts-expect-error: the types ask for it too.
+	await expect(api("get", "/api/items/{item_id}")).rejects.toThrow(
 		"/api/items/{item_id}: no item_id",
 	);
 	expect(fetch).not.toHaveBeenCalled();

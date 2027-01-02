@@ -23,7 +23,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 from lxml.html import HtmlElement
 
 from feedora.items.embeds import link_target
-from feedora.items.urls import url_key
+from feedora.items.urls import try_url_key
 
 # What a link holds when it can be written as text.
 _INLINE = (
@@ -127,19 +127,12 @@ def _target(link: HtmlElement, url: str) -> str | None:
     return link_target(target)
 
 
-def _key(url: str) -> str | None:
-    try:
-        return url_key(url)
-    except ValueError:
-        return None
-
-
 def _drop_known_links(tree: HtmlElement, url: str, discussions: Iterable[str]) -> None:
     """Drops the lines that hold only links the reader shows already."""
-    own = _key(url)
+    own = try_url_key(url)
     if own is None:
         return
-    known = {own, *map(_key, discussions)}
+    known = {own, *map(try_url_key, discussions)}
     # Each line is read once, whatever its number of links.
     seen: set[HtmlElement] = set()
     for link in list(tree.iter("a")):
@@ -167,7 +160,7 @@ def _is_known(link: HtmlElement, url: str, own: str, known: set[str | None]) -> 
     except ValueError:
         return False
     if parts.scheme in ("http", "https"):
-        key = _key(target)
+        key = try_url_key(target)
         if key is None:
             return False
         if key in known or key.startswith((f"{own}?share=", f"{own}&share=")):

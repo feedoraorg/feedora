@@ -571,7 +571,6 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "Tümünü oynat",
 	"digests.audio.createAll": "Tümünü oluştur",
-	"digests.audio.episodes": "Bölümler ({count})",
 	"digests.audio.queued": "Bekliyor…",
 	"digests.audio.createEpisode": "Oluştur",
 	"player.label": "Oynatıcı",

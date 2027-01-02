@@ -23,7 +23,6 @@ from feedora.ranking.scores import (
     STORY_SCORE,
     rescore_in_steps,
     score_items,
-    story_score,
 )
 from feedora.topics import loop as loop_module
 from feedora.topics.loop import RetagLoop
@@ -275,6 +274,14 @@ def test_a_vector_that_isnt_finite_scores_0(writer, vectors, embedded):
     assert scores(writer) == {broken: (0.0, 0.0, 0)}
 
 
+def story_score(db, item_id):
+    [score] = db.execute(
+        f"SELECT {STORY_SCORE.format(item='i')} FROM items i WHERE i.id = :id",
+        {"user": 1, "id": item_id},
+    ).fetchone()
+    return score
+
+
 def test_a_story_scores_as_its_best_visible_member(writer, vectors, embedded):
     add_topic(writer, X)
     lead = embedded(at_cosine(0.5))
@@ -290,9 +297,9 @@ def test_a_story_scores_as_its_best_visible_member(writer, vectors, embedded):
     )
     rescored(writer, vectors)
 
-    assert story_score(writer, 1, lead) == pytest.approx(0.9)
-    assert story_score(writer, 1, best) == pytest.approx(0.9)
-    assert story_score(writer, 1, alone) == pytest.approx(0.3)
+    assert story_score(writer, lead) == pytest.approx(0.9)
+    assert story_score(writer, best) == pytest.approx(0.9)
+    assert story_score(writer, alone) == pytest.approx(0.3)
 
 
 class Stub:

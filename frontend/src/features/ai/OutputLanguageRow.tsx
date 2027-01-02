@@ -2,17 +2,13 @@
 
 import { useState } from "react";
 import type { Settings } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { LANGUAGES, t } from "../../lib/i18n";
 import { isComposingPress } from "../../lib/keys";
 import { Select } from "../../ui/Select";
 import { TextField } from "../../ui/TextField";
 import { Row } from "../settings/Rows";
 import rows from "../settings/Settings.module.css";
-import {
-	languageOf,
-	OUTPUT_LANGUAGES,
-	outputLanguageOptions,
-} from "./outputLanguage";
+import { languageOf, outputLanguageOptions } from "./outputLanguage";
 
 type Value = Settings["ai_output_language"];
 
@@ -20,7 +16,7 @@ type Value = Settings["ai_output_language"];
     Other, with its code in the field. */
 export function choiceOf(value: Value): string {
 	if (value === "interface") return value;
-	return (OUTPUT_LANGUAGES as readonly string[]).includes(value.tag)
+	return (LANGUAGES as readonly string[]).includes(value.tag)
 		? value.tag
 		: "other";
 }

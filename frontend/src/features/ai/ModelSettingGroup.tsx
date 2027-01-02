@@ -18,7 +18,7 @@ import { ComboBox } from "../../ui/ComboBox";
 import { Disclosure } from "../../ui/Disclosure";
 import { Select } from "../../ui/Select";
 import { TextField } from "../../ui/TextField";
-import { messageOf } from "../settings/AccountSection";
+import { messageOf } from "../settings/FormError";
 import { Group, Row } from "../settings/Rows";
 import rows from "../settings/Settings.module.css";
 import type { Anchor } from "../settings/sections";

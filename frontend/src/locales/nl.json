@@ -571,7 +571,6 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "Alles afspelen",
 	"digests.audio.createAll": "Alles maken",
-	"digests.audio.episodes": "Afleveringen ({count})",
 	"digests.audio.queued": "Wacht…",
 	"digests.audio.createEpisode": "Maken",
 	"player.label": "Speler",

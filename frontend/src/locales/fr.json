@@ -571,7 +571,6 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "Tout écouter",
 	"digests.audio.createAll": "Tout créer",
-	"digests.audio.episodes": "Épisodes ({count})",
 	"digests.audio.queued": "En attente…",
 	"digests.audio.createEpisode": "Créer",
 	"player.label": "Lecteur",

@@ -544,7 +544,6 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "全部播放",
 	"digests.audio.createAll": "全部创建",
-	"digests.audio.episodes": "分集（{count}）",
 	"digests.audio.queued": "等待中…",
 	"digests.audio.createEpisode": "创建",
 	"player.label": "播放器",

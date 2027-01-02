@@ -24,9 +24,14 @@ type Options<P extends keyof paths, M> = {
 	/** Gives up after 30 s (`quickSignal`), as a lost connection. */
 	isQuick?: boolean;
 	query?: QueryOf<P, M>;
-	path?: PathOf<P, M>;
 	body?: BodyOf<P, M>;
-};
+} & ([PathOf<P, M>] extends [never]
+	? { path?: never }
+	: { path: PathOf<P, M> });
+/** Left out only for a route without parameters in its path. */
+type Args<P extends keyof paths, M> = [PathOf<P, M>] extends [never]
+	? [options?: Options<P, M>]
+	: [options: Options<P, M>];
 
 /** A failed request; `message` is the UI string for `code`, else the server's
  * English `detail`, then another service's own words about it, if any.
@@ -61,12 +66,10 @@ const GATEWAY_ERRORS = new Set([502, 503, 504]);
 export async function api<
 	P extends keyof paths,
 	M extends Method & keyof paths[P],
->(
-	method: M,
-	route: P,
-	{ signal, isQuick, query, path, body }: Options<P, M> = {},
-): Promise<Result<P, M>> {
-	const params: Record<string, unknown> = path ?? {};
+>(method: M, route: P, ...[options]: Args<P, M>): Promise<Result<P, M>> {
+	const { signal, isQuick, query, path, body }: Partial<Options<P, M>> =
+		options ?? {};
+	const params = (path ?? {}) as Record<string, unknown>;
 	const url = apiUrl(
 		route.replace(/\{(\w+)\}/g, (_, name: string) => {
 			if (params[name] === undefined) throw new Error(`${route}: no ${name}`);

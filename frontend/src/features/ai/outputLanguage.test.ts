@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { expect, test } from "vitest";
-import {
-	languageOf,
-	OUTPUT_LANGUAGES,
-	outputLanguageOptions,
-} from "./outputLanguage";
+import { LANGUAGES } from "../../lib/i18n";
+import { languageOf, outputLanguageOptions } from "./outputLanguage";
 
 test("offers the 20 languages models handle best", () => {
-	expect(OUTPUT_LANGUAGES).toHaveLength(20);
-	expect(OUTPUT_LANGUAGES).toEqual(
+	expect(LANGUAGES).toHaveLength(20);
+	expect(LANGUAGES).toEqual(
 		expect.arrayContaining(["en", "fr", "de", "ja", "zh-Hant"]),
 	);
 	// Every tag names a language and is as the server takes it.
-	for (const tag of OUTPUT_LANGUAGES)
-		expect(languageOf(tag, "en")?.tag).toBe(tag);
+	for (const tag of LANGUAGES) expect(languageOf(tag, "en")?.tag).toBe(tag);
 });
 
 test("names them in the interface language, sorted, after Same as interface", () => {

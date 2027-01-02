@@ -601,7 +601,6 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "Přehrát vše",
 	"digests.audio.createAll": "Vytvořit vše",
-	"digests.audio.episodes": "Díly ({count})",
 	"digests.audio.queued": "Čeká…",
 	"digests.audio.createEpisode": "Vytvořit",
 	"player.label": "Přehrávač",

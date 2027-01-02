@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 import json
+from typing import get_args
 
 import pytest
 
-from feedora.ai.language import output_language
+from feedora.ai.language import INTERFACE_LANGUAGES, output_language
 from feedora.ai.tasks.base import Language
 from feedora.core.db import transaction
+from feedora.core.settings import CatalogLanguage
 
 
 async def patch(app, asgi_get, headers, body):
@@ -139,3 +141,7 @@ def test_automatic_language_takes_only_a_catalog_language(run, app, asgi_get, va
 
     status, problem = run(body)
     assert (status, problem["code"]) == (422, "validation_error")
+
+
+def test_every_interface_language_has_its_name_in_the_prompts():
+    assert list(INTERFACE_LANGUAGES) == list(get_args(CatalogLanguage))

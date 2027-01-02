@@ -85,6 +85,14 @@ def url_key(url: str) -> str:
     return f"https://{host}{port}{path}" + (f"?{query}" if query else "")
 
 
+def try_url_key(url: str) -> str | None:
+    """`url_key`, or None for a link that has none."""
+    try:
+        return url_key(url)
+    except ValueError:
+        return None
+
+
 def _escapes(text: str) -> str:
     """One spelling per character: escaped unreserved characters are decoded and
     the other escapes uppercased, as RFC 3986 §6.2.2 allows."""
