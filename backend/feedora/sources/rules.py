@@ -42,7 +42,7 @@ from lxml.html import HtmlElement, etree
 from feedora.core.http import link_base
 from feedora.items.embeds import MAX_PAGE_ELEMENTS
 from feedora.items.storage import Entry, one_line
-from feedora.items.urls import url_key
+from feedora.items.urls import try_url_key
 from feedora.sources.kinds import is_web
 from feedora.sources.rss import MAX_ENTRIES, MAX_TITLE, untitled
 
@@ -443,9 +443,8 @@ def _entry(item: HtmlElement, rules: Rules, base: str, deadline: float) -> Entry
         url, raw = comments, raw_comments
     if url is None:
         return None
-    try:
-        guid = url_key(url)
-    except ValueError:
+    guid = try_url_key(url)
+    if guid is None:
         return None
 
     def value(name: str, attribute: str | None = None) -> str:
@@ -456,9 +455,8 @@ def _entry(item: HtmlElement, rules: Rules, base: str, deadline: float) -> Entry
 
     title = value("title") or _link_text(item, raw)
     summary = value("summary")
-    if comments is not None and (
-        _key(comments) is None or (_key(comments) == guid and "#" in comments)
-    ):
+    key = None if comments is None else try_url_key(comments)
+    if comments is not None and (key is None or (key == guid and "#" in comments)):
         # A link to a part of the article's page, such as a blog's `#comments`,
         # is no discussion apart from it; a post whose own link is its
         # comments page is its discussion, whichever rule gave it.
@@ -472,13 +470,6 @@ def _entry(item: HtmlElement, rules: Rules, base: str, deadline: float) -> Entry
         content=html.escape(summary[:MAX_SUMMARY]) if summary else None,
         comments_url=comments,
     )
-
-
-def _key(url: str) -> str | None:
-    try:
-        return url_key(url)
-    except ValueError:
-        return None
 
 
 def _first(

@@ -5,7 +5,7 @@ import { useLocale } from "react-aria-components";
 import { t } from "../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions, DialogTrigger } from "../../ui/Dialog";
-import { FormError, messageOf } from "./AccountSection";
+import { FormError, messageOf } from "./FormError";
 import { Row } from "./Rows";
 import styles from "./Settings.module.css";
 

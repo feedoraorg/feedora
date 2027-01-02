@@ -543,7 +543,6 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "Phát tất cả",
 	"digests.audio.createAll": "Tạo tất cả",
-	"digests.audio.episodes": "Các tập ({count})",
 	"digests.audio.queued": "Đang chờ…",
 	"digests.audio.createEpisode": "Tạo",
 	"player.label": "Trình phát",

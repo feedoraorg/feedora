@@ -571,7 +571,6 @@
 	"digests.audio.episodeTitle": "{digest} · {episode}",
 	"digests.audio.playAll": "Spela alla",
 	"digests.audio.createAll": "Skapa alla",
-	"digests.audio.episodes": "Avsnitt ({count})",
 	"digests.audio.queued": "Väntar…",
 	"digests.audio.createEpisode": "Skapa",
 	"player.label": "Spelare",

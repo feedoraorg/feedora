@@ -1,33 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import type { OutputLanguage } from "../../lib/apiTypes";
-import { t } from "../../lib/i18n";
+import { LANGUAGES, t } from "../../lib/i18n";
 import type { Option } from "../../ui/Option";
-
-/** The 20 languages current models handle best, which the select offers
-    (product §6). */
-export const OUTPUT_LANGUAGES = [
-	"ar",
-	"zh-Hans",
-	"zh-Hant",
-	"cs",
-	"nl",
-	"en",
-	"fr",
-	"de",
-	"hi",
-	"id",
-	"it",
-	"ja",
-	"ko",
-	"pl",
-	"pt",
-	"ru",
-	"es",
-	"sv",
-	"tr",
-	"vi",
-] as const;
 
 // As the server takes a tag: a language, then an optional script and region.
 const TAG = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$/;
@@ -48,7 +23,8 @@ function capitalized(name: string, language: string): string {
 	return name.charAt(0).toLocaleUpperCase(language) + name.slice(1);
 }
 
-/** "Same as interface", naming the language it follows, the 20 languages
+/** "Same as interface", naming the language it follows, the interface's
+    languages, which are the 20 current models handle best (product §6),
     named in the interface language `language` and sorted, then "Other
     language…". Same as interface follows the interface language
     setting; on Automatic, the language a browser saved last
@@ -59,7 +35,7 @@ export function outputLanguageOptions(
 	automaticLanguage: string | null,
 ): Option<string>[] {
 	const named = names(language, "language");
-	const options = OUTPUT_LANGUAGES.map((tag) => ({
+	const options = LANGUAGES.map((tag) => ({
 		id: tag,
 		label: capitalized(named.of(tag) ?? tag, language),
 	})).sort((a, b) => a.label.localeCompare(b.label, language));

@@ -20,10 +20,10 @@ import { TextField } from "../../ui/TextField";
 import { showToast } from "../../ui/toasts";
 import { PasswordRules } from "../auth/PasswordRules";
 import { brokenRules } from "../auth/passwordPolicy";
-import { formatWait } from "../auth/signIn";
 import { SignedInBrowser } from "../browser/SignedInBrowser";
 import { PublishedFeeds } from "../published/PublishedFeeds";
 import { toastFailure } from "../status/toastFailure";
+import { FormError, messageOf } from "./FormError";
 import { Group, Row } from "./Rows";
 import styles from "./Settings.module.css";
 
@@ -132,17 +132,6 @@ function AccountRows({
 	);
 }
 
-/** The message of a failed request. */
-export function messageOf(error: unknown, locale: string): string {
-	if (!(error instanceof ApiError)) return t("error.unknown");
-	if (error.code === "login_throttled") {
-		return t("login.throttled", {
-			wait: formatWait(error.retryAfter ?? 1, locale),
-		});
-	}
-	return error.message;
-}
-
 function UsernameForm({
 	username,
 	onDone,
@@ -240,14 +229,6 @@ export function CurrentPassword({
 			isInvalid={error !== null}
 			errorMessage={error ?? undefined}
 		/>
-	);
-}
-
-export function FormError({ children }: { children: string }) {
-	return (
-		<p role="alert" className={styles.formError}>
-			{children}
-		</p>
 	);
 }
 

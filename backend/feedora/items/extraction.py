@@ -72,7 +72,7 @@ from feedora.items.storage import (
     merge_item,
 )
 from feedora.items.texts import Text, write_text
-from feedora.items.urls import url_key
+from feedora.items.urls import try_url_key, url_key
 from feedora.sources import google_news
 from feedora.sources.registry import KINDS
 from feedora.sources.web import AS_BROWSER_SQL, VIA_BROWSER_SQL
@@ -218,15 +218,7 @@ def _links_back(key: str, comments_urls: list[str]) -> bool:
     """Whether a discussion of the article is the article itself, as for an Ask
     HN post: its page is no article to extract. A link to a part of the page,
     such as a blog's `#comments`, is the article's own page."""
-    for comments_url in comments_urls:
-        if "#" in comments_url:
-            continue
-        try:
-            if url_key(comments_url) == key:
-                return True
-        except ValueError:
-            continue
-    return False
+    return any("#" not in url and try_url_key(url) == key for url in comments_urls)
 
 
 class ExtractLoop:

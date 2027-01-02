@@ -22,7 +22,7 @@ import { focusInvalid } from "../../ui/focusInvalid";
 import { Link } from "../../ui/Link";
 import { Select } from "../../ui/Select";
 import { TextField } from "../../ui/TextField";
-import { FormError, messageOf } from "../settings/AccountSection";
+import { FormError, messageOf } from "../settings/FormError";
 import { Group } from "../settings/Rows";
 import settings from "../settings/Settings.module.css";
 import styles from "./Providers.module.css";

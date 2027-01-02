@@ -286,13 +286,3 @@ def _store(
             for item_id, score in zip(ids, scores, strict=True)
         ),
     )
-
-
-def story_score(db: sqlite3.Connection, user_id: int, item_id: int) -> float | None:
-    """The score of the article's story for the user: its best visible
-    member's."""
-    row = db.execute(
-        f"SELECT {STORY_SCORE.format(item='i')} FROM items i WHERE i.id = :id",
-        {"user": user_id, "id": item_id},
-    ).fetchone()
-    return row[0] if row else None

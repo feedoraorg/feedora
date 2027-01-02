@@ -16,6 +16,9 @@ on:
       - backend/uv.lock
       - frontend/package.json
       - frontend/package-lock.json
+      - frontend/vite.config.ts
+      # vite.config.ts imports some of them: .dockerignore must let them in.
+      - frontend/scripts/**
       - .github/check-image.sh
       - .github/edge-version.sh
       - .github/workflows/image.yml
