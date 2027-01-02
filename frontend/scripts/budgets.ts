@@ -37,7 +37,8 @@ export function initialFiles(manifest: Manifest): string[] {
 		for (const imported of chunk.imports ?? []) visit(imported);
 	};
 	for (const [key, chunk] of Object.entries(manifest)) {
-		if (chunk.isEntry) visit(key);
+		// The service worker is no part of a page.
+		if (chunk.isEntry && chunk.file !== "sw.js") visit(key);
 	}
 	return [...files].sort();
 }
