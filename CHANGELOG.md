@@ -4,6 +4,31 @@ All notable changes to Feedora are listed here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+## 1.0.2 - 2027-01-02
+
+### Changed
+
+- On the computer that runs Feedora, the app keeps working when that computer has no internet connection.
+- The link to the source code in System › About is now named **GitHub**.
+- The demo's banner says that the demo is read-only and that some features are turned off on purpose.
+
+### Fixed
+
+- The text of a digest with several themes shows as it is written, instead of only near the end.
+- A summary, translation or chat answer that was finished when the connection dropped now shows, instead of an error whose Retry made the AI provider write, and charge, it again.
+- When the connection drops for a single action, such as a setting or a highlight, Feedora now says that the change may not have been made and shows what is really saved, instead of saying nothing.
+- Emptying a highlight's note after a save that seemed to fail now really removes it.
+- A highlight's note whose box was closed while it was being saved is no longer lost if the save fails: the box opens again with the text.
+- Mark all as read no longer says it failed when it worked and only the end of the answer was lost.
+- When the connection hangs while a page opens, as on a phone that changes network, "Can't reach Feedora" now shows after 30 seconds and the page recovers by itself, instead of staying without counts for minutes.
+- After a phone changes network, one request left hanging no longer holds back the changes made after it.
+- Without a connection, a search no longer shows the previous search's results under the new words, and opening an article shows the connection banner instead of a blank page.
+- The connection banner goes away sooner once the device is online again.
+- When the connection drops just after **Write digest**, the dialog closes once Feedora answers again, and the digest being written shows.
+- On a phone, when you select text further down an article, messages and the audio player show above the **Highlight** and **Note** buttons. Before, a message covered the buttons, and the buttons hid half of the player.
+- When an article's highlights can't load, Feedora says so and offers to reload.
+- While audio is made for a digest, Feedora asks about it less often when the connection fails, and not at all while its tab is hidden.
+
 ## 1.0.1 - 2027-01-01
 
 ### Added
