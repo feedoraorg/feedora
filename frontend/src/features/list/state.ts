@@ -18,6 +18,8 @@ import type {
 } from "../../lib/apiTypes";
 import { t } from "../../lib/i18n";
 import { showToast } from "../../ui/toasts";
+import { isOfflineOn } from "../offline/device";
+import { showKeptStatus } from "../status/keptStatus";
 import { isNetworkError, retryDelay, STATUS_KEY } from "../status/status";
 import { toastFailure } from "../status/toastFailure";
 import {
@@ -48,13 +50,24 @@ export function knownState(
 			feedback: item.feedback,
 		};
 	}
+	const row = rowOf(queryClient, id);
+	return row && { read: row.read, starred: row.starred, picked: row.picked };
+}
+
+/** When the article arrived, which tells it from another with its id after a
+    backup was restored. */
+const firstSeenOf = (queryClient: QueryClient, id: number) =>
+	(queryClient.getQueryData<Item>(itemKey(id)) ?? rowOf(queryClient, id))
+		?.first_seen_at;
+
+/** The article's row in a loaded list. */
+function rowOf(queryClient: QueryClient, id: number) {
 	for (const [, data] of queryClient.getQueriesData<InfiniteData<ItemPage>>({
 		queryKey: ITEMS_KEY,
 	})) {
 		for (const page of data?.pages ?? []) {
 			const row = page.items.find((i) => i.id === id);
-			if (row)
-				return { read: row.read, starred: row.starred, picked: row.picked };
+			if (row) return row;
 		}
 	}
 	return undefined;
@@ -107,25 +120,58 @@ type Change = {
 	failed?: string;
 	/** Given the article's state once the server has changed it. */
 	onSaved?: (state: ItemState) => void;
+	/** Kept on this device first, where it reads offline (keepChange). */
+	kept?: Promise<string | null>;
 };
 
-/** Changes an article's state: shown at once everywhere it is loaded, and
-    rolled back with a toast if the server refuses it. A lost connection
-    rolls it back too, and shows its banner instead of a toast, unless only
-    this request was lost: there is no offline queue. Changes reach the
-    server one at a time, in order; the counts are read once the last one is
-    answered, which none waits for. After any failure the article's state is
-    read again (readStateAgain). */
+/** Keeps the change on this device until the server answers for it; resolves
+    to its id there, or to null where there is no offline reading or no room
+    for it. */
+async function keepChange(
+	queryClient: QueryClient,
+	id: number,
+	change: StateChange,
+): Promise<string | null> {
+	const first_seen_at = firstSeenOf(queryClient, id);
+	if (!isOfflineOn() || !first_seen_at) return null;
+	try {
+		const { keepChanges } = await import("../offline/changes");
+		const [kept] = await keepChanges([{ id, first_seen_at }], {
+			state: change,
+		});
+		return kept ?? null;
+	} catch {
+		return null;
+	}
+}
+
+/** Changes an article's state: shown at once everywhere it is loaded. Changes
+    reach the server one at a time, in order; the counts are read once the last
+    one is answered, which none waits for.
+    With offline reading, a change is kept on this device first, and stays
+    there until the server answers (offline/changes.ts). Without it, a change
+    the server refuses is rolled back with a toast, and one a lost connection
+    stops is rolled back too, its banner in place of the toast unless only this
+    request was lost. After such a failure the article's state is read again
+    (readStateAgain). */
 export function useChangeState() {
 	const queryClient = useQueryClient();
 	const { mutate } = useMutation({
-		mutationFn: ({ id, change }: Change) =>
-			api("put", "/api/items/{item_id}/state", {
+		mutationFn: async ({
+			id,
+			change,
+			kept,
+		}: Change): Promise<ItemState | null> => {
+			const keptId = await kept;
+			if (keptId)
+				return (await import("../offline/changes")).sendChange(keptId);
+			return api("put", "/api/items/{item_id}/state", {
 				path: { item_id: id },
 				body: change,
 				// The next changes wait for it.
 				isQuick: true,
-			}),
+			});
+		},
 		scope: { id: CHANGES },
 		onMutate: ({ id, change }) => {
 			made++;
@@ -155,10 +201,11 @@ export function useChangeState() {
 			});
 		},
 		onSuccess: (state, variables) => {
+			// It waits for Feedora: the counts are this device's.
+			if (!state) return void showKeptStatus(queryClient);
 			const { id, onSaved } = variables;
 			onSaved?.(state);
-			patchItem(queryClient, id, settledState(queryClient, state, variables));
-			showStoryChange(queryClient, id, state);
+			showAnswer(queryClient, id, state, variables);
 			// The unread, starred and picked counts, after a burst's last change.
 			if (queryClient.isMutating({ predicate: isChange }) === 1)
 				void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
@@ -169,8 +216,15 @@ export function useChangeState() {
 			id: number,
 			change: StateChange,
 			options: Pick<Change, "failed" | "onSaved"> = {},
-		) => mutate({ id, change, ...options }),
-		[mutate],
+		) =>
+			mutate({
+				id,
+				change,
+				...options,
+				// At once: changes before it may still be on their way.
+				kept: keepChange(queryClient, id, change),
+			}),
+		[mutate, queryClient],
 	);
 }
 
@@ -193,16 +247,28 @@ function pendingChanges(queryClient: QueryClient, except?: Change) {
 		});
 }
 
+/** Shows a change's answer wherever the article is loaded. */
+export function showAnswer(
+	queryClient: QueryClient,
+	id: number,
+	state: ItemState,
+	answered?: Change,
+) {
+	patchItem(queryClient, id, settledState(queryClient, id, state, answered));
+	showStoryChange(queryClient, id, state);
+}
+
 /** The article's state as a change's answer gives it, another device's
     changes included, but for what later changes of it have set. */
 function settledState(
 	queryClient: QueryClient,
+	item: number,
 	{ read, starred, picked, feedback }: ItemState,
-	answered: Change,
+	answered?: Change,
 ): ItemPatch {
 	const state: ItemPatch = { read, starred, picked, feedback };
 	for (const { id, patch } of pendingChanges(queryClient, answered)) {
-		if (id !== answered.id) continue;
+		if (id !== item) continue;
 		for (const key of Object.keys(patch) as (keyof ItemPatch)[])
 			delete state[key];
 	}

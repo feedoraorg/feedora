@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useLocale } from "react-aria-components";
 import { plural, t } from "../../lib/i18n";
 import { timeSince } from "../../lib/time";
@@ -35,10 +35,29 @@ export function OfflineMark() {
 						{t("offline.updated", {
 							time: timeSince(updated, Date.now(), locale),
 						})}
+						<Waiting />
 					</p>
 				</div>
 			</Popover>
 		</DialogTrigger>
+	);
+}
+
+/** How many changes wait for Feedora, if any. */
+function Waiting() {
+	const [count, setCount] = useState(0);
+	useEffect(() => {
+		import("./changes")
+			.then(({ waitingChanges }) => waitingChanges())
+			.then(setCount)
+			.catch(() => {});
+	}, []);
+	if (count === 0) return null;
+	return (
+		<>
+			<br />
+			{plural("offline.waiting", count)}
+		</>
 	);
 }
 

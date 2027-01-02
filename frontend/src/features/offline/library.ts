@@ -5,6 +5,7 @@
 
 import { api } from "../../lib/api";
 import type { Item, OfflineList, OfflineRow, paths } from "../../lib/apiTypes";
+import { answeredChanges, withChangesSent } from "./changes";
 import { isOfflineOn, libraryFacts, setLibraryFacts } from "./device";
 import { isFullDisk, read, write } from "./store";
 
@@ -60,6 +61,18 @@ export function updateLibrary(): Promise<void> {
 }
 
 async function update(signal: AbortSignal) {
+	const { list, answers, at } = await withChangesSent(() => keepList(signal));
+	const icons = answers["/api/sources"].flatMap(
+		({ icon_url }) => icon_url ?? [],
+	);
+	await keepArticles(list, signal, (articles) =>
+		setLibraryFacts({ at, articles }),
+	);
+	await keepPictures(list.items, icons, signal);
+}
+
+/** Reads the list, which holds every change answered for. */
+async function keepList(signal: AbortSignal) {
 	const quick = { signal, isQuick: true, isFresh: true };
 	const [list, ...read] = await Promise.all([
 		api("get", "/api/offline", quick),
@@ -68,20 +81,18 @@ async function update(signal: AbortSignal) {
 		),
 	]);
 	const answers = Object.fromEntries(read) as Answers;
+	const sent = await answeredChanges();
 	signal.throwIfAborted();
 	const at = Date.now();
 	// Together, so that the sources are those of the list's rows.
-	await write(["kept"], (store) => {
+	await write(["kept", "changes"], (store) => {
 		store("kept").put(list, "list");
 		store("kept").put(answers, "answers");
+		for (const key of sent) store("changes").delete(key);
 	});
-	const icons = answers["/api/sources"].flatMap(
-		({ icon_url }) => icon_url ?? [],
-	);
-	await keepArticles(list, signal, (articles) =>
-		setLibraryFacts({ at, articles }),
-	);
-	await keepPictures(list.items, icons, signal);
+	const facts = libraryFacts();
+	if (facts) setLibraryFacts({ ...facts, at });
+	return { list, answers, at };
 }
 
 /** `onKept` gets how many of the list's articles are kept, each time it grows. */
@@ -173,14 +184,18 @@ async function keepPictures(
 		await write(["kept"], (store) => store("kept").put(Date.now(), "iconsAt"));
 }
 
-/** Deletes every article kept, in all tabs. */
-export async function deleteLibrary(): Promise<void> {
+/** Deletes every article kept, in all tabs; with `changes`, those not sent
+    too: else they wait for the next sign-in. */
+export async function deleteLibrary({ changes = false } = {}): Promise<void> {
 	updating.abort();
 	// After the update of another tab, which writes until its next request.
 	await navigator.locks.request(LOCK, async () => {
-		await write(["kept", "articles"], (store) => {
+		const sent = await answeredChanges();
+		await write(["kept", "articles", "changes"], (store) => {
 			store("kept").clear();
 			store("articles").clear();
+			if (changes) store("changes").clear();
+			else for (const key of sent) store("changes").delete(key);
 		});
 		await caches.delete(PICTURES);
 		// Last: what couldn't be deleted is tried again (toSignIn).

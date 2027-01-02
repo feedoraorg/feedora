@@ -193,3 +193,21 @@ export async function goAway(page: Page, { isSilent = false } = {}) {
 	await page.route(isApi, handler);
 	return () => page.unroute(isApi, handler);
 }
+
+/** How many changes the device keeps that wait for an answer. */
+export const waiting = (page: Page) =>
+	page.evaluate(
+		() =>
+			new Promise<number>((resolve) => {
+				const opening = indexedDB.open("feedora");
+				opening.onsuccess = () => {
+					const db = opening.result;
+					const changes = db.transaction("changes").objectStore("changes");
+					const reading = changes.getAll();
+					reading.onsuccess = () => {
+						db.close();
+						resolve(reading.result.filter((c) => !("answer" in c)).length);
+					};
+				};
+			}),
+	);

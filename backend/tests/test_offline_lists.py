@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 """The lists the app makes of the articles it keeps (the frontend's
-features/offline/lists.ts) are the server's: this writes what the server
-answers for a set of articles to a file, which the frontend's tests compare
-theirs with. After a change of the lists, run it with WRITE=1."""
+features/offline/lists.ts) are the server's, and so are the changes it makes of
+them: this writes what the server answers for a set of articles to a file,
+which the frontend's tests compare theirs with. After a change of the lists or
+of the states, run it with WRITE=1."""
 
 import json
 import os
@@ -31,6 +32,32 @@ QUERIES = [
     ),
     "view=starred",
     "view=picked",
+]
+# Changes in the order made, of stories (65, 66, 70 and 71 minus one; 60 and 61
+# are two) and of articles alone.
+CHANGES = [
+    (70, {"read": True, "read_via": "open"}),
+    (70, {"read": False}),
+    (61, {"read": True}),
+    (60, {"starred": False}),
+    (59, {"starred": True}),
+    (59, {"starred": False}),
+    (58, {"starred": True}),
+    (57, {"picked": True}),
+    (54, {"picked": False}),
+    (53, {"feedback": -1}),
+    (52, {"feedback": 1}),
+    (52, {"feedback": None}),
+    (50, {"read": True, "read_via": "bulk"}),
+    (51, {"read": True, "read_via": "bulk"}),
+    (51, {"read": False}),
+    (48, {"read": False}),
+    (43, {"read": True, "read_via": "open"}),
+    (42, {"read": True, "read_via": "bulk"}),
+    (42, {"read": False}),
+    (34, {"feedback": -1}),
+    (34, {"feedback": None, "read": False}),
+    (33, {"read": True, "starred": True}),
 ]
 
 
@@ -115,12 +142,43 @@ def test_the_apps_lists_are_checked_against_these(run, app, asgi_get):
             {key: value for key, value in row.items() if key not in ("url", "version")}
             for row in kept["items"]
         ]
+        before = (await ask("/api/status"))["unread"]
+        answers = []
+        for n, (item, state) in enumerate(CHANGES):
+            change = {
+                "id": f"00000000-0000-4000-8000-{n:012}",
+                "item_id": item,
+                "first_seen_at": next(
+                    row["first_seen_at"] for row in rows if row["id"] == item
+                ),
+                "seconds_ago": 0,
+                "state": state,
+            }
+            status, answer = await send(
+                app,
+                asgi_get,
+                headers,
+                "POST",
+                "/api/offline/changes",
+                {"changes": [change]},
+            )
+            assert status == 200, answer
+            [state] = answer["states"]
+            del state["picked_at"]
+            answers.append(state)
+        states = ("read", "starred", "picked", "feedback")
+        after = (await ask("/api/offline"))["items"]
         shown = ("id", "in_stream", "category_id")
         return {
             "rows": rows,
             "sources": [{key: source[key] for key in shown} for source in sources],
             "lists": lists,
-            "unread": (await ask("/api/status"))["unread"],
+            "changes": [
+                {"item_id": item, "state": state, "answer": answer}
+                for (item, state), answer in zip(CHANGES, answers, strict=True)
+            ],
+            "changed": {row["id"]: [row[key] for key in states] for row in after},
+            "unread": [before, (await ask("/api/status"))["unread"]],
         }
 
     made = json.dumps(run(body), separators=(",", ":")) + "\n"
