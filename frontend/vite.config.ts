@@ -7,6 +7,7 @@ import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { entryModules } from "./scripts/chunks";
 import { LICENSES_FILE, licenses } from "./scripts/licenses";
+import { serviceWorker } from "./scripts/serviceWorker";
 import { buildVersion } from "./scripts/version";
 
 // The backend's version, which the status poll reports: the app offers a
@@ -106,6 +107,7 @@ export default defineConfig({
 		demoEntry(),
 		novncWithoutTopLevelAwait(),
 		licenses(),
+		serviceWorker(),
 	],
 	define: { "import.meta.env.FEEDORA_VERSION": JSON.stringify(version) },
 	server: {
