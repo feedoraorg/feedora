@@ -12,6 +12,7 @@ import { Bar } from "../../ui/Bar";
 import { Button } from "../../ui/Button";
 import { Notice } from "../../ui/Card";
 import { AlertIcon } from "../../ui/icons/icons";
+import { useIsAway } from "../offline/reach";
 import { isNetworkError } from "../status/status";
 import { BackButton } from "./BackButton";
 import styles from "./Reader.module.css";
@@ -37,9 +38,10 @@ export function ArticlePlaceholder({
 	const [error, setError] = useState(query.error);
 	if (query.error && query.error !== error) setError(query.error);
 	// A lost connection shows its banner and loads the article once back: it
-	// is said here only if that failed too.
+	// is said here only if that failed too, or if this device reads offline.
+	const isAway = useIsAway();
 	const isSaid =
-		error && (!isNetworkError(error) || query.errorUpdateCount > 1);
+		error && (isAway || !isNetworkError(error) || query.errorUpdateCount > 1);
 	const isGone = error instanceof ApiError && error.status === 404;
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: only listens

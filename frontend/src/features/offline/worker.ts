@@ -24,11 +24,9 @@ declare const FEEDORA_BUILD: {
 type WorkerEvent = Event & { waitUntil(done: Promise<unknown>): void };
 type WorkerFetchEvent = WorkerEvent & {
 	request: Request;
-	preloadResponse: Promise<Response | undefined>;
 	respondWith(response: Promise<Response>): void;
 };
 type Scope = {
-	registration: ServiceWorkerRegistration;
 	clients: { claim(): Promise<void> };
 	skipWaiting(): Promise<void>;
 	addEventListener(
@@ -105,7 +103,6 @@ async function install() {
 }
 
 async function activate() {
-	await worker.registration.navigationPreload?.enable();
 	// The version before stays, for a page still open on it.
 	const others = (await versions()).filter((name) => name !== CACHE);
 	await Promise.all(others.slice(0, -1).map((name) => caches.delete(name)));
@@ -115,9 +112,9 @@ async function activate() {
 /** The server's page, so that an upgrade shows at once, or the kept one when
     it can't answer, or not soon. */
 async function openPage(event: WorkerFetchEvent): Promise<Response> {
-	const answer = Promise.resolve(event.preloadResponse).then(
-		(preloaded) => preloaded ?? fetch(event.request),
-	);
+	// Without navigation preload, which would ask a little sooner: Firefox then
+	// shows its own error page when the request fails.
+	const answer = fetch(event.request);
 	// Too late, it still runs to its end, quietly.
 	event.waitUntil(answer.catch(() => {}));
 	const timeout = new Promise<null>((resolve) =>

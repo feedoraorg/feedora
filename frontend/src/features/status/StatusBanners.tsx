@@ -1,21 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { refreshShown } from "../../app/queryClient";
+import { pollStatus, refreshShown } from "../../app/queryClient";
 import { t } from "../../lib/i18n";
 import { Banner } from "../../ui/Banner";
+import { useIsAway } from "../offline/reach";
+import { showKeptStatus } from "./keptStatus";
 import styles from "./StatusBanners.module.css";
-import { isNewVersion } from "./status";
+import { isNewVersion, STATUS_KEY } from "./status";
 import { useStatusPoll } from "./useStatus";
 
 /** The connection and new-version banners, top center over the content. Runs
     the status poll. */
 export function StatusBanners() {
 	const { data, isUnreachable } = useStatusPoll();
-	useRefreshOnReconnect(isUnreachable);
+	const isAway = useIsAway();
+	useRefreshOnReconnect(isUnreachable || isAway);
+	useStatusAway(isAway);
 
 	let banner = null;
-	if (isUnreachable) {
+	if (isAway) {
+		// Seen in the sidebar (OfflineMark).
+		banner = <span className={styles.away}>{t("offline.mark")}</span>;
+	} else if (isUnreachable) {
 		banner = <Banner>{t("banner.unreachable")}</Banner>;
 	} else if (
 		// The demo's recorded status names the version it was recorded from.
@@ -44,6 +52,27 @@ export function StatusBanners() {
 			{banner}
 		</div>
 	);
+}
+
+/** While Feedora is away: the status kept to read offline, and Feedora asked
+    for at once, then as soon as the network or the page is back. */
+function useStatusAway(isAway: boolean) {
+	const queryClient = useQueryClient();
+	useEffect(() => {
+		if (!isAway) return;
+		void showKeptStatus(queryClient);
+		void pollStatus();
+		const ask = () => {
+			if (document.visibilityState === "visible")
+				void queryClient.refetchQueries({ queryKey: STATUS_KEY });
+		};
+		window.addEventListener("online", ask);
+		document.addEventListener("visibilitychange", ask);
+		return () => {
+			window.removeEventListener("online", ask);
+			document.removeEventListener("visibilitychange", ask);
+		};
+	}, [isAway, queryClient]);
 }
 
 /** Reads again what the page shows once Feedora answers again. */

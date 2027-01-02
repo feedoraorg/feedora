@@ -11,9 +11,9 @@ export const STATUS_KEY = ["status"] as const;
 export const STATUS_INTERVAL = 60_000;
 
 /** The wait before retry `failures` (from 0) while Feedora can't be reached:
- * 2 s, doubling up to the poll interval. */
-export function retryDelay(failures: number): number {
-	return Math.min(2000 * 2 ** failures, STATUS_INTERVAL);
+ * 2 s, doubling up to the poll interval, or `most`. */
+export function retryDelay(failures: number, most = STATUS_INTERVAL): number {
+	return Math.min(2000 * 2 ** failures, most);
 }
 
 export function isNetworkError(error: unknown): boolean {

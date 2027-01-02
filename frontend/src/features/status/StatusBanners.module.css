@@ -12,3 +12,13 @@
 		max(var(--space-4), env(safe-area-inset-left));
 	pointer-events: none;
 }
+
+/* Said, not shown. */
+.away {
+	position: absolute;
+	overflow: hidden;
+	inline-size: 1px;
+	block-size: 1px;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
