@@ -2075,6 +2075,10 @@ test.describe("on the phone", () => {
 		await expect(toTop).toBeHidden();
 		await expect(left).toHaveCSS("opacity", "1");
 
+		// Once its text shows: there is nothing to scroll before.
+		await expect
+			.poll(() => reader(page).evaluate((e) => e.scrollHeight - e.clientHeight))
+			.toBeGreaterThan(400);
 		await reader(page).evaluate((pane) => pane.scrollTo(0, 400));
 		await expect(toTop).toBeVisible();
 		await expect(toTop).toHaveCSS("opacity", "1");
