@@ -3,11 +3,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { Settings } from "../src/lib/apiTypes";
+import { WCAG_TAGS } from "./axe";
 import { settled } from "./settled";
 import { DEFAULT_SETTINGS, serveStatus } from "./status";
 
-// The app targets WCAG 2.2 AA.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const RESET_AT = "2026-12-07T12:00:00Z";
 
 /** Keeps choices on this device, as earlier visits would have. */

@@ -1,23 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
-import json
 from urllib.parse import quote as url_quote
 
 from articles import add_item, add_source
+from json_requests import send
 
 from feedora.core.db import transaction
 from feedora.items.storage import merge_item
-
-
-async def send(app, asgi_get, headers, method, path, body=None):
-    reply = await asgi_get(
-        app,
-        path,
-        {**headers, "content-type": "application/json"},
-        method=method,
-        content=json.dumps(body).encode() if body is not None else b"",
-    )
-    return reply.status, json.loads(reply.body) if reply.body else None
 
 
 def new(quote, start=0, **more):

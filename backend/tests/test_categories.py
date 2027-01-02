@@ -3,7 +3,6 @@
 """Categories: set in a source's change, renamed and deleted, their list view,
 Mark all as read and the status counts."""
 
-import asyncio
 import json
 
 import pytest
@@ -19,31 +18,8 @@ from articles import (
 )
 from test_story_lists import a_story, hours, rows
 
-from feedora.app import create_app
-from feedora.core.config import load_config
 from feedora.core.db import db_time
 from feedora.items.listing import encode_key
-
-
-@pytest.fixture
-def app(tmp_path):
-    env = {
-        "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
-        "FEEDORA_DATA_DIR": str(tmp_path),
-    }
-    return create_app(load_config(env))
-
-
-@pytest.fixture
-def run(app, sign_in):
-    def run(body):
-        async def started():
-            async with app.router.lifespan_context(app):
-                return await body(app.state.db.writer, sign_in(app))
-
-        return asyncio.run(started())
-
-    return run
 
 
 @pytest.fixture

@@ -5,6 +5,7 @@ import json
 import logging
 
 import pytest
+from json_requests import send
 
 from feedora.app import create_app
 from feedora.core.config import load_config
@@ -24,17 +25,6 @@ def env(tmp_path, secret=None):
     if secret is not None:
         values["FEEDORA_SECRET_KEY"] = secret
     return load_config(values)
-
-
-async def send(app, asgi_get, headers, method, path, body=None):
-    reply = await asgi_get(
-        app,
-        path,
-        {**headers, "content-type": "application/json"},
-        method=method,
-        content=json.dumps(body).encode() if body is not None else b"",
-    )
-    return reply.status, json.loads(reply.body) if reply.body else None
 
 
 async def add(app, asgi_get, headers, **body):

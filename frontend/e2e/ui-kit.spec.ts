@@ -183,6 +183,8 @@ test("one toast shows at a time, for 6 s", async ({ page }) => {
 	await page.clock.install();
 	await page.goto("/ui-kit.html");
 	const toast = page.getByRole("alertdialog");
+	// From here time only passes with `runFor`, however slow the machine is.
+	await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
 	await page.getByRole("button", { name: "Mark all as read" }).click();
 	await page.getByRole("button", { name: "Copy link" }).click();
 	await expect(toast).toHaveCount(1);

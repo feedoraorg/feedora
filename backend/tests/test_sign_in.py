@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
-from test_browser import FakeDriver
+from test_browser import FakeDriver, drive
 from test_browser_sources import CHROME_ERROR
 from test_web_sources import add_web
 
@@ -271,17 +271,10 @@ def test_only_signed_out_sources_of_the_site_are_due(db):
 def with_driver(app, sign_in, asgi_get, monkeypatch):
     """Runs `body(send)` in the started app, its browser a fake chromedriver
     at `url` and the guard letting any address through."""
-    from feedora.browser import sign_in as module
 
     async def run(body, driver: FakeDriver, url: str):
+        drive(monkeypatch, driver, url)
         async with app.router.lifespan_context(app):
-            await app.state.browser.aclose()
-            app.state.browser = Browser(
-                url, transport=httpx2.MockTransport(driver.handler)
-            )
-            app.state.sign_ins = module.SignIns(
-                app.state.browser, app.state.db.writer, check=public
-            )
             headers = sign_in(app)
 
             async def send(method, path, body=None):
@@ -294,10 +287,7 @@ def with_driver(app, sign_in, asgi_get, monkeypatch):
                 )
                 return reply.status, json.loads(reply.body) if reply.body else None
 
-            try:
-                return await body(send)
-            finally:
-                await app.state.sign_ins.close()
+            return await body(send)
 
     return lambda body, driver, url="http://browser:4444": asyncio.run(
         run(body, driver, url)

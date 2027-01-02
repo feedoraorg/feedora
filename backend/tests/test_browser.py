@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 import asyncio
+import functools
 import json
 import sqlite3
+from typing import Any
 
 import httpx2
 import pytest
 
+from feedora import app as app_module
 from feedora.browser import webdriver
+from feedora.browser.sign_in import SignIns
 from feedora.browser.webdriver import Availability, Browser, BrowserError
 from feedora.core.config import ConfigError, load_config
 from feedora.core.db import transaction
@@ -151,6 +155,25 @@ class FakeDriver:
 
 def _value(value) -> httpx2.Response:
     return httpx2.Response(200, json={"value": value})
+
+
+async def _public(url: str) -> str:
+    return url
+
+
+def drive(monkeypatch, driver: FakeDriver, url: str, **sign_ins: Any) -> None:
+    """The app, once started, drives `driver` at `url`, from its first check to
+    its shutdown, and the guard lets any address through. `sign_ins` are more
+    options of SignIns."""
+
+    def browser(_, **options: Any) -> Browser:
+        transport = httpx2.MockTransport(driver.handler)
+        return Browser(url, transport=transport, **options)
+
+    monkeypatch.setattr(app_module, "Browser", browser)
+    monkeypatch.setattr(
+        app_module, "SignIns", functools.partial(SignIns, check=_public, **sign_ins)
+    )
 
 
 def _browser(driver: FakeDriver) -> Browser:

@@ -11,8 +11,6 @@ import pytest
 from articles import add_item, add_source, add_too_old_rule
 
 from feedora.ai import thread_sites
-from feedora.app import create_app
-from feedora.core.config import load_config
 from feedora.core.db import db_time
 from feedora.core.http import Fetcher
 from feedora.items.storage import Entry, store_entry
@@ -72,15 +70,6 @@ class Site:
     def feeds_asked(self) -> list[str]:
         """The feeds asked for, without the article pages the extract loop asks."""
         return [url for url in self.asked if url.rstrip("/").endswith("/feed")]
-
-
-@pytest.fixture
-def app(tmp_path):
-    env = {
-        "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
-        "FEEDORA_DATA_DIR": str(tmp_path),
-    }
-    return create_app(load_config(env))
 
 
 @pytest.fixture

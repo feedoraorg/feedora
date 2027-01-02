@@ -95,8 +95,10 @@ async def post(app, headers, item_id, body, *, leave_after=None):
 
     async def send(message):
         sent.append(message)
-        body_chunks = [m for m in sent if m.get("body")]
-        if leave_after is not None and len(body_chunks) >= leave_after:
+        if leave_after is None:
+            return
+        # Counted only here: a long answer comes in thousands of chunks.
+        if sum(1 for m in sent if m.get("body")) >= leave_after:
             left.set()
 
     await app(scope, receive, send)

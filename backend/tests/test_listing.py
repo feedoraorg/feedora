@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
-import asyncio
 import json
 from datetime import timedelta
 from unittest.mock import ANY
@@ -16,33 +15,7 @@ from articles import (
     set_state,
 )
 
-from feedora.app import create_app
-from feedora.core.config import load_config
 from feedora.core.db import db_time
-
-
-@pytest.fixture
-def app(tmp_path):
-    env = {
-        "FEEDORA_PUBLIC_URL": "https://feedora.example.com",
-        "FEEDORA_DATA_DIR": str(tmp_path),
-    }
-    return create_app(load_config(env))
-
-
-@pytest.fixture
-def run(app, sign_in):
-    """Runs a test body in the started app, with the writer connection and the
-    headers of a signed-in browser."""
-
-    def run(body):
-        async def started():
-            async with app.router.lifespan_context(app):
-                return await body(app.state.db.writer, sign_in(app))
-
-        return asyncio.run(started())
-
-    return run
 
 
 async def get(app, asgi_get, headers, query):

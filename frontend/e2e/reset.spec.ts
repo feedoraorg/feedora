@@ -2,13 +2,11 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { WCAG_TAGS } from "./axe";
 import { settled } from "./settled";
 import { serveStatus } from "./status";
 
 const PROBLEM = "application/problem+json";
-// The app targets WCAG 2.2 AA.
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-
 /** Serves the reset and records the passwords sent. */
 async function serveReset(page: Page) {
 	const sent: unknown[] = [];
