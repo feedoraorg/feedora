@@ -17,6 +17,7 @@ function isKept(key: string): boolean {
 			"feedora.language",
 			"feedora.locale",
 			"feedora.cjkFonts",
+			"feedora.library",
 			RESET_AT_KEY,
 		].includes(key)
 	);

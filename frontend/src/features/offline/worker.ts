@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The service worker: it keeps the app's own files, so that Feedora opens
-// without the network or its server. It never answers for the API.
+// without the network or its server. Of the API, it answers only for the
+// pictures the library keeps (library.ts).
 //
 // scripts/serviceWorker.ts builds it as /sw.js, a classic script, so it
 // imports nothing.
@@ -44,6 +45,7 @@ const worker = self as unknown as Scope;
 const PREFIX = "feedora-app-";
 const CACHE = PREFIX + FEEDORA_BUILD.id;
 const PAGE = "/index.html";
+const PICTURES = "feedora-pictures";
 // How long a page waits for the server before the kept one shows.
 const PATIENCE = 2000;
 // A reverse proxy answers so while Feedora is down or restarting.
@@ -144,6 +146,15 @@ async function openFile(event: WorkerFetchEvent): Promise<Response> {
 	return response;
 }
 
+/** A list picture or a source's icon, if the library has it (library.ts). */
+async function openPicture(event: WorkerFetchEvent): Promise<Response> {
+	const kept = await caches.match(event.request.url, {
+		...ANY,
+		cacheName: PICTURES,
+	});
+	return kept ?? fetch(event.request);
+}
+
 worker.addEventListener("install", (event) => event.waitUntil(install()));
 worker.addEventListener("activate", (event) => event.waitUntil(activate()));
 worker.addEventListener("fetch", (event) => {
@@ -159,5 +170,9 @@ worker.addEventListener("fetch", (event) => {
 		FEEDORA_BUILD.files.includes(url.pathname)
 	) {
 		event.respondWith(openFile(event));
+	} else if (
+		/^\/api\/(items\/\d+\/picture|sources\/\d+\/icon)$/.test(url.pathname)
+	) {
+		event.respondWith(openPicture(event));
 	}
 });
