@@ -133,7 +133,9 @@ async function openFile(event: WorkerFetchEvent): Promise<Response> {
 	const kept = await caches.match(url, ANY);
 	if (kept) return kept;
 	const response = await fetch(event.request);
-	if (response.ok) {
+	// Not a proxy's sign-in page in its place.
+	const isPage = response.headers.get("Content-Type")?.startsWith("text/html");
+	if (response.ok && !isPage) {
 		const copy = response.clone();
 		const keep = async () => (await caches.open(CACHE)).put(url, copy);
 		// On a full disk, it isn't kept.

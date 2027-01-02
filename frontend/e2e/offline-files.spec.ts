@@ -160,6 +160,25 @@ test("another page than this version's keeps the worker from installing", async 
 	expect(await keptCaches(page)).toEqual([]);
 });
 
+test("a proxy's page isn't kept in a file's place", async ({ page }) => {
+	await install(page);
+	const worker = readFileSync(join(BUILD, "sw.js"), "utf8");
+	const french = /\/assets\/fr-[\w-]{8}\.js/.exec(worker)?.[0] ?? "";
+	const typeOf = () =>
+		page.evaluate(
+			(url) =>
+				// Past the browser's own cache.
+				fetch(url, { cache: "reload" }).then((response) =>
+					response.headers.get("Content-Type"),
+				),
+			french,
+		);
+	site.state = "signs in";
+	expect(await typeOf()).toBe("text/html");
+	site.state = "up";
+	expect(await typeOf()).toBe("text/javascript");
+});
+
 test("an upgrade keeps the language used, and the version before for its open pages", async ({
 	page,
 }) => {
