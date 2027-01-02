@@ -15,7 +15,10 @@ import { useShortcut } from "../../lib/shortcuts";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogActions, DialogQuestion } from "../../ui/Dialog";
 import { showToast } from "../../ui/toasts";
+import type { KeptMarking } from "../offline/markKept";
+import { isFeedoraAway, useIsAway } from "../offline/reach";
 import { SAVED_SEARCHES_KEY } from "../search/savedSearches";
+import { showKeptStatus } from "../status/keptStatus";
 import { isNetworkError, STATUS_KEY } from "../status/status";
 import { toastFailure } from "../status/toastFailure";
 import { useStatus } from "../status/useStatus";
@@ -40,9 +43,14 @@ type Loaded = {
 	refresh: () => void;
 };
 
+/** Made on this device alone while Feedora can't be reached, or by it. */
+type Marking = MarkedRead | KeptMarking;
+
+const offline = () => import("../offline/markKept");
+
 /** The last marking, which the ⋯ menu of its list undoes once the toast is
     gone: until it is undone, the next one or a reload. */
-let last: { list: string; marking: MarkedRead } | null = null;
+let last: { list: string; marking: Marking } | null = null;
 const listeners = new Set<() => void>();
 
 function setLast(next: typeof last) {
@@ -58,6 +66,7 @@ function subscribe(listener: () => void) {
 /** Mark all as read: after a confirmation with the count, every unread
     article of the view that arrived up to the shown list's load is marked
     read, with Undo in the toast. Articles that arrived since stay unread.
+    Without Feedora, those this device keeps are, and it is told of them later.
     `ask` starts it, from the header's ⋯ menu; `dialog` is the confirmation,
     to render once; `undoLast` undoes this list's last one, if any. */
 export function useMarkAllRead({
@@ -72,19 +81,27 @@ export function useMarkAllRead({
 	undoLast: (() => void) | null;
 } {
 	const queryClient = useQueryClient();
-	const count = markAllCount(view, useStatus().data);
+	const all = markAllCount(view, useStatus().data);
+	const isAway = useIsAway();
+	// Without Feedora: the number this device keeps, counted as it asks.
+	const [keptCount, setKeptCount] = useState(0);
+	const count = isAway ? keptCount : all;
 	const [isOpen, setOpen] = useState(false);
 	const list = JSON.stringify(view);
 	const undoable = useSyncExternalStore(subscribe, () => last);
 
 	const done = (ids: readonly number[], read: boolean) => {
 		patchItems(queryClient, ids, { read });
-		void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+		void (isFeedoraAway()
+			? showKeptStatus(queryClient)
+			: queryClient.invalidateQueries({ queryKey: STATUS_KEY }));
 	};
 	const refresh = { label: t("list.refresh"), onAction: onRefresh };
 	const undo = useMutation({
-		mutationFn: (marked: MarkedRead) =>
-			api("post", "/api/items/mark-unread", { body: marked }),
+		mutationFn: async (marked: Marking) =>
+			"kept" in marked
+				? (await offline()).unmarkKept(marked)
+				: api("post", "/api/items/mark-unread", { body: marked }),
 		onSuccess: ({ ids }, marked) => {
 			done(ids, false);
 			if (last?.marking === marked) setLast(null);
@@ -97,15 +114,20 @@ export function useMarkAllRead({
 		},
 	});
 	const markAll = useMutation({
-		mutationFn: ({ newest, definition }: Loaded) =>
-			api("post", "/api/items/mark-read", {
+		mutationFn: async ({ newest, definition }: Loaded): Promise<Marking> => {
+			if (isFeedoraAway()) {
+				const { unreadIn, markKept } = await offline();
+				return markKept((await unreadIn(view)) ?? []);
+			}
+			return api("post", "/api/items/mark-read", {
 				body: {
 					view: view.view,
 					id: "id" in view ? view.id : undefined,
 					up_to: newest,
 					definition,
 				},
-			}),
+			});
+		},
 		onSuccess: (marking) => {
 			const { ids } = marking;
 			done(ids, true);
@@ -147,15 +169,24 @@ export function useMarkAllRead({
 		else showToast(t("list.markAll.none"));
 	};
 
-	const ask = () => {
+	const ask = async () => {
 		if (markAll.isPending) return;
+		if (isAway) {
+			const kept = await offline()
+				.then(({ unreadIn }) => unreadIn(view))
+				.catch(() => undefined);
+			if (!kept) return showToast(t("offline.notKept"));
+			setKeptCount(kept.length);
+			if (kept.length > 0) return setOpen(true);
+			return showToast(t("list.markAll.none"));
+		}
 		if (count === 0) showToast(t("list.markAll.none"));
 		else setOpen(true);
 	};
-	useShortcut("markAllRead", hasShortcut ? ask : null);
+	useShortcut("markAllRead", hasShortcut ? () => void ask() : null);
 
 	return {
-		ask,
+		ask: () => void ask(),
 		undoLast:
 			undoable?.list === list
 				? () =>

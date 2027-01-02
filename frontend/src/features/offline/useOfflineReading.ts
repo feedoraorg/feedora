@@ -2,19 +2,24 @@
 
 import { useEffect } from "react";
 import { whenIdle } from "../../lib/idle";
-import { isOfflineOn } from "./device";
+import { followInstalled, libraryFacts, useOfflineOn } from "./device";
 
-/** Keeps the app and its articles on this device while offline reading is on:
-    once the page is idle, so that it takes nothing from the first screen. */
+/** Keeps the app and its articles on this device while offline reading is on,
+    and deletes what a switch turned off elsewhere left: once the page is idle,
+    so that it takes nothing from the first screen. */
 export function useOfflineReading() {
+	useEffect(followInstalled, []);
+	const isOn = useOfflineOn();
 	useEffect(() => {
-		if (!isOfflineOn()) return;
+		if (!isOn && !libraryFacts()) return;
 		let stop: (() => void) | undefined;
 		let isGone = false;
 		const cancel = whenIdle(() => {
 			import("./keepUp").then(
-				({ keepUp }) => {
-					if (!isGone) stop = keepUp();
+				({ keepUp, letGo }) => {
+					if (isGone) return;
+					if (isOn) stop = keepUp();
+					else letGo().catch(() => {});
 				},
 				() => {
 					// Not loaded: the next visit keeps it.
@@ -26,5 +31,5 @@ export function useOfflineReading() {
 			cancel();
 			stop?.();
 		};
-	}, []);
+	}, [isOn]);
 }

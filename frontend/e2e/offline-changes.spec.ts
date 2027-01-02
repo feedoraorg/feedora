@@ -152,6 +152,36 @@ test("a change the page closed on is sent by the next one", async ({
 	]);
 });
 
+test("Mark all as read marks the kept articles, and Undo takes it back", async ({
+	page,
+}) => {
+	const rows = someRows(3);
+	if (rows[0]) rows[0].read = true;
+	await keep(page, rows);
+	const server = await serveChanges(page);
+	const comeBack = await goAway(page);
+	await page.reload();
+	await expect(rowLink(page, 2)).toBeVisible();
+	await page.keyboard.press("Shift+A");
+	const question = page.getByRole("alertdialog");
+	await expect(question).toContainText("2 unread articles in Stream");
+	await question.getByRole("button", { name: "Mark as read" }).click();
+	await expect(page).toHaveTitle(/^Stream/);
+	await expect(toast(page)).toContainText("Marked 2 articles as read");
+	await toast(page).getByRole("button", { name: "Undo" }).click();
+	await expect(page).toHaveTitle(/^\(2\)/);
+	await comeBack();
+	await online(page);
+	await expect
+		.poll(() => server.applied.map(made))
+		.toEqual([
+			[2, { read: true, read_via: "bulk" }],
+			[1, { read: true, read_via: "bulk" }],
+			[2, { read: false }],
+			[1, { read: false }],
+		]);
+});
+
 test("only what is gone or refused is lost, and that is said", async ({
 	page,
 }) => {

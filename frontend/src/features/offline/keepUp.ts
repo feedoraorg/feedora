@@ -3,7 +3,7 @@
 // Keeps the app and its articles on this device while the page is open. Loaded
 // on demand, once offline reading is on.
 
-import { updateLibrary } from "./library";
+import { deleteLibrary, updateLibrary } from "./library";
 
 const EVERY = 15 * 60 * 1000;
 // Coming back to the page updates too, unless it just did.
@@ -25,6 +25,21 @@ async function keepApp() {
 			// Already in the browser's own cache.
 			await fetch(pathname);
 	}
+}
+
+/** Deletes the articles, the changes not sent and the app's files from this
+    device. */
+export async function letGo() {
+	await deleteLibrary({ changes: true });
+	const registrations = await navigator.serviceWorker.getRegistrations();
+	await Promise.all(registrations.map((each) => each.unregister()));
+	// The worker's own (worker.ts).
+	const names = await caches.keys();
+	await Promise.all(
+		names
+			.filter((name) => name.startsWith("feedora-app-"))
+			.map((name) => caches.delete(name)),
+	);
 }
 
 /** Updates the library now, on the way back to the page and every 15 minutes
