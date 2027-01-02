@@ -21,7 +21,7 @@ import { showToast } from "../../ui/toasts";
 import { PasswordRules } from "../auth/PasswordRules";
 import { brokenRules } from "../auth/passwordPolicy";
 import { SignedInBrowser } from "../browser/SignedInBrowser";
-import { libraryFacts } from "../offline/device";
+import { isOfflineOn, libraryFacts } from "../offline/device";
 import { PublishedFeeds } from "../published/PublishedFeeds";
 import { toastFailure } from "../status/toastFailure";
 import { FormError, messageOf } from "./FormError";
@@ -304,9 +304,16 @@ function PasswordForm({
     nothing loaded with the session stays. */
 function useSignOut(path: "/api/auth/logout" | "/api/auth/logout-all") {
 	return useMutation({
-		mutationFn: () => api("post", path),
+		mutationFn: async () => {
+			// Those that can't be sent wait for the next sign-in.
+			if (isOfflineOn())
+				await import("../offline/changes")
+					.then(({ sendChanges }) => sendChanges())
+					.catch(() => {});
+			return api("post", path);
+		},
 		onSuccess: async () => {
-			if (libraryFacts())
+			if (isOfflineOn() || libraryFacts())
 				await import("../offline/library")
 					.then(({ deleteLibrary }) => deleteLibrary())
 					// Sign-in tries again (toSignIn).

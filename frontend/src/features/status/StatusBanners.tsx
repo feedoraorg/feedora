@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { pollStatus, refreshShown } from "../../app/queryClient";
 import { t } from "../../lib/i18n";
 import { Banner } from "../../ui/Banner";
+import { isOfflineOn } from "../offline/device";
 import { useIsAway } from "../offline/reach";
 import { showKeptStatus } from "./keptStatus";
 import styles from "./StatusBanners.module.css";
@@ -75,11 +76,22 @@ function useStatusAway(isAway: boolean) {
 	}, [isAway, queryClient]);
 }
 
+/** Sends the changes made meanwhile, where there is offline reading. */
+async function sendKept() {
+	if (!isOfflineOn()) return;
+	try {
+		await (await import("../offline/changes")).sendChanges();
+	} catch {
+		// Not loaded: the next time sends them.
+	}
+}
+
 /** Reads again what the page shows once Feedora answers again. */
 function useRefreshOnReconnect(isUnreachable: boolean) {
 	const wasUnreachable = useRef(false);
 	useEffect(() => {
-		if (wasUnreachable.current && !isUnreachable) void refreshShown();
+		if (wasUnreachable.current && !isUnreachable)
+			void sendKept().then(refreshShown);
 		wasUnreachable.current = isUnreachable;
 	}, [isUnreachable]);
 }

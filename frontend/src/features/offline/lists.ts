@@ -11,6 +11,8 @@ import type {
 	Source,
 } from "../../lib/apiTypes";
 
+import type { KeptChange } from "./changes";
+
 const PAGE_SIZE = 50;
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -156,6 +158,60 @@ export const countRows = (
 		? articles.length
 		: new Set(articles.map(({ id, story }) => story ?? -id)).size;
 };
+
+/** The rows with the changes made on this device since the list was read, as
+    the server would make them (items/state.py) or has. */
+export function withChanges(
+	rows: readonly OfflineRow[],
+	changes: readonly KeptChange[],
+): OfflineRow[] {
+	const changed = new Map(rows.map((row) => [row.id, row]));
+	// Read through another article of their story, here: unread with it.
+	const through = new Map<number, number>();
+	const set = (row: OfflineRow, patch: Partial<OfflineRow>) =>
+		changed.set(row.id, { ...row, ...patch });
+	const storyOf = ({ id, story }: OfflineRow) =>
+		story === null
+			? []
+			: [...changed.values()].filter(
+					(other) => other.story === story && other.id !== id,
+				);
+	for (const { item_id, at, state, answer } of changes) {
+		const row = changed.get(item_id);
+		if (!row || answer === null) continue;
+		const given = answer ?? state;
+		if (!given) continue;
+		const time = `${new Date(at).toISOString().slice(0, 19)}Z`;
+		const isRead =
+			given.read ?? (state?.feedback === -1 && !row.read ? true : row.read);
+		const starred = given.starred ?? row.starred;
+		const picked = given.picked ?? row.picked;
+		set(row, {
+			read: isRead,
+			starred,
+			picked,
+			feedback: given.feedback === undefined ? row.feedback : given.feedback,
+			starred_at: starred ? (row.starred_at ?? time) : null,
+			picked_at: picked ? (row.picked_at ?? time) : null,
+		});
+		if (answer) {
+			for (const id of answer.story_changed ?? []) {
+				const other = changed.get(id);
+				if (other) set(other, { read: answer.read });
+			}
+		} else if (isRead && !row.read && state?.read_via !== "bulk") {
+			for (const other of storyOf(row)) {
+				if (other.read) continue;
+				set(other, { read: true });
+				through.set(other.id, item_id);
+			}
+		} else if (!isRead && row.read) {
+			for (const other of storyOf(row))
+				if (through.get(other.id) === item_id) set(other, { read: false });
+		}
+	}
+	return [...changed.values()];
+}
 
 /** A page of a view. `isWhole`: the device keeps all that the view holds, so
     that its last page is the view's; else null is returned past it, as the

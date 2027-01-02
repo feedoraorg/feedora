@@ -6,8 +6,9 @@ const NAME = "feedora";
 const VERSION = 1;
 
 /** - `kept`: the list and the answers read with it, by name (library.ts).
-    - `articles`: each article as the reader shows it, by id. */
-export type StoreName = "kept" | "articles";
+    - `articles`: each article as the reader shows it, by id.
+    - `changes`: those made here, in order (changes.ts). */
+export type StoreName = "kept" | "articles" | "changes";
 
 let opening: Promise<IDBDatabase> | undefined;
 
@@ -17,6 +18,10 @@ function open(): Promise<IDBDatabase> {
 		request.onupgradeneeded = () => {
 			request.result.createObjectStore("kept");
 			request.result.createObjectStore("articles");
+			request.result.createObjectStore("changes", {
+				keyPath: "key",
+				autoIncrement: true,
+			});
 		};
 		request.onsuccess = () => {
 			const db = request.result;
@@ -42,14 +47,16 @@ async function begin(
 	stores: StoreName[],
 	mode: IDBTransactionMode,
 ): Promise<IDBTransaction> {
+	// On the disk before it says so: a change is the user's own.
+	const durability = stores.includes("changes") ? "strict" : "default";
 	try {
-		return (await open()).transaction(stores, mode);
+		return (await open()).transaction(stores, mode, { durability });
 	} catch (error) {
 		if (!(error instanceof DOMException && error.name === "InvalidStateError"))
 			throw error;
 		// Closed without a word, as Safari does to an app left in the background.
 		opening = undefined;
-		return (await open()).transaction(stores, mode);
+		return (await open()).transaction(stores, mode, { durability });
 	}
 }
 

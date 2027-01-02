@@ -19,12 +19,17 @@ export function isSignedOut(error: unknown): boolean {
     returns to this page, or setup while there is no account yet. The page is
     replaced, so Back doesn't lead to it again before signing in. The articles
     kept to read offline go: whoever signed this device out may no longer have
-    it. */
+    it. The changes not sent wait for the next sign-in, unless the account is
+    gone. */
 export function toSignIn(error: unknown) {
 	if (!isSignedOut(error)) return;
 	if (libraryFacts())
 		void import("../offline/library")
-			.then(({ deleteLibrary }) => deleteLibrary())
+			.then(({ deleteLibrary }) =>
+				deleteLibrary({
+					changes: (error as ApiError).code === "setup_required",
+				}),
+			)
 			.catch(() => {
 				// Tried again at the next refusal.
 			});

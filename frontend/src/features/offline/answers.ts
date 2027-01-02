@@ -4,27 +4,38 @@
 // (reach.ts). Loaded on demand.
 
 import type {
+	Counts,
 	Item,
 	ItemPage,
 	OfflineList,
 	OfflineRow,
+	Source,
 	Status,
 } from "../../lib/apiTypes";
+import { keptChanges } from "./changes";
 import { libraryFacts } from "./device";
 import type { Answers } from "./library";
 import {
+	articlesOf,
 	countRows,
 	isKeptView,
 	type ListQuery,
 	listPage,
 	neighborsOf,
+	withChanges,
 } from "./lists";
 import { read } from "./store";
 
 // The server keeps the newest 500 articles in the list (offline/library.py).
 const NEWEST = 500;
 
-type Library = { list: OfflineList; answers: Answers };
+type Kept = {
+	list: OfflineList;
+	answers: Answers;
+	/** The list's articles with the changes made here since. */
+	rows: OfflineRow[];
+};
+type Library = Omit<Kept, "rows">;
 let loaded: { at: number; library: Promise<Library | undefined> } | undefined;
 
 /** The list and the answers kept, read once per update. */
@@ -46,13 +57,14 @@ function library(): Promise<Library | undefined> {
 /** What Feedora would answer to a GET of `url`, from what is kept; undefined
     when only Feedora knows. */
 export async function answer(url: string): Promise<unknown> {
-	const kept = await library();
-	if (!kept) return undefined;
-	const { list, answers } = kept;
-	const rows = list.items;
+	const [library_, changes] = await Promise.all([library(), keptChanges()]);
+	if (!library_) return undefined;
+	const { list, answers } = library_;
+	const kept = { ...library_, rows: withChanges(list.items, changes) };
+	const { rows } = kept;
 	const now = Date.now();
 	const { pathname, searchParams } = new URL(url, location.origin);
-	if (pathname === "/api/status") return status(kept);
+	if (pathname === "/api/status") return status(kept, now);
 	if (pathname in answers) return answers[pathname as keyof Answers];
 	const view = searchParams.get("view") ?? "stream";
 	const query: ListQuery = {
@@ -93,10 +105,60 @@ export async function answer(url: string): Promise<unknown> {
 		: undefined;
 }
 
-/** The status as Feedora last gave it, with nothing under way. */
-function status({ list, answers }: Library): Status {
+/** The unread articles kept of a view; undefined when only Feedora knows. */
+export async function keptUnread(view: string, id: number | null) {
+	const [kept, changes] = await Promise.all([library(), keptChanges()]);
+	if (!kept || !isKeptView(view)) return undefined;
+	const rows = withChanges(kept.list.items, changes);
+	const sources = kept.answers["/api/sources"];
+	return articlesOf(rows, sources, { view, id, unread: true }, Date.now());
+}
+
+/** The status as Feedora last gave it, with the counts as the changes made
+    here leave them, and nothing under way. */
+function status({ list, answers, rows }: Kept, now: number): Status {
+	const before = answers["/api/status"];
+	const sources: Source[] = answers["/api/sources"];
+	/** `count` less what was read here since. */
+	const left = (count: number, view: string, id: number | null = null) => {
+		const countIn = (rows: readonly OfflineRow[]) =>
+			countRows(rows, sources, { view, id, unread: true }, now);
+		return Math.max(0, count + countIn(rows) - countIn(list.items));
+	};
+	const leftOf = (view: string, counts: Counts["sources"], ids: number[]) =>
+		ids
+			.map((id) => {
+				const count = counts.find((each) => each.id === id)?.count ?? 0;
+				return { id, count: left(count, view, id) };
+			})
+			.filter(({ count }) => count > 0);
+	const idsOf = (key: "/api/topics" | "/api/categories") =>
+		answers[key].map(({ id }) => id);
+	const marks = (mark: "starred" | "picked") =>
+		before[mark] +
+		rows.filter((row) => row[mark]).length -
+		list.items.filter((row) => row[mark]).length;
+	const { unread } = before;
 	return {
-		...answers["/api/status"],
+		...before,
+		unread: {
+			...unread,
+			stream: left(unread.stream, "stream"),
+			today: left(unread.today, "today"),
+			sources: leftOf(
+				"source",
+				unread.sources,
+				sources.map(({ id }) => id),
+			),
+			topics: leftOf("topic", unread.topics, idsOf("/api/topics")),
+			categories: leftOf(
+				"category",
+				unread.categories,
+				idsOf("/api/categories"),
+			),
+		},
+		starred: marks("starred"),
+		picked: marks("picked"),
 		// This page runs: it has nothing to reload.
 		version: import.meta.env.FEEDORA_VERSION,
 		newest: list.newest,
@@ -109,7 +171,7 @@ function status({ list, answers }: Library): Status {
 }
 
 /** Whether the device keeps every article the view listed. */
-function holdsAll({ list, answers }: Library, query: ListQuery, now: number) {
+function holdsAll({ list, answers }: Kept, query: ListQuery, now: number) {
 	const rows = list.items;
 	const { view, id, unread } = query;
 	const { starred, picked, unread: counts } = answers["/api/status"];
