@@ -133,7 +133,7 @@ const decode = (cursor: string): Place =>
 	JSON.parse(atob(cursor.replaceAll("-", "+").replaceAll("_", "/")));
 
 /** What the reader and the lists' rows don't show is left out. */
-function itemRow({
+export function itemRow({
 	story: _story,
 	score: _score,
 	topics: _topics,

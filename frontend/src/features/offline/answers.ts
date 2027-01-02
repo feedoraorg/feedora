@@ -24,6 +24,7 @@ import {
 	neighborsOf,
 	withChanges,
 } from "./lists";
+import { searchKept } from "./search";
 import { read } from "./store";
 
 // The server keeps the newest 500 articles in the list (offline/library.py).
@@ -66,6 +67,8 @@ export async function answer(url: string): Promise<unknown> {
 	const { pathname, searchParams } = new URL(url, location.origin);
 	if (pathname === "/api/status") return status(kept, now);
 	if (pathname in answers) return answers[pathname as keyof Answers];
+	if (pathname === "/api/search")
+		return searchKept(rows, searchParams, rows.length < NEWEST);
 	const view = searchParams.get("view") ?? "stream";
 	const query: ListQuery = {
 		view,

@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../lib/api";
-import { loadOverChanges, pageWith } from "../list/items";
+import { loadOverChanges, pageWith, withoutRepeats } from "../list/items";
 import { changesNow } from "../list/state";
 import {
 	isSearchable,
@@ -42,6 +42,8 @@ export function useSearchResults(q: string, filters: SearchFilters) {
 			),
 		initialPageParam: null as string | null,
 		getNextPageParam: (page) => page.next_cursor,
+		// Those found on this device, which the server then finds again.
+		select: withoutRepeats,
 		enabled: isSearchable(q),
 		// While typing, the results of the words so far stay until the next.
 		placeholderData: keepPreviousData,

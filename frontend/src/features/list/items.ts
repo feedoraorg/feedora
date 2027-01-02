@@ -185,9 +185,9 @@ export function markedPages<
 
 /** A list's pages without the articles an earlier page has: an article that
     takes an older date while the list loads comes again further down. */
-export function withoutRepeats(
-	data: InfiniteData<ItemPage>,
-): InfiniteData<ItemPage> {
+export function withoutRepeats<Page extends { items: { id: number }[] }>(
+	data: InfiniteData<Page>,
+): InfiniteData<Page> {
 	const seen = new Set<number>();
 	return {
 		...data,
