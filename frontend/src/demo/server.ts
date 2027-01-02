@@ -3,6 +3,7 @@
 // The demo's server, in the page (architecture §4, Demo): recorded answers
 // (answers.ts), with the lists, search and status computed from the recorded
 // articles (lists.ts) and the visitor's marks laid over them (marks.ts).
+import { fold } from "../features/search/matches";
 import type {
 	Highlight,
 	HighlightPage,
@@ -27,7 +28,7 @@ import {
 	status,
 } from "./lists";
 import { Marks } from "./marks";
-import { fold, search } from "./search";
+import { search } from "./search";
 
 /** The settings that show in the page alone, so that the demo can change them;
     the others are greyed out (features/settings/InDemo.tsx). */

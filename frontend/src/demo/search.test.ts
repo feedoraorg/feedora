@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { expect, test } from "vitest";
+import { fold, readable } from "../features/search/matches";
 import type { Item, ItemRow } from "../lib/apiTypes";
 import { Marks } from "./marks";
-import { fold, readable, search } from "./search";
+import { search } from "./search";
 
 const ARTICLES = [
 	{

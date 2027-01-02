@@ -324,8 +324,10 @@ export function Rows({
 	const items = (shown ?? pages).flatMap((page) => page.items);
 	// Starred may hide every loaded row: the end still loads the next page.
 	if (items.length === 0 && !hasNextPage) return empty;
+	const isEnd = isCutShort && isAway;
 	return (
 		<>
+			{items.length === 0 && isEnd && empty}
 			<ol
 				ref={rows}
 				className={styles.items}
@@ -347,7 +349,7 @@ export function Rows({
 				))}
 			</ol>
 			<div ref={end} className={styles.end}>
-				{isCutShort && isAway ? (
+				{isEnd ? (
 					<p>{t("offline.listEnd")}</p>
 				) : query.isFetchNextPageError && !isFetching ? (
 					<Button onPress={() => void fetchNextPage()}>

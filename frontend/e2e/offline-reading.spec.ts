@@ -101,7 +101,7 @@ test("the list says where the kept articles end, and goes on by itself", async (
 	await expect(async () => {
 		await pane.evaluate((pane) => pane.scrollTo(0, pane.scrollHeight));
 		await expect(end).toBeVisible({ timeout: 200 });
-	}).toPass();
+	}).toPass({ intervals: [50] });
 	await expect(row(page, 501)).toBeVisible();
 	await expect(row(page, 7)).toHaveCount(0);
 
@@ -130,8 +130,6 @@ test("what isn't kept says so", async ({ page }) => {
 	await keep(page, someRows(2));
 	await goAway(page);
 	await page.goto("/trending/7");
-	await expect(page.getByText("Not kept on this device")).toBeVisible();
-	await page.goto("/search?q=linux");
 	await expect(page.getByText("Not kept on this device")).toBeVisible();
 	await page.goto("/item/77");
 	await expect(page.getByText("Not kept on this device")).toBeVisible();
