@@ -23,6 +23,9 @@ const stream = createChatStream();
 export type WritingPage = {
 	/** The text started: the dialog closes, the Writing… row shows. */
 	onText: () => void;
+	/** One whose connection was lost before its text started is followed
+	    again: the dialog closes, if it still shows, on the Writing… row. */
+	onJoin: () => void;
 	/** The digest is stored. */
 	onDone: (digest: Digest) => void;
 };
@@ -84,8 +87,10 @@ export function writeDigest(
     comes. Nothing while this page follows one, or stops one. */
 export function joinWriting(choice: FormChoice, name: string) {
 	if (stopping || stream.run()?.status === "streaming") return;
+	const isOurs = name === job && !writing;
 	pending = null;
 	setWriting(choice);
+	if (isOurs) page?.onJoin();
 	job = name;
 	follow(choice, writingPath(), { method: "GET" });
 }

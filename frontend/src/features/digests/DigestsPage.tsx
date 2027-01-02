@@ -139,10 +139,14 @@ export function DigestsPage({
 	const readerPane = useRef<HTMLElement>(null);
 	const run = stream.run;
 	useEffect(() => {
+		const showWriting = () => {
+			setNew(false);
+			toDigest(null);
+		};
 		setWritingPage({
-			onText: () => {
-				setNew(false);
-				toDigest(null);
+			onText: showWriting,
+			onJoin: () => {
+				if (isNew) showWriting();
 			},
 			onDone: (digest) => {
 				setNew(false);

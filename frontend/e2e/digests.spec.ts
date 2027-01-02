@@ -788,6 +788,38 @@ test("a digest whose connection is lost is followed until Feedora answers", asyn
 	await expect(page.getByText("Feedora can't be reached")).toHaveCount(0);
 });
 
+test("a digest lost before its text starts closes the dialog once followed again", async ({
+	page,
+}) => {
+	await serve(page);
+	// The server writes it, though its connection was lost at once.
+	let job = "";
+	await page.route(isStatus, (route) =>
+		route.fulfill({
+			json: status({
+				writing_digest: job ? { view: "stream", id: null, job } : null,
+			}),
+		}),
+	);
+	await page.route("/api/digests", (route) => {
+		if (route.request().method() !== "POST") return route.fallback();
+		job = route.request().postDataJSON().job;
+		return route.abort();
+	});
+	// Followed again, and nothing written yet.
+	let joins = 0;
+	await page.route("/api/digests/writing*", () => {
+		joins += 1;
+	});
+	await page.goto("/digests");
+	await page.getByRole("button", { name: "New digest" }).click();
+	const form = page.getByRole("dialog", { name: "New digest" });
+	await form.getByRole("button", { name: /Write digest/ }).click();
+	await expect.poll(() => joins).toBe(1);
+	await expect(form).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+});
+
 test("a digest that ended while its connection was lost gives way to one started since", async ({
 	page,
 }) => {
