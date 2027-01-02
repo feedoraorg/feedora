@@ -31,6 +31,7 @@ import { useShortcut } from "../../lib/shortcuts";
 import { timeAgo } from "../../lib/time";
 import { Button } from "../../ui/Button";
 import { Link } from "../../ui/Link";
+import { useIsAway } from "../offline/reach";
 import { openStep, type Step } from "../reader/step";
 import { useSettings } from "../settings/useSettings";
 import { useSourceStats } from "../sources/sourceStats";
@@ -289,7 +290,24 @@ export function Rows({
 
 	useLoadAhead(end, canLoadMore, fetchNextPage, scrollRoot);
 
+	// What follows is asked for again once Feedora is back.
+	const isAway = useIsAway();
+	const isCutShort =
+		query.isFetchNextPageError && isNetworkError(query.error) && !isFetching;
+	const wasAway = useRef(isAway);
+	useEffect(() => {
+		const isBack = wasAway.current && !isAway;
+		wasAway.current = isAway;
+		if (isBack && isCutShort) void fetchNextPage();
+	}, [isAway, isCutShort, fetchNextPage]);
+
 	if (!pages) {
+		if (isAway && query.errorUpdateCount > 0)
+			return (
+				<p role="alert" className={styles.empty}>
+					{t("offline.notKept")}
+				</p>
+			);
 		// A lost connection shows its banner and reloads the list once back: it
 		// is said here only if that failed too, and while it is tried again.
 		const message =
@@ -329,11 +347,13 @@ export function Rows({
 				))}
 			</ol>
 			<div ref={end} className={styles.end}>
-				{query.isFetchNextPageError && !isFetching && (
+				{isCutShort && isAway ? (
+					<p>{t("offline.listEnd")}</p>
+				) : query.isFetchNextPageError && !isFetching ? (
 					<Button onPress={() => void fetchNextPage()}>
 						{t("list.retry")}
 					</Button>
-				)}
+				) : null}
 				{!hasNextPage && note}
 			</div>
 		</>

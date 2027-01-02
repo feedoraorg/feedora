@@ -15,7 +15,9 @@ import {
 } from "./status";
 
 test("retries wait 2 s, doubling up to the 60 s poll interval", () => {
-	const waits = [0, 1, 2, 3, 4, 5, 6, 20].map(retryDelay);
+	const waits = [0, 1, 2, 3, 4, 5, 6, 20].map((failures) =>
+		retryDelay(failures),
+	);
 	expect(waits).toEqual([2, 4, 8, 16, 32, 60, 60, 60].map((s) => s * 1000));
 });
 

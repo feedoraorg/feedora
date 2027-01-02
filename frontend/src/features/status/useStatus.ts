@@ -2,6 +2,7 @@
 
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { isFeedoraAway } from "../offline/reach";
 import {
 	isNetworkError,
 	retryDelay,
@@ -23,7 +24,12 @@ const STATUS = queryOptions({
 	retry: (_, error) => isNetworkError(error),
 	// A request made while the browser is offline costs nothing: asked often,
 	// so that the banner goes soon after the network is back.
-	retryDelay: (failures) => retryDelay(navigator.onLine ? failures : 0),
+	retryDelay: (failures) =>
+		retryDelay(
+			navigator.onLine ? failures : 0,
+			// Reading offline goes on at the server soon after it is back too.
+			isFeedoraAway() ? 15_000 : undefined,
+		),
 });
 
 /** `GET /api/status` every 60 s while the tab is visible, and again when it

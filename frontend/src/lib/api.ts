@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { apiUrl, quickSignal, takeEarly } from "../app/boot";
+import { libraryFacts } from "../features/offline/device";
+import {
+	foundFeedora,
+	isFeedoraAway,
+	lostFeedora,
+	serverOrKept,
+} from "../features/offline/reach";
 import type { paths } from "./apiTypes";
 import { hasMessage, sentences, t } from "./i18n";
 
@@ -23,6 +30,8 @@ type Options<P extends keyof paths, M> = {
 	signal?: AbortSignal;
 	/** Gives up after 30 s (`quickSignal`), as a lost connection. */
 	isQuick?: boolean;
+	/** Never what this device keeps to read offline (features/offline). */
+	isFresh?: boolean;
 	query?: QueryOf<P, M>;
 	body?: BodyOf<P, M>;
 } & ([PathOf<P, M>] extends [never]
@@ -62,13 +71,24 @@ export function failedChange(error: unknown, fallback: string): string {
 }
 
 const GATEWAY_ERRORS = new Set([502, 503, 504]);
+const isProblemOf = (response: Response) =>
+	response.headers.get("Content-Type") === "application/problem+json";
+/** Whether a reverse proxy answers for Feedora, down or restarting. */
+const isDown = (response: Response) =>
+	GATEWAY_ERRORS.has(response.status) && !isProblemOf(response);
 
 export async function api<
 	P extends keyof paths,
 	M extends Method & keyof paths[P],
 >(method: M, route: P, ...[options]: Args<P, M>): Promise<Result<P, M>> {
-	const { signal, isQuick, query, path, body }: Partial<Options<P, M>> =
-		options ?? {};
+	const {
+		signal,
+		isQuick,
+		isFresh,
+		query,
+		path,
+		body,
+	}: Partial<Options<P, M>> = options ?? {};
 	const params = (path ?? {}) as Record<string, unknown>;
 	const url = apiUrl(
 		route.replace(/\{(\w+)\}/g, (_, name: string) => {
@@ -79,20 +99,40 @@ export async function api<
 	);
 	const init: RequestInit = {
 		method: method.toUpperCase(),
-		signal: isQuick ? quickSignal(signal) : signal,
+		signal: isQuick
+			? quickSignal(signal, isFeedoraAway() ? 10_000 : undefined)
+			: signal,
 	};
 	if (body !== undefined) {
 		init.headers = { "Content-Type": "application/json" };
 		init.body = JSON.stringify(body);
 	}
+	const ask = () => send<Result<P, M>>(url, init, signal);
+	return method === "get" && !isFresh && libraryFacts()
+		? serverOrKept(url, ask, () => lostError("offline.notKept"))
+		: ask();
+}
+
+const lostError = (
+	message: "error.network_error" | "offline.notKept" = "error.network_error",
+) => new ApiError(0, "network_error", t(message));
+
+/** Sends a request; its JSON answer. */
+async function send<T>(
+	url: string,
+	init: RequestInit,
+	signal: AbortSignal | undefined,
+): Promise<T> {
 	// A request app/boot.ts started for the first screen, if it is this one.
-	const early = method === "get" ? takeEarly(url) : undefined;
+	const early = init.method === "GET" ? takeEarly(url) : undefined;
 	const lost = (error: unknown) => {
-		throw signal?.aborted
-			? error
-			: new ApiError(0, "network_error", t("error.network_error"));
+		if (signal?.aborted) throw error;
+		lostFeedora();
+		throw lostError();
 	};
 	const response = await (early ?? fetch(url, init)).catch(lost);
+	if (isDown(response)) lostFeedora();
+	else foundFeedora();
 	if (response.ok) {
 		// The generated types give a route without content a `null` response.
 		if (response.status === 204) return null as never;
@@ -107,10 +147,8 @@ export async function api<
 
 /** The error a response that isn't ok stands for. */
 export async function failure(response: Response): Promise<ApiError> {
-	const isProblem =
-		response.headers.get("Content-Type") === "application/problem+json";
-	// A reverse proxy answers so while Feedora is down or restarting.
-	if (!isProblem && GATEWAY_ERRORS.has(response.status)) {
+	const isProblem = isProblemOf(response);
+	if (isDown(response)) {
 		return new ApiError(
 			response.status,
 			"network_error",

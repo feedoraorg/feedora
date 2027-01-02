@@ -38,6 +38,7 @@ import { NavSection } from "../../ui/NavSection";
 import { SearchField } from "../../ui/SearchField";
 import { useCategories } from "../categories/categories";
 import { useStoredChoice } from "../list/filter";
+import { OfflineMark } from "../offline/OfflineMark";
 import { useSavedSearches } from "../search/savedSearches";
 import { MAX_QUERY, openSearch } from "../search/search";
 import { AddSourceButton } from "../sources/AddSourceButton";
@@ -264,12 +265,13 @@ export function Sidebar({
 	return (
 		<nav aria-label={t("pane.sidebar")} className={styles.sidebar}>
 			<div className={styles.views}>
-				<p className={styles.appName}>
+				<div className={styles.appName}>
 					{/* The app's icon, as on the sign-in page: the favicon the browser
 					    already has, so no script carries it. */}
 					<img src="/favicon.svg" alt="" width={24} height={24} />
 					{t("app.name")}
-				</p>
+					<OfflineMark />
+				</div>
 				<SearchField
 					autoFocus={autoFocusSearch}
 					label={t("search.label")}

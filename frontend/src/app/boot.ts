@@ -255,12 +255,12 @@ export function dropEarly() {
 // A phone that changes network can leave a request hanging for minutes.
 const QUICK_MS = 30_000;
 
-/** Aborts after QUICK_MS, or with `signal`: for a small request that others
+/** Aborts after `ms`, or with `signal`: for a small request that others
     wait for. */
-export function quickSignal(signal?: AbortSignal): AbortSignal {
+export function quickSignal(signal?: AbortSignal, ms = QUICK_MS): AbortSignal {
 	const controller = new AbortController();
 	const abort = () => controller.abort();
-	setTimeout(abort, QUICK_MS);
+	setTimeout(abort, ms);
 	if (signal?.aborted) abort();
 	signal?.addEventListener("abort", abort, { once: true });
 	return controller.signal;

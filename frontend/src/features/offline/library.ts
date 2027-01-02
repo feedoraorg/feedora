@@ -60,7 +60,7 @@ export function updateLibrary(): Promise<void> {
 }
 
 async function update(signal: AbortSignal) {
-	const quick = { signal, isQuick: true };
+	const quick = { signal, isQuick: true, isFresh: true };
 	const [list, ...read] = await Promise.all([
 		api("get", "/api/offline", quick),
 		...ROUTES.map(
@@ -100,6 +100,7 @@ async function keepArticles(
 		const answer = await api("get", "/api/offline/articles", {
 			signal,
 			isQuick: true,
+			isFresh: true,
 			query: { ids: rows.map(({ id }) => id).join() },
 		});
 		signal.throwIfAborted();

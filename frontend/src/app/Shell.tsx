@@ -16,6 +16,7 @@ import type { DigestsPageProps } from "../features/digests/DigestsPage";
 import { answerNewDigest } from "../features/digests/digests";
 import { listViewOf } from "../features/list/items";
 import { ListPane } from "../features/list/ListPane";
+import { OfflineBadge } from "../features/offline/OfflineMark";
 import { useOfflineReading } from "../features/offline/useOfflineReading";
 import { SavePage } from "../features/pages/SavePage";
 import type { PlayerBarProps } from "../features/player/PlayerBar";
@@ -347,7 +348,15 @@ function Panes({ route }: { route: Route }) {
 			<span className={styles.sidebarButton}>
 				<IconButton
 					label={t(sidebar.isShown ? "sidebar.hide" : "sidebar.show")}
-					icon={<PanelLeftIcon />}
+					icon={
+						sidebar.isShown ? (
+							<PanelLeftIcon />
+						) : (
+							<OfflineBadge>
+								<PanelLeftIcon />
+							</OfflineBadge>
+						)
+					}
 					shortcut="sidebar"
 					onPress={sidebar.toggle}
 				/>
