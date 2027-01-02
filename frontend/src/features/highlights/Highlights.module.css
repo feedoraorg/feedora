@@ -29,6 +29,14 @@
 	background: var(--color-bg);
 }
 
+/* Toasts, the player bar and Back to the top show above it too, also while
+   the bar it replaces is hidden (Reader.module.css). */
+:root:has(.bottom) {
+	--toast-lift: var(--bar-height);
+	--player-lift: var(--bar-height);
+	--to-top-lift: var(--bar-height);
+}
+
 .actions {
 	display: flex;
 	align-items: center;

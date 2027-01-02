@@ -437,6 +437,36 @@ test("a tap on a highlight opens its bar at once", async ({
 	await expect(page.getByRole("toolbar", { name: "Highlight" })).toBeVisible();
 });
 
+test("a toast shows above the selection's bar once the bottom bar is hidden", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "touch");
+	const text = `${TEXT}\n\n${"A line of the article.\n\n".repeat(60)}The last words.`;
+	await serve(page, { ...ITEM, text });
+	await page.route("/api/items/1/highlights", (route) =>
+		route.fulfill({ status: 500, json: {} }),
+	);
+	await page.goto("/item/1");
+	await expect(reader(page).getByText(/A new driver/)).toBeVisible();
+	// Reading on hides the article's bottom bar.
+	await page.mouse.move(200, 400);
+	await page.mouse.wheel(0, 600);
+	await expect(page.locator("[data-hidden]")).toHaveCount(1);
+	const bar = page.getByRole("toolbar", { name: "Selected text" });
+	const highlight = bar.getByRole("button", { name: "Highlight" });
+	await select(page, "A line of the article.", 30);
+	await highlight.click();
+	const toast = page.getByRole("alertdialog");
+	await expect(toast).toContainText("Couldn't save the highlight.");
+	await select(page, "A line of the article.", 30);
+	await expect(highlight).toBeVisible();
+	await settled(page);
+	const shown = await toast.boundingBox();
+	const top = (await bar.boundingBox())?.y ?? 0;
+	expect((shown?.y ?? top) + (shown?.height ?? 1)).toBeLessThanOrEqual(top);
+});
+
 test("the ⋯ menu lists the highlights, goes to one and removes a lost one", async ({
 	page,
 	isMobile,
