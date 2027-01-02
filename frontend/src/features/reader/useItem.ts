@@ -15,6 +15,7 @@ import {
 	showInRows,
 } from "../list/items";
 import { changesNow, useChangeState } from "../list/state";
+import { isFeedoraAway } from "../offline/reach";
 
 // How often the open article is asked again while its text is still to be
 // extracted, so that the text shows once it is, without reopening it.
@@ -114,10 +115,19 @@ export function useMarkReadOnOpen(item: Item | undefined, isLoading: boolean) {
 /** Records the active reading time while the article is open. */
 export function useReadingTime(item: Item | undefined) {
 	const id = item?.id;
+	const firstSeen = item?.first_seen_at;
 	useEffect(() => {
 		if (id === undefined) return;
-		return startReadingTimer(document, (seconds) =>
-			sendReadingTime(id, seconds),
-		);
-	}, [id]);
+		return startReadingTimer(document, (seconds) => {
+			if (firstSeen && isFeedoraAway())
+				void import("../offline/changes")
+					.then(({ keepChanges }) =>
+						keepChanges([{ id, first_seen_at: firstSeen }], {
+							reading_seconds: seconds,
+						}),
+					)
+					.catch(() => {});
+			else sendReadingTime(id, seconds);
+		});
+	}, [id, firstSeen]);
 }

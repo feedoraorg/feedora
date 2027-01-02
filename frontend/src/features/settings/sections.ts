@@ -26,6 +26,7 @@ const ANCHORS = {
 	filters: "sources",
 	hidden: "sources",
 	reading: "data",
+	offline: "data",
 	danger: "data",
 } as const satisfies Record<string, Section>;
 

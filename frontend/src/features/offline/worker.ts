@@ -122,7 +122,7 @@ async function openPage(event: WorkerFetchEvent): Promise<Response> {
 	);
 	const response = await Promise.race([answer, timeout]).catch(() => null);
 	if (response && !DOWN.includes(response.status)) return response;
-	const kept = await (await caches.open(CACHE)).match(PAGE, ANY);
+	const kept = await caches.match(PAGE, { ...ANY, cacheName: CACHE });
 	return kept ?? response ?? answer;
 }
 
@@ -136,7 +136,12 @@ async function openFile(event: WorkerFetchEvent): Promise<Response> {
 	const isPage = response.headers.get("Content-Type")?.startsWith("text/html");
 	if (response.ok && !isPage) {
 		const copy = response.clone();
-		const keep = async () => (await caches.open(CACHE)).put(url, copy);
+		const keep = async () => {
+			// Gone once offline reading is turned off (keepUp.ts), while this
+			// worker still serves the page.
+			if (await caches.has(CACHE))
+				await (await caches.open(CACHE)).put(url, copy);
+		};
 		// On a full disk, it isn't kept.
 		event.waitUntil(keep().catch(() => {}));
 	}

@@ -30,6 +30,7 @@ import { DeviceVoices } from "./DeviceVoices";
 import { KeepAudioRow } from "./KeepAudio";
 import { KeepTextRow } from "./KeepText";
 import { LanguageSection } from "./LanguageSection";
+import { OfflineReadingRows } from "./OfflineReading";
 import { Group, Row } from "./Rows";
 import styles from "./Settings.module.css";
 import { ResetDeviceRow, ResetSettingsRow } from "./SettingsResets";
@@ -104,6 +105,9 @@ export function SectionContent({
 					</Row>
 					<ResetPreferencesRow />
 					<EraseSignalsRow />
+				</Group>
+				<Group title={t("offline.title")} anchor="offline">
+					<OfflineReadingRows />
 				</Group>
 				<Group title={t("keepText.title")}>
 					<KeepTextRow
