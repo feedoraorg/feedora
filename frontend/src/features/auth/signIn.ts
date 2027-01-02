@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { dropEarly } from "../../app/boot";
 import { navigate, parseRoute, returnUrl } from "../../app/router";
 import { ApiError } from "../../lib/api";
+import { libraryFacts } from "../offline/device";
 
 /** Whether a request was refused for want of a session: retrying won't help. */
 export function isSignedOut(error: unknown): boolean {
@@ -16,9 +17,17 @@ export function isSignedOut(error: unknown): boolean {
 
 /** After a request refused for want of a session: opens sign-in, which
     returns to this page, or setup while there is no account yet. The page is
-    replaced, so Back doesn't lead to it again before signing in. */
+    replaced, so Back doesn't lead to it again before signing in. The articles
+    kept to read offline go: whoever signed this device out may no longer have
+    it. */
 export function toSignIn(error: unknown) {
 	if (!isSignedOut(error)) return;
+	if (libraryFacts())
+		void import("../offline/library")
+			.then(({ deleteLibrary }) => deleteLibrary())
+			.catch(() => {
+				// Tried again at the next refusal.
+			});
 	const here = location.pathname + location.search + location.hash;
 	const route = parseRoute(here);
 	if (route.view === "login" || route.view === "setup") return;

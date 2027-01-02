@@ -21,6 +21,7 @@ import { showToast } from "../../ui/toasts";
 import { PasswordRules } from "../auth/PasswordRules";
 import { brokenRules } from "../auth/passwordPolicy";
 import { SignedInBrowser } from "../browser/SignedInBrowser";
+import { libraryFacts } from "../offline/device";
 import { PublishedFeeds } from "../published/PublishedFeeds";
 import { toastFailure } from "../status/toastFailure";
 import { FormError, messageOf } from "./FormError";
@@ -304,7 +305,14 @@ function PasswordForm({
 function useSignOut(path: "/api/auth/logout" | "/api/auth/logout-all") {
 	return useMutation({
 		mutationFn: () => api("post", path),
-		onSuccess: () => location.assign(routeUrl({ view: "login", next: "/" })),
+		onSuccess: async () => {
+			if (libraryFacts())
+				await import("../offline/library")
+					.then(({ deleteLibrary }) => deleteLibrary())
+					// Sign-in tries again (toSignIn).
+					.catch(() => {});
+			location.assign(routeUrl({ view: "login", next: "/" }));
+		},
 		onError: (error) => toastFailure(error, t("account.signOutFailed")),
 	});
 }

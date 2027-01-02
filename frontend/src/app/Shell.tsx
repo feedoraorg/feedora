@@ -16,6 +16,7 @@ import type { DigestsPageProps } from "../features/digests/DigestsPage";
 import { answerNewDigest } from "../features/digests/digests";
 import { listViewOf } from "../features/list/items";
 import { ListPane } from "../features/list/ListPane";
+import { useOfflineReading } from "../features/offline/useOfflineReading";
 import { SavePage } from "../features/pages/SavePage";
 import type { PlayerBarProps } from "../features/player/PlayerBar";
 import { usePlaying } from "../features/player/player";
@@ -276,6 +277,7 @@ function Panes({ route }: { route: Route }) {
 	const refreshAll = useRefreshAll();
 	useShortcut("refreshAll", IS_DEMO ? null : refreshAll);
 	useAppearance();
+	useOfflineReading();
 	useEffect(() => whenIdle(() => void loadSections().catch(() => {})), []);
 	// Write digest in Picked is answered once another view shows instead of
 	// Digests, so that it can't open New digest on a later visit.
