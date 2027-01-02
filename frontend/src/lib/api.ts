@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { apiUrl, takeEarly } from "../app/boot";
+import { apiUrl, quickSignal, takeEarly } from "../app/boot";
 import type { paths } from "./apiTypes";
 import { hasMessage, sentences, t } from "./i18n";
 
@@ -21,8 +21,7 @@ type BodyOf<P extends keyof paths, M> =
 	Operation<P, M> extends { body: infer B } ? B : never;
 type Options<P extends keyof paths, M> = {
 	signal?: AbortSignal;
-	/** Gives up after QUICK_MS, as a lost connection: for a small request
-	    that others wait for. */
+	/** Gives up after 30 s (`quickSignal`), as a lost connection. */
 	isQuick?: boolean;
 	query?: QueryOf<P, M>;
 	path?: PathOf<P, M>;
@@ -55,19 +54,6 @@ export function failedChange(error: unknown, fallback: string): string {
 	return error instanceof ApiError && SAID.has(error.code)
 		? error.message
 		: fallback;
-}
-
-// A phone that changes network can leave a request hanging for minutes.
-const QUICK_MS = 30_000;
-
-/** Aborts after QUICK_MS, or with `signal`. */
-function quickSignal(signal: AbortSignal | undefined): AbortSignal {
-	const controller = new AbortController();
-	const abort = () => controller.abort();
-	setTimeout(abort, QUICK_MS);
-	if (signal?.aborted) abort();
-	signal?.addEventListener("abort", abort, { once: true });
-	return controller.signal;
 }
 
 const GATEWAY_ERRORS = new Set([502, 503, 504]);

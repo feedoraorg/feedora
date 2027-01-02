@@ -87,3 +87,65 @@ test("a server update offers a reload and never reloads by itself", async ({
 	await Promise.all([page.waitForEvent("load"), reload.click()]);
 	await expect(banner(page)).toBeEmpty();
 });
+
+test("a first status that never answers shows the banner after 30 s, then recovers", async ({
+	page,
+}) => {
+	await page.clock.install();
+	await serveStatus(page);
+	let isHanging = true;
+	let asked = 0;
+	await page.route(isStatus, (route) => {
+		asked++;
+		// Left without an answer, as on a phone that changed network.
+		if (!isHanging) return route.fulfill({ json: status() });
+	});
+	await page.goto("/");
+	await expect(
+		page.getByRole("heading", { name: "Add your first sources" }),
+	).toBeVisible();
+	const banner = page.getByText("Can't reach Feedora");
+	await page.clock.runFor(20_000);
+	await expect(banner).toHaveCount(0);
+	// The page took over the request that started before its code.
+	expect(asked).toBe(1);
+	await page.clock.runFor(10_000);
+	await expect(banner).toBeVisible();
+	isHanging = false;
+	await page.clock.runFor(2_000);
+	await expect(banner).toHaveCount(0);
+	expect(asked).toBe(2);
+});
+
+test("one timer polls the status, whatever the page shows", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		const timers = new Set<number>();
+		const { setInterval, clearInterval } = window;
+		window.setInterval = ((run: () => void, wait?: number) => {
+			const id = setInterval(run, wait);
+			if (wait === 60_000) timers.add(id);
+			return id;
+		}) as typeof window.setInterval;
+		window.clearInterval = (id) => {
+			timers.delete(Number(id));
+			clearInterval(id);
+		};
+		Object.assign(window, { minuteTimers: timers });
+	});
+	await serveStatus(page);
+	await page.goto("/");
+	await expect(
+		page.getByRole("heading", { name: "Add your first sources" }),
+	).toBeVisible();
+	await expect
+		.poll(() =>
+			page.evaluate(
+				() =>
+					(window as unknown as { minuteTimers: Set<number> }).minuteTimers
+						.size,
+			),
+		)
+		.toBe(1);
+});

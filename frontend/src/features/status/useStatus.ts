@@ -29,22 +29,25 @@ const STATUS = queryOptions({
 /** `GET /api/status` every 60 s while the tab is visible, and again when it
  * becomes visible, with the shown list's newest article as `since`. While
  * Feedora can't be reached it retries with backoff instead, and
- * `isUnreachable` holds from the first failure until a success. */
-export function useStatus() {
-	const query = useQuery({
-		...STATUS,
-		refetchInterval: STATUS_INTERVAL,
-	});
+ * `isUnreachable` holds from the first failure until a success. For the shell's
+ * banners alone: each polling observer keeps a timer of its own. */
+export function useStatusPoll() {
+	const query = useQuery({ ...STATUS, refetchInterval: STATUS_INTERVAL });
 	return {
-		...query,
+		data: query.data,
 		isUnreachable:
 			query.failureCount > 0 && isNetworkError(query.failureReason),
 	};
 }
 
-/** The latest status, for a part of the page that only reads it: it never
- * asks the server itself, so the polling stays the shell's alone (each
- * polling observer would keep a timer of its own). */
+/** The latest status, asked again when the part of the page that reads it
+ * opens. */
+export function useStatus() {
+	return useQuery(STATUS);
+}
+
+/** The latest status, for a part that opens often, such as the reader's: it
+ * never asks the server itself. */
 export function useStatusData() {
 	return useQuery({ ...STATUS, enabled: false }).data;
 }
