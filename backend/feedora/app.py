@@ -78,6 +78,8 @@ from feedora.items import (
 from feedora.items import state as item_state
 from feedora.items.extraction import EXTRACT_JOB, ExtractLoop
 from feedora.items.texts import update_search_index
+from feedora.offline import changes as offline_changes
+from feedora.offline import library
 from feedora.pages import routes as pages
 from feedora.published import addresses, atom
 from feedora.ranking import resets, similar, why
@@ -160,6 +162,8 @@ SIGNED_IN_ROUTERS = (
     reader.router,
     picture_loop.router,
     item_state.router,
+    library.router,
+    offline_changes.router,
     highlights.router,
     stories.router,
     text_changes.router,
